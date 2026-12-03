@@ -162,3 +162,10 @@ test('clonar: valida a URL, mostra o andamento e abre o clone numa aba nova',asy
   assert.equal(job.done,false);assert.match(job.error,/não encontrado|falhou/);
  }finally{await new Promise(r=>app.server.close(r));}
 });
+test('status traz linhas somadas e removidas de cada arquivo do WIP, preparado ou não',async()=>{const {repo,root}=await fixture();
+ await writeFile(path.join(root,'README.md'),'initial\nmais\nlinhas\n');await git(root,'add','README.md');await writeFile(path.join(root,'README.md'),'initial\nmais\nlinhas\nfim\n');
+ await writeFile(path.join(root,'b.txt'),'x\n');await git(root,'add','b.txt');await writeFile(path.join(root,'novo.txt'),'n\n');
+ const s=await repo.status();const f=p=>s.files.find(x=>x.path===p);
+ assert.equal(f('README.md').additions,3);assert.equal(f('README.md').deletions,0);assert.equal(f('b.txt').additions,1);assert.equal(f('novo.txt').additions,undefined);
+ const unborn=await mkdtemp(path.join(os.tmpdir(),'briar-unborn-'));await git(unborn,'init','-b','main');await writeFile(path.join(unborn,'a.txt'),'a\nb\n');await git(unborn,'add','a.txt');
+ const u=await (await GitRepository.open(unborn)).status();assert.equal(u.files[0].additions,2);});

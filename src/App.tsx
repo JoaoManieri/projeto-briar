@@ -1,15 +1,17 @@
 import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
+import {createPortal} from 'react-dom';
 import {
-  Archive,ArchiveRestore,CloudDownload,FastForward,ArrowDown,ArrowDownToLine,Download,LoaderCircle,RotateCw,ArrowLeft,ArrowUp,ArrowUpToLine,Check,ChevronDown,ChevronRight,CircleAlert,CircleHelp,Cloud,Copy,
-  FileCode2,FolderGit2,GitBranch,GitBranchPlus,GitCommitHorizontal,GitMerge,Laptop,LockKeyhole,Maximize2,Minus,Pencil,Plus,
+  Archive,ArchiveRestore,CloudDownload,FastForward,ArrowDown,ArrowDownToLine,Download,LoaderCircle,RotateCw,ArrowLeft,ArrowUp,ArrowUpToLine,Check,ChevronDown,ChevronRight,ChevronsUpDown,CircleAlert,CircleHelp,Cloud,Copy,
+  FileCode2,Folder,FolderGit2,GitBranch,GitBranchPlus,GitCommitHorizontal,GitMerge,Laptop,LockKeyhole,Maximize2,Minus,Pencil,Plus,
   RefreshCw,Search,Send,Settings2,Sprout,Tag,Terminal,Trash2,TriangleAlert,Undo2,X
 } from 'lucide-react';
 import {ancestors,layoutGraph,palette,type History,type Commit} from './history';
 import {api} from './api';
 import {ClonePanel} from './Clone';
 import {SetupWizard,type SetupState} from './Setup';
+import {Brand} from './Brand';
 
-type FileState={path:string;oldPath?:string;index:string;worktree:string;staged:boolean;unstaged:boolean;untracked:boolean;conflicted:boolean};
+type FileState={path:string;oldPath?:string;index:string;worktree:string;staged:boolean;unstaged:boolean;untracked:boolean;conflicted:boolean;additions?:number;deletions?:number;binary?:boolean};
 type BranchRef={name:string;sha:string;remote:boolean;upstream?:string|null;ahead?:number;behind?:number};
 type Stash={sha:string;index:number;base:string|null;untracked:boolean;date:string;branch:string|null;message:string};
 type Status={root:string;lastTag:string|null;branch:string|null;head:string|null;files:FileState[];merging:{message:string;source?:string|null}|null;branches:BranchRef[];tags:{name:string;sha:string}[];upstream:string|null;ahead:number;behind:number;remote:string|null;remotes:string[];lastFetch:string|null;autoFetchError:string|null;stashes:Stash[];indexFingerprint:string;conflicted:boolean;audit:{command:string;output:string;date:string;success:boolean}[]};
@@ -88,6 +90,35 @@ const initials=(s:string)=>s.split(/\s+/).filter(Boolean).map(w=>w[0]).slice(0,2
 const subject=(m:string)=>m.split('\n')[0];
 const splitPath=(p:string)=>{const i=p.lastIndexOf('/');return i<0?['',p]:[p.slice(0,i+1),p.slice(i+1)];};
 const WIP='WIP';
+// Data curta das linhas do grafo: "11 nov., 15:02" no ano corrente, "11 nov. 2024" nos anteriores.
+const rowFmt=new Intl.DateTimeFormat('pt-BR',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:tz});
+function fmtRow(d:string){const p=Object.fromEntries(rowFmt.formatToParts(new Date(d)).map(x=>[x.type,x.value]));return p.year===String(new Date().getFullYear())?`${p.day} ${p.month}, ${p.hour}:${p.minute}`:`${p.day} ${p.month} ${p.year}`;}
+// Caminho com a pasta pessoal abreviada: /home/ana/Projetos/x → ~/Projetos/x.
+const tilde=(p:string)=>p.replace(/^(\/home\/[^/]+|\/Users\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)(?=[/\\]|$)/,'~');
+const NODE_BG='#0E1013',OFF_GRAPH='#8E8E93';
+// Colunas do grafo com largura ajustável (arrastar a divisa do cabeçalho; duplo clique restaura).
+// Branch/Tag, Autor, Data e SHA ficam salvas neste computador; a do grafo vale até fechar a aba.
+type ColKey='refs'|'g'|'au'|'dt'|'sha';
+const COL_DEFAULT={refs:180,au:150,dt:104,sha:76};
+const COL_LIMIT:Record<ColKey,[number,number,1|-1]>={refs:[56,360,1],g:[36,600,1],au:[72,340,-1],dt:[64,220,-1],sha:[52,160,-1]};
+const COLS_KEY='briar.columns';
+function loadCols():Partial<Record<ColKey,number>>{try{const raw=JSON.parse(localStorage.getItem(COLS_KEY)||'{}');const out:Partial<Record<ColKey,number>>={};for(const k of ['refs','au','dt','sha'] as ColKey[]){const v=raw?.[k];const [mn,mx]=COL_LIMIT[k];if(typeof v==='number'&&v>=mn&&v<=mx)out[k]=Math.round(v);}return out;}catch{return {};}}
+// Aresta do grafo em linhas retas com cantos arredondados: sai na horizontal até a raia (via),
+// desce por ela e, se o pai estiver em outra raia, vira na linha do pai até ele.
+function edgePath(x1:number,y1:number,xv:number,x2:number,y2:number,r:number){
+  let d=`M${x1} ${y1}`,y=y1;
+  if(xv!==x1){const sg=Math.sign(xv-x1),rr=Math.min(r,Math.abs(xv-x1));d+=`H${xv-sg*rr}Q${xv} ${y1} ${xv} ${y1+rr}`;y=y1+rr;}
+  if(xv!==x2){const sg=Math.sign(x2-xv),rr=Math.max(0,Math.min(r,Math.abs(x2-xv),y2-y));d+=`V${y2-rr}Q${xv} ${y2} ${xv+sg*rr} ${y2}H${x2}`;}
+  else d+=`V${y2}`;
+  return d;
+}
+// Arquivos agrupados por pasta, cada grupo num cartão.
+function fileGroups<T extends {path:string}>(list:T[],row:(f:T)=>ReactNode){
+  const groups=new Map<string,T[]>();
+  for(const f of list){const dir=splitPath(f.path)[0];const g=groups.get(dir);if(g)g.push(f);else groups.set(dir,[f]);}
+  return [...groups].map(([dir,items])=><div key={dir} className="dir-group"><div className="dir-head" title={dir||undefined}><Folder size={13}/><span>{dir||'raiz do repositório'}</span></div><div className="dir-card">{items.map(row)}</div></div>);
+}
+const numstat=(f:{additions?:number;deletions?:number;binary?:boolean})=>f.binary?<span className="numstat muted">bin</span>:f.additions===undefined?null:<span className="numstat"><b className="plus">+{f.additions}</b><b className="minus">−{f.deletions}</b></span>;
 
 function statusLetter(f:FileState,staged:boolean){
   if(f.conflicted)return {letter:'!',cls:'st-conflict',title:'Em conflito'};
@@ -97,8 +128,8 @@ function statusLetter(f:FileState,staged:boolean){
   return {letter:c==='?'?'+':c,cls,title};
 }
 
-type RepoProps={root:string;active:boolean;updatePill:ReactNode;versionLabel:ReactNode;onHome:()=>void;onClose:()=>void;onMeta:(root:string,meta:{busy:boolean;changes:number;branch:string|null;conflict:boolean})=>void};
-function Repo({root,active,updatePill,versionLabel,onHome,onClose,onMeta}:RepoProps){
+type RepoProps={root:string;active:boolean;slot:HTMLElement|null;versionLabel:ReactNode;onHome:()=>void;onClose:()=>void;onMeta:(root:string,meta:{busy:boolean;changes:number;branch:string|null;conflict:boolean})=>void};
+function Repo({root,active,slot,versionLabel,onHome,onClose,onMeta}:RepoProps){
   const call=(route:string,body?:unknown,signal?:AbortSignal)=>api(route,body,signal,root);
   const activeRef=useRef(active);activeRef.current=active;
   const [state,setState]=useState<State|null>(null);
@@ -150,6 +181,13 @@ function Repo({root,active,updatePill,versionLabel,onHome,onClose,onMeta}:RepoPr
   const [dropOn,setDropOn]=useState<string|null>(null);
   const [dragRow,setDragRow]=useState<string|null>(null);
   const [rawConflict,setRawConflict]=useState(false);
+  const [cw,setCw]=useState<Partial<Record<ColKey,number>>>(loadCols);
+  const [colDrag,setColDrag]=useState<ColKey|null>(null);
+  // Largura do painel central, para as colunas do grafo caberem sem rolagem horizontal.
+  const [avail,setAvail]=useState(0);
+  const centerObs=useRef<ResizeObserver|null>(null);
+  const centerRef=useCallback((el:HTMLElement|null)=>{centerObs.current?.disconnect();centerObs.current=null;if(!el)return;const ro=new ResizeObserver(([e])=>setAvail(Math.round(e.contentRect.width)));ro.observe(el);centerObs.current=ro;},[]);
+  useEffect(()=>{try{const {g:_g,...keep}=cw;localStorage.setItem(COLS_KEY,JSON.stringify(keep));}catch{}},[cw]);
   const autoOpened=useRef(false);
   const search=useRef<HTMLInputElement>(null),scroll=useRef<HTMLDivElement>(null),modal=useRef<HTMLDivElement>(null),busyRef=useRef(false),seq=useRef(0),autoRef=useRef(false),statusRef=useRef<Status|null>(null);
 
@@ -172,7 +210,8 @@ function Repo({root,active,updatePill,versionLabel,onHome,onClose,onMeta}:RepoPr
   const remoteBranches=allBranches.filter(b=>b.remote);
   const remoteOf=(name:string)=>[...(s?.remotes||[])].sort((a,b)=>b.length-a.length).find(r=>name.startsWith(r+'/'))||name.split('/')[0];
 
-  const headChain=useMemo(()=>{const set=new Set<string>();const byId=new Map(rows.map(c=>[c.sha,c]));let id:string|undefined=hasWip?WIP:s?.head||undefined;while(id&&byId.has(id)&&!set.has(id)){set.add(id);id=byId.get(id)!.parents[0];}return set;},[rows,hasWip,s?.head]);
+  // Commits alcançáveis a partir do HEAD (ou do WIP): os outros aparecem esmaecidos no grafo.
+  const reach=useMemo(()=>{const start=hasWip?WIP:s?.head;return start?ancestors(start,rows):new Set<string>();},[rows,hasWip,s?.head]);
   const highlightIds=useMemo(()=>highlight==='all'?null:ancestors(allBranches.find(b=>b.name===highlight)?.sha||'',realCommits),[highlight,allBranches,realCommits]);
   const matches=useMemo(()=>new Set(rows.filter(c=>c.sha===WIP||((!highlightIds||highlightIds.has(c.sha))&&(author==='all'||c.author===author)&&`${c.message} ${c.sha} ${c.author}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()))).map(c=>c.sha)),[rows,highlightIds,author,query]);
   const filtering=highlight!=='all'||query!==''||author!=='all';
@@ -192,9 +231,34 @@ function Repo({root,active,updatePill,versionLabel,onHome,onClose,onMeta}:RepoPr
     return map;
   },[s,layout]);
 
-  const laneW=Math.round(22*zoom),rowH=Math.round(34*zoom),refW=200;
-  const graphW=Math.max(60,16+layout.width*laneW);
-  const gx=(col:number)=>14+col*laneW+laneW/2-4,gy=(row:number)=>row*rowH+rowH/2;
+  // Grafo: o zoom muda a altura das linhas e o espaço entre as raias. Se a coluna do grafo
+  // ficar mais estreita que o necessário, as raias se aproximam em vez de sumir.
+  const rowH=Math.round(38*zoom),laneBase=24*zoom,x0Base=20*zoom;
+  const graphAuto=Math.round(Math.max(48,2*x0Base+Math.max(0,layout.width-1)*laneBase));
+  const col:Record<ColKey,number>={...COL_DEFAULT,...cw,g:cw.g??graphAuto};
+  // Painel estreito: a coluna SHA sai, o autor encolhe, as raias do grafo se aproximam e, por fim,
+  // a coluna de branch/tag estreita (só as que o usuário não ajustou), para a mensagem caber.
+  // O hash continua no painel do commit.
+  const MSG_MIN=180,room=avail?avail-27:Infinity;
+  const eff={...col};let showSha=true;
+  const spare=()=>room-(eff.refs+eff.g+eff.au+eff.dt+(showSha?eff.sha:0))-MSG_MIN;
+  if(spare()<0&&cw.sha===undefined)showSha=false;
+  if(spare()<0&&cw.au===undefined)eff.au=120;
+  if(spare()<0&&cw.g===undefined)eff.g=Math.max(Math.round(2*x0Base+Math.max(0,layout.width-1)*16*zoom),eff.g+spare());
+  if(spare()<0&&cw.refs===undefined)eff.refs=Math.max(130,eff.refs+spare());
+  const graphW=eff.g,refW=eff.refs;
+  const x0=Math.min(x0Base,graphW/2),laneW=layout.width>1?Math.max(3,Math.min(laneBase,(graphW-2*x0)/(layout.width-1))):laneBase;
+  const gx=(c:number)=>x0+c*laneW,gy=(row:number)=>row*rowH+rowH/2;
+  const gridCols=`${refW}px ${graphW}px minmax(${MSG_MIN-60}px,1fr) ${eff.au}px ${eff.dt}px${showSha?` ${eff.sha}px`:''}`;
+  function startResize(e:React.MouseEvent,k:ColKey){
+    e.preventDefault();e.stopPropagation();
+    const [mn,mx,dir]=COL_LIMIT[k],startX=e.clientX,startW=eff[k];
+    const move=(ev:MouseEvent)=>{const w=Math.round(Math.min(mx,Math.max(mn,startW+dir*(ev.clientX-startX))));setCw(c=>({...c,[k]:w}));};
+    const up=()=>{window.removeEventListener('mousemove',move);window.removeEventListener('mouseup',up);document.body.classList.remove('col-resizing');setColDrag(null);};
+    document.body.classList.add('col-resizing');setColDrag(k);
+    window.addEventListener('mousemove',move);window.addEventListener('mouseup',up);
+  }
+  const grip=(k:ColKey,side:'left'|'right')=><span className={`col-grip ${side} ${colDrag===k?'on':''}`} title="Arraste para redimensionar · duplo clique restaura" onMouseDown={e=>startResize(e,k)} onDoubleClick={()=>setCw(({[k]:_,...rest})=>rest)}/>;
   const staged=s?.files.filter(f=>f.staged&&!f.conflicted)||[];
   const unstaged=s?.files.filter(f=>f.unstaged&&!f.conflicted)||[];
   const conflicts=s?.files.filter(f=>f.conflicted)||[];
@@ -347,24 +411,24 @@ function Repo({root,active,updatePill,versionLabel,onHome,onClose,onMeta}:RepoPr
       {label:'Apagar stash',icon:<Trash2 size={13}/>,danger:true,disabled:!!busy,run:()=>dropStash(x)},
     ]);
   }
-  const brand=<span className="brand"><span className="brand-icon"><Sprout size={18}/></span><span>Briar</span></span>;
+  if(!state||!s||!h)return <div className="welcome" hidden={!active}><div className="welcome-card"><Brand/><h1>{root.split(/[\\/]/).pop()}</h1>{loadError||state?.initialError?<><div className="inline-error" role="alert">{loadError||state?.initialError}</div><div className="connect-actions"><button className="btn ghost" onClick={()=>{setLoadError('');void refresh();}}><RefreshCw size={14}/>Tentar de novo</button><button className="btn danger" onClick={onClose}><X size={14}/>Fechar aba</button></div></>:<p className="muted">Lendo o repositório…</p>}<p className="welcome-note"><FolderGit2 size={13}/>{root}</p></div></div>;
 
-  if(!state||!s||!h)return <div className="welcome" hidden={!active}><div className="welcome-card">{brand}<h1>{root.split('/').pop()}</h1>{loadError||state?.initialError?<><div className="inline-error" role="alert">{loadError||state?.initialError}</div><div className="connect-actions"><button className="btn ghost" onClick={()=>{setLoadError('');void refresh();}}><RefreshCw size={14}/>Tentar de novo</button><button className="btn danger" onClick={onClose}><X size={14}/>Fechar aba</button></div></>:<p className="muted">Lendo o repositório…</p>}<p className="welcome-note"><FolderGit2 size={13}/>{root}</p></div></div>;
+  const act=(icon:ReactNode,label:string,onClick:()=>void,opts:{badge?:number;disabled?:boolean;title?:string;iconOnly?:boolean}={})=><button className={`act ${opts.iconOnly?'icon-only':''}`} onClick={onClick} disabled={!!busy||opts.disabled} title={opts.title||label} aria-label={label}>{icon}{!opts.iconOnly&&<span className="act-label">{label}</span>}{!!opts.badge&&<span className="act-badge">{opts.badge}</span>}</button>;
 
-  const toolButton=(icon:ReactNode,label:string,onClick:()=>void,opts:{badge?:number;disabled?:boolean;spin?:boolean;title?:string}={})=><button className="tool" onClick={onClick} disabled={!!busy||opts.disabled} title={opts.title||label}><span className="tool-icon">{icon}{!!opts.badge&&<span className="tool-badge">{opts.badge}</span>}</span><span>{label}</span></button>;
-
-  const sideSection=(id:string,title:ReactNode,count:number,children:ReactNode)=><div className="side-section"><button className="side-heading" onClick={()=>setCollapsed(c=>({...c,[id]:!c[id]}))}>{collapsed[id]?<ChevronRight size={13}/>:<ChevronDown size={13}/>}{title}<span className="count">{count}</span></button>{!collapsed[id]&&children}</div>;
+  const sideSection=(id:string,title:ReactNode,count:number,children:ReactNode)=><div key={id} className="side-section"><button className={`side-heading ${collapsed[id]?'closed':''}`} aria-expanded={!collapsed[id]} onClick={()=>setCollapsed(c=>({...c,[id]:!c[id]}))}><span className="side-heading-title">{title}</span><ChevronDown size={12} className="side-chev"/><span className="side-count">{count}</span></button>{!collapsed[id]&&<div className="side-list">{children}</div>}</div>;
   const sf=sideFilter.toLocaleLowerCase();
-  const remotesGrouped=s.remotes.map(r=>({remote:r,list:remoteBranches.filter(b=>remoteOf(b.name)===r&&b.name.toLocaleLowerCase().includes(sf))}));
+  const remotesGrouped=s.remotes.map(r=>{const all=remoteBranches.filter(b=>remoteOf(b.name)===r);return {remote:r,total:all.length,list:all.filter(b=>b.name.toLocaleLowerCase().includes(sf))};});
   const laneOfBranch=(sha:string)=>layout.cols.get(sha);
+  const laneColor=(sha:string)=>{const l=layout.cols.get(sha);return l===undefined?OFF_GRAPH:color(l);};
 
-  const branchItem=(b:BranchRef)=>{const cur=!b.remote&&b.name===s.branch;const lane=laneOfBranch(b.sha);const text=b.remote?b.name.slice(remoteOf(b.name).length+1):b.name;return <div key={b.name} {...dnd(b.name)} onContextMenu={e=>branchMenu(e,b.name)} className={`side-branch ${cur?'current':''} ${highlight===b.name?'highlighted':''} ${dropOn===b.name?'drop':''} ${drag===b.name?'dragging':''}`} style={{'--lane':lane===undefined?'#5b6670':color(lane)} as CSSProperties}>
+  const branchItem=(b:BranchRef)=>{const cur=!b.remote&&b.name===s.branch;const text=b.remote?b.name.slice(remoteOf(b.name).length+1):b.name;return <div key={b.name} {...dnd(b.name)} onContextMenu={e=>branchMenu(e,b.name)} className={`side-branch ${cur?'current':''} ${highlight===b.name?'highlighted':''} ${dropOn===b.name?'drop':''} ${drag===b.name?'dragging':''}`} style={{'--lane':laneColor(b.sha)} as CSSProperties}>
     <button className="side-branch-main" title={`${b.name}\nClique: localizar no grafo · Duplo clique: checkout · Arraste sobre outra branch: merge`} onClick={()=>{if(layout.cols.has(b.sha))select(b.sha,true);}} onDoubleClick={()=>openSwitch(b.name)}>
-      {cur?<Check size={13} className="cur-check"/>:<span className="lane-dot"/>}<span className="side-branch-name">{text}</span>
+      <span className="lane-dot"/><span className="side-branch-name">{text}</span>
       {dropOn===b.name&&drag&&<span className="drop-hint">soltar: merge de {drag}</span>}
       {cur&&s.merging&&conflicts.length>0&&<span className="conflict-badge">CONFLITO</span>}
       {cur?s.upstream&&(s.ahead>0||s.behind>0)&&<span className="sync-mini">{s.behind>0&&<><ArrowDown size={10}/>{s.behind}</>}{s.ahead>0&&<><ArrowUp size={10}/>{s.ahead}</>}</span>
         :!b.remote&&b.upstream&&(!!b.ahead||!!b.behind)&&<span className="sync-mini" title={`${b.behind||0} atrás e ${b.ahead||0} à frente de ${b.upstream}`}>{!!b.behind&&<><ArrowDown size={10}/>{b.behind}</>}{!!b.ahead&&<><ArrowUp size={10}/>{b.ahead}</>}</span>}
+      {cur&&<Check size={14} strokeWidth={2.6} className="cur-check"/>}
     </button>
     <span className="side-actions">
       <button title={highlight===b.name?'Remover destaque':'Destacar no grafo'} onClick={()=>setHighlight(highlight===b.name?'all':b.name)}><Search size={12}/></button>
@@ -376,22 +440,22 @@ function Repo({root,active,updatePill,versionLabel,onHome,onClose,onMeta}:RepoPr
 
   const pill=(l:Label,row:number)=>{const lane=layout.cols.get(l.sha)??0;const ref=l.local||l.remote;return <span key={l.key} {...(ref?dnd(ref):{})} className={`ref-pill ${l.current?'current':''} ${l.tag?'tag':''} ${ref&&dropOn===ref?'drop':''}`} style={{'--lane':color(lane)} as CSSProperties} title={[l.local&&`Local: ${l.local}`,l.remote&&`Remota: ${l.remote}`,l.tag&&`Tag: ${l.text}`,l.current&&'(branch atual · HEAD)'].filter(Boolean).join('\n')}
     onDoubleClick={e=>{e.stopPropagation();if(l.local||l.remote)openSwitch(l.local||l.remote!);}} onContextMenu={e=>l.tag?tagMenu(e,l.text,l.sha):branchMenu(e,l.local||l.remote!)} data-row={row}>
-    {l.current&&<Check size={11} className="pill-check"/>}
+    {l.current&&<Check size={11} strokeWidth={3} className="pill-check"/>}
     {l.tag?<Tag size={11}/>:null}
     <span className="pill-text">{l.text}</span>
     {l.local&&<Laptop size={11} className="pill-icon"/>}
-    {l.remote&&<Cloud size={11} className="pill-icon"/>}
+    {l.remote&&<Cloud size={12} className="pill-icon"/>}
   </span>;};
 
   const diffView=choice&&<div className="diff-view">
     <div className="diff-head">
-      <button className="btn ghost" onClick={()=>setChoice(null)}><ArrowLeft size={14}/>Grafo</button>
-      <FileCode2 size={14}/><span className="diff-path" title={choice.path}>{choice.path}</span>
-      <span className={`diff-kind ${choice.conflicted?'conflict':''}`}>{choice.conflicted?'Em conflito':choice.stash?'Stash':choice.sha?`Commit ${short(choice.sha)}`:choice.staged?'Preparado':'Não preparado'}</span>
+      <button className="btn ghost sm" onClick={()=>setChoice(null)}><ArrowLeft size={14}/>Grafo</button>
+      <FileCode2 size={14} className="muted"/><span className="diff-path" title={choice.path}>{choice.path}</span>
+      <span className={`diff-kind ${choice.conflicted?'conflict':''}`}>{choice.conflicted?'Em conflito':choice.stash?'Stash':choice.sha?`Commit ${short(choice.sha)}`:choice.staged?'No próximo commit':'Fora do próximo commit'}</span>
       {choice.conflicted&&<span className="diff-actions">
-        <button className="btn ours" disabled={!!busy} onClick={()=>resolve(choice.path,'ours')}>Usar a minha ({s.branch||'HEAD'})</button>
-        <button className="btn theirs" disabled={!!busy} onClick={()=>resolve(choice.path,'theirs')}>Usar a recebida</button>
-        <button className="btn primary" disabled={!!busy} onClick={()=>resolve(choice.path,'mark')}><Check size={13}/>Marcar resolvido</button>
+        <button className="btn ours sm" disabled={!!busy} onClick={()=>resolve(choice.path,'ours')}>Usar a minha ({s.branch||'HEAD'})</button>
+        <button className="btn theirs sm" disabled={!!busy} onClick={()=>resolve(choice.path,'theirs')}>Usar a recebida</button>
+        <button className="btn primary sm" disabled={!!busy} onClick={()=>resolve(choice.path,'mark')}><Check size={13}/>Marcar resolvido</button>
       </span>}
     </div>
     {choice.conflicted&&diff.includes('<<<<<<<')&&!rawConflict&&<><div className="conflict-help"><TriangleAlert size={14}/><span>Escolha, em cada trecho, a <b className="ours-t">sua versão</b> ({s.branch}), a <b className="theirs-t">recebida</b> ({s.merging?.source||'outra branch'}) ou as duas. Depois clique em <b>Salvar e marcar resolvido</b>. <button className="linkish" onClick={()=>setRawConflict(true)}>Ver arquivo bruto</button></span></div>
@@ -401,45 +465,63 @@ function Repo({root,active,updatePill,versionLabel,onHome,onClose,onMeta}:RepoPr
       :diff.split('\n').map((line,i)=><span className={`dl ${line.startsWith('+')&&!line.startsWith('+++')?'add':line.startsWith('-')&&!line.startsWith('---')?'del':line.startsWith('@@')?'hunk':/^(diff|index|---|\+\+\+) /.test(line)?'meta':''}`} key={i}>{line||' '}</span>)}</pre>}
   </div>;
 
-  const fileRow=(f:FileState,kind:'unstaged'|'staged')=>{const st=statusLetter(f,kind==='staged');const [dir,name]=splitPath(f.path);const active=choice&&!choice.sha&&choice.path===f.path&&choice.staged===(kind==='staged');return <div key={kind+f.path} className={`file-row ${active?'active':''}`}>
+  // Painel de alterações: uma lista só, agrupada por pasta. A bolinha de cada arquivo diz se ele
+  // entra no próximo commit (stage); o traço indica que só parte das alterações dele entra.
+  const wipFiles=s.files.filter(f=>!f.conflicted);
+  const allStaged=wipFiles.length>0&&wipFiles.every(f=>f.staged&&!f.unstaged);
+  const toggleAll=()=>allStaged?action('unstage',{paths:staged.map(f=>f.path)},'Todos os arquivos retirados do commit.'):action('stage',{paths:unstaged.map(f=>f.path)},'Todos os arquivos no próximo commit.');
+  const wipRow=(f:FileState)=>{const on=f.staged&&!f.unstaged,part=f.staged&&f.unstaged;const st=statusLetter(f,on);const name=splitPath(f.path)[1];const activeRow=!!choice&&!choice.sha&&!choice.conflicted&&choice.path===f.path;return <div key={f.path} className={`file-row ${activeRow?'active':''}`}>
+    <button className={`tick ${on?'on':part?'part':''}`} disabled={!!busy} aria-pressed={on} aria-label={`${on?'Tirar':'Incluir'} ${f.path} ${on?'do':'no'} próximo commit`} title={on?'No próximo commit. Clique para tirar (unstage)':part?'Só parte das alterações está no próximo commit. Clique para incluir o resto':'Clique para incluir no próximo commit (stage)'}
+      onClick={()=>void(on?action('unstage',{paths:[f.path]},'Arquivo retirado do commit.'):action('stage',{paths:[f.path]},'Arquivo no próximo commit.'))}>{on?<Check size={11} strokeWidth={3.4}/>:part?<Minus size={11} strokeWidth={3.4}/>:null}</button>
     <span className={`st ${st.cls}`} title={st.title}>{st.letter}</span>
-    <button className="file-name" title={f.oldPath?`${f.oldPath} → ${f.path}`:f.path} onClick={()=>setChoice({path:f.path,staged:kind==='staged'})}><span className="fn">{name}</span><span className="fd">{dir}</span></button>
-    <button className="file-act discard" title={`Descartar as alterações de ${f.path}`} aria-label={`Descartar ${f.path}`} disabled={!!busy||!!s.merging} onClick={()=>openDiscard([f.path])}><Trash2 size={12}/></button>
-    {kind==='unstaged'
-      ?<button className="file-act stage" disabled={!!busy} onClick={()=>action('stage',{paths:[f.path]},'Arquivo preparado.')}>Stage</button>
-      :<button className="file-act unstage" disabled={!!busy} onClick={()=>action('unstage',{paths:[f.path]},'Arquivo retirado.')}>Unstage</button>}
+    <button className="file-name" title={f.oldPath?`${f.oldPath} → ${f.path}`:f.path} onClick={()=>setChoice({path:f.path,staged:on})}>{name}</button>
+    <button className="file-act discard" title={`Descartar as alterações de ${f.path}`} aria-label={`Descartar ${f.path}`} disabled={!!busy||!!s.merging} onClick={()=>openDiscard([f.path])}><Trash2 size={13}/></button>
+    {numstat(f)}
   </div>;};
-
-  // Título fixo em cima, lista de arquivos com rolagem própria e caixa de commit sempre visível embaixo:
-  // com muitos arquivos não é preciso rolar até o fim para commitar.
+  const canCommit=!busy&&(staged.length>0||!!s.merging)&&!!message.trim()&&!s.conflicted&&!!s.branch;
+  const commitKey=(e:React.KeyboardEvent)=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();if(canCommit)void commit();}};
   const wipPanel=<div className="panel-body wip-panel">
-    <div className="panel-title"><Pencil size={14}/><span>{s.files.length} {s.files.length===1?'alteração':'alterações'} em <b>{s.branch||'HEAD destacado'}</b></span><span className="grow"/>{s.files.length>0&&<button className="btn ghost xs" disabled={!!busy||!!s.merging||conflicts.length>0||!s.head} onClick={openStash} title="Guardar as alterações num stash"><Archive size={12}/>Stash</button>}</div>
-    <div className="wip-files">
-      {s.merging&&<div className="merge-box"><div className="merge-box-title"><GitMerge size={14}/>Merge em andamento</div><p>{subject(s.merging.message)}</p><p className="muted">{conflicts.length?`${conflicts.length} ${conflicts.length===1?'arquivo em conflito':'arquivos em conflito'}. Resolva todos para concluir.`:'Todos os conflitos resolvidos. Escreva a mensagem e conclua o merge.'}</p><button className="btn danger" disabled={!!busy} onClick={()=>action('merge-abort',{},'Merge abortado. Branch restaurada.')}><X size={13}/>Abortar merge</button></div>}
-      {conflicts.length>0&&<div className="file-group conflict-group"><div className="group-head"><TriangleAlert size={13}/>Conflitos<span className="count">{conflicts.length}</span></div>{conflicts.map(f=>{const [dir,name]=splitPath(f.path);return <div key={'c'+f.path} className={`file-row ${choice?.conflicted&&choice.path===f.path?'active':''}`}><span className="st st-conflict">!</span><button className="file-name" title={f.path} onClick={()=>setChoice({path:f.path,staged:false,conflicted:true})}><span className="fn">{name}</span><span className="fd">{dir}</span></button><button className="file-act" onClick={()=>setChoice({path:f.path,staged:false,conflicted:true})}>Resolver</button></div>;})}</div>}
-      <div className="file-group"><div className="group-head">Unstaged<span className="count">{unstaged.length}</span>{unstaged.length>0&&<><button className="group-act discard" title="Descartar todas as alterações não preparadas" disabled={!!busy||!!s.merging} onClick={()=>openDiscard(unstaged.map(f=>f.path))}><Trash2 size={11}/>Descartar</button><button className="group-act stage" disabled={!!busy} onClick={()=>action('stage',{paths:unstaged.map(f=>f.path)},'Todos os arquivos preparados.')}>Stage all</button></>}</div>{unstaged.length?unstaged.map(f=>fileRow(f,'unstaged')):<p className="files-empty">Nada pendente.</p>}</div>
-      <div className="file-group"><div className="group-head">Staged<span className="count">{staged.length}</span>{staged.length>0&&<button className="group-act unstage" disabled={!!busy} onClick={()=>action('unstage',{paths:staged.map(f=>f.path)},'Todos os arquivos retirados.')}>Unstage all</button>}</div>{staged.length?staged.map(f=>fileRow(f,'staged')):<p className="files-empty">Use Stage para incluir arquivos no commit.</p>}</div>
+    <div className="panel-head">
+      <div className="panel-head-row"><h2>Alterações</h2><span className="grow"/>{s.files.length>0&&<button className="pill-btn" disabled={!!busy||!!s.merging||conflicts.length>0||!s.head} onClick={openStash} title="Guardar as alterações num stash"><Archive size={14}/>Stash</button>}</div>
+      <span className="panel-sub">{s.files.length?`${s.files.length} ${s.files.length===1?'arquivo':'arquivos'} em `:'Nada alterado em '}<b>{s.branch||'HEAD destacado'}</b></span>
     </div>
-    <div className="commit-box"><input placeholder={s.merging?'Mensagem do merge':'Resumo do commit'} value={message} maxLength={300} onChange={e=>setMessage(e.target.value)} aria-label="Resumo do commit"/><textarea placeholder="Descrição (opcional)" rows={3} value={description} maxLength={9500} onChange={e=>setDescription(e.target.value)} aria-label="Descrição do commit"/>
-      <button className="btn primary wide" disabled={!!busy||(!staged.length&&!s.merging)||!message.trim()||s.conflicted||!s.branch} onClick={commit}>{busy==='commit'?'Criando commit…':s.merging?(s.conflicted?'Resolva os conflitos primeiro':'Concluir merge'):staged.length?`Commit de ${staged.length} ${staged.length===1?'arquivo':'arquivos'}`:'Prepare arquivos para commitar'}</button>
-      {!s.branch&&<p className="muted small">HEAD destacado: crie uma branch antes de commitar.</p>}</div>
+    {wipFiles.length>0&&<div className="stage-bar">
+      <button className={`tick ${allStaged?'on':staged.length?'part':''}`} disabled={!!busy} onClick={()=>void toggleAll()} aria-label={allStaged?'Tirar todos do próximo commit':'Incluir todos no próximo commit'} title={allStaged?'Tirar todos do próximo commit (unstage)':'Incluir todos no próximo commit (stage)'}>{allStaged?<Check size={11} strokeWidth={3.4}/>:staged.length?<Minus size={11} strokeWidth={3.4}/>:null}</button>
+      <span className="stage-count"><b>{staged.length} de {wipFiles.length}</b> <span>no próximo commit</span></span>
+      <span className="grow"/>
+      <button className="discard-all" disabled={!!busy||!!s.merging} onClick={()=>openDiscard(wipFiles.map(f=>f.path))} title="Descartar todas as alterações (dá para desfazer logo depois)"><Trash2 size={13}/>Descartar</button>
+    </div>}
+    <div className="wip-files">
+      {s.merging&&<div className="merge-box"><div className="merge-box-title"><GitMerge size={14}/>Merge em andamento</div><p>{subject(s.merging.message)}</p><p className="muted">{conflicts.length?`${conflicts.length} ${conflicts.length===1?'arquivo em conflito':'arquivos em conflito'}. Resolva todos para concluir.`:'Todos os conflitos resolvidos. Escreva a mensagem e conclua o merge.'}</p><button className="btn danger sm" disabled={!!busy} onClick={()=>action('merge-abort',{},'Merge abortado. Branch restaurada.')}><X size={13}/>Abortar merge</button></div>}
+      {conflicts.length>0&&<div className="dir-group conflict-group"><div className="dir-head"><TriangleAlert size={13}/><span>Conflitos</span><span className="side-count">{conflicts.length}</span></div><div className="dir-card">{conflicts.map(f=>{const name=splitPath(f.path)[1];return <div key={'c'+f.path} className={`file-row ${choice?.conflicted&&choice.path===f.path?'active':''}`}><span className="st st-conflict">!</span><button className="file-name" title={f.path} onClick={()=>setChoice({path:f.path,staged:false,conflicted:true})}>{name}</button><button className="file-act" onClick={()=>setChoice({path:f.path,staged:false,conflicted:true})}>Resolver</button></div>;})}</div></div>}
+      {fileGroups(wipFiles,wipRow)}
+      {!s.files.length&&<div className="files-clean"><Check size={20}/><b>Nada pendente</b><span>A área de trabalho está limpa.</span></div>}
+    </div>
+    <div className="commit-box">
+      <div className="commit-card">
+        <div className="commit-summary"><input placeholder={s.merging?'Mensagem do merge':'Resumo do commit'} value={message} maxLength={300} onChange={e=>setMessage(e.target.value)} onKeyDown={commitKey} aria-label="Resumo do commit"/><span className={`counter ${message.length>72?'over':''}`} title="Resumos de até 72 caracteres aparecem inteiros na maioria das ferramentas">{message.length}/72</span></div>
+        <textarea placeholder="Descrição (opcional)" rows={3} value={description} maxLength={9500} onChange={e=>setDescription(e.target.value)} onKeyDown={commitKey} aria-label="Descrição do commit"/>
+      </div>
+      <button className="commit-btn" disabled={!canCommit} onClick={commit} title="Ctrl+Enter também faz o commit"><span>{busy==='commit'?'Criando commit…':s.merging?(s.conflicted?'Resolva os conflitos primeiro':'Concluir merge'):staged.length?`Commit de ${staged.length} ${staged.length===1?'arquivo':'arquivos'}`:'Marque arquivos para o commit'}</span><span className="kbd-hint">Ctrl ↵</span></button>
+      {!s.branch&&<p className="muted small">HEAD destacado: crie uma branch antes de commitar.</p>}
+    </div>
   </div>;
 
   const commitPanel=shownCommit&&<div className="panel-body">
-    <div className="commit-head"><div className="commit-sha"><span>{shownCommit.parents.length>1?'merge':'commit'}:</span><button title="Copiar hash" onClick={()=>copy(shownCommit.sha)}><code>{short(shownCommit.sha)}</code><Copy size={11}/></button></div><h2>{subject(shownCommit.message)}</h2>{shownCommit.message.includes('\n')&&<p className="commit-body">{shownCommit.message.split('\n').slice(1).join('\n').trim()}</p>}
+    <div className="panel-head commit-head"><div className="commit-sha"><span>{shownCommit.parents.length>1?'Merge':'Commit'}</span><button title="Copiar hash" onClick={()=>copy(shownCommit.sha)}><code>{short(shownCommit.sha)}</code><Copy size={11}/></button>{shownCommit.sha===s.head&&<span className="head-chip">HEAD</span>}</div><h2>{subject(shownCommit.message)}</h2>{shownCommit.message.includes('\n')&&<p className="commit-body">{shownCommit.message.split('\n').slice(1).join('\n').trim()}</p>}
       <div className="author-line"><span className="avatar" style={{'--lane':color(layout.cols.get(shownCommit.sha)||0)} as CSSProperties}>{initials(shownCommit.author)}</span><div><b>{shownCommit.author}</b><span>{fmt(shownCommit.date,true)}</span></div></div>
       <div className="parents">pais: {shownCommit.parents.length?shownCommit.parents.map(p=><button key={p} disabled={!layout.cols.has(p)} onClick={()=>select(p,true)}><code>{short(p)}</code></button>):<span className="muted">nenhum (commit inicial)</span>}</div>
       {(labels.get(shownCommit.sha)||[]).length>0&&<div className="commit-refs">{(labels.get(shownCommit.sha)||[]).map(l=><div key={l.key} className="commit-ref">{pill(l,-1)}{!l.tag&&!l.current&&<><button className="btn ghost xs" disabled={!!busy} onClick={()=>openSwitch(l.local||l.remote!)}>Checkout</button>{s.branch&&<button className="btn ghost xs" disabled={!!busy} onClick={()=>openMerge(l.local||l.remote!)}>Merge em {s.branch}</button>}</>}</div>)}</div>}
       <div className="commit-actions"><button className="btn ghost sm" disabled={!!busy} onClick={()=>openBranch(true)}><GitBranchPlus size={13}/>Criar branch aqui</button><button className="btn ghost sm" disabled={!!busy} onClick={()=>openTag(shownCommit.sha,short(shownCommit.sha))}><Tag size={13}/>Criar tag aqui</button></div>
     </div>
-    <div className="tabs"><button className={tab==='files'?'on':''} onClick={()=>setTab('files')}>Arquivos{commitFiles&&!commitFiles.merge&&<span className="count">{commitFiles.files.length}</span>}</button><button className={tab==='info'?'on':''} onClick={()=>setTab('info')}>Detalhes</button></div>
-    {tab==='files'?<div className="file-group">{!commitFiles?<p className="files-empty">Carregando…</p>:commitFiles.merge?<p className="files-empty">Commit de merge. Selecione um dos pais para ver as alterações.</p>:commitFiles.files.map(f=>{const [dir,name]=splitPath(f.path);return <div key={f.path} className={`file-row ${choice?.sha===shownCommit.sha&&choice.path===f.path?'active':''}`}><span className="st st-mod">M</span><button className="file-name" title={f.path} onClick={()=>setChoice({path:f.path,staged:false,sha:shownCommit.sha})}><span className="fn">{name}</span><span className="fd">{dir}</span></button><span className="numstat">{f.binary?'bin':<><b className="plus">+{f.additions}</b><b className="minus">−{f.deletions}</b></>}</span></div>;})}</div>
+    <div className="seg panel-tabs" role="tablist"><button role="tab" aria-selected={tab==='files'} className={tab==='files'?'on':''} onClick={()=>setTab('files')}>Arquivos{commitFiles&&!commitFiles.merge&&<span className="seg-count">{commitFiles.files.length}</span>}</button><button role="tab" aria-selected={tab==='info'} className={tab==='info'?'on':''} onClick={()=>setTab('info')}>Detalhes</button></div>
+    {tab==='files'?<div className="file-cards">{!commitFiles?<p className="files-empty">Carregando…</p>:commitFiles.merge?<p className="files-empty">Commit de merge. Selecione um dos pais para ver as alterações.</p>:fileGroups(commitFiles.files,f=><div key={f.path} className={`file-row ${choice?.sha===shownCommit.sha&&!choice.stash&&choice.path===f.path?'active':''}`}><span className="st st-mod">M</span><button className="file-name" title={f.path} onClick={()=>setChoice({path:f.path,staged:false,sha:shownCommit.sha})}>{splitPath(f.path)[1]}</button>{numstat(f)}</div>)}</div>
     :<div className="info-grid"><span>Hash</span><code>{shownCommit.sha}</code><span>Autor</span><span>{shownCommit.author}</span><span>Data</span><span>{fmt(shownCommit.date,true)}</span><span>Pais</span><span>{shownCommit.parents.map(short).join(', ')||'—'}</span></div>}
   </div>;
 
   const stashBlocked=!!s.merging||conflicts.length>0;
   const stashPanel=stashShown&&<div className="panel-body">
-    <div className="commit-head"><div className="commit-sha"><span>stash:</span><button title="Copiar hash" onClick={()=>copy(stashShown.sha)}><code>{stashLabel(stashShown)}</code><Copy size={11}/></button></div><h2>{stashShown.message}</h2>
+    <div className="panel-head commit-head"><div className="commit-sha"><span>Stash</span><button title="Copiar hash" onClick={()=>copy(stashShown.sha)}><code>{stashLabel(stashShown)}</code><Copy size={11}/></button></div><h2>{stashShown.message}</h2>
       <div className="stash-meta"><Archive size={12}/>{stashShown.branch?<>feito em <b>{stashShown.branch}</b> · </>:null}{fmt(stashShown.date,true)}</div>
       {stashBlocked&&<p className="muted small">{s.merging?'Há um merge em andamento: conclua ou aborte antes de aplicar.':'Resolva os conflitos atuais antes de aplicar.'}</p>}
       <div className="stash-actions">
@@ -449,75 +531,84 @@ function Repo({root,active,updatePill,versionLabel,onHome,onClose,onMeta}:RepoPr
         <button className="btn danger sm" disabled={!!busy} onClick={()=>dropStash(stashShown)} title="Apaga o stash (dá para desfazer logo depois)"><Trash2 size={13}/>Apagar</button>
       </div>
     </div>
-    <div className="file-group"><div className="group-head">Arquivos{stashFiles&&<span className="count">{stashFiles.length}</span>}</div>{!stashFiles?<p className="files-empty">Carregando…</p>:!stashFiles.length?<p className="files-empty">Nenhum arquivo.</p>:stashFiles.map(f=>{const [dir,name]=splitPath(f.path);return <div key={f.path} className={`file-row ${choice?.stash&&choice.sha===stashShown.sha&&choice.path===f.path?'active':''}`}><span className={`st ${f.untracked?'st-add':'st-mod'}`} title={f.untracked?'Arquivo novo':'Modificado'}>{f.untracked?'A':'M'}</span><button className="file-name" title={f.path} onClick={()=>setChoice({path:f.path,staged:false,sha:stashShown.sha,stash:true})}><span className="fn">{name}</span><span className="fd">{dir}</span></button><span className="numstat">{f.binary?'bin':<><b className="plus">+{f.additions}</b><b className="minus">−{f.deletions}</b></>}</span></div>;})}</div>
+    <div className="file-cards">{!stashFiles?<p className="files-empty">Carregando…</p>:!stashFiles.length?<p className="files-empty">Nenhum arquivo.</p>:fileGroups(stashFiles,f=><div key={f.path} className={`file-row ${choice?.stash&&choice.sha===stashShown.sha&&choice.path===f.path?'active':''}`}><span className={`st ${f.untracked?'st-add':'st-mod'}`} title={f.untracked?'Arquivo novo':'Modificado'}>{f.untracked?'A':'M'}</span><button className="file-name" title={f.path} onClick={()=>setChoice({path:f.path,staged:false,sha:stashShown.sha,stash:true})}>{splitPath(f.path)[1]}</button>{numstat(f)}</div>)}</div>
   </div>;
 
   const nonCurrentBranches=allBranches.filter(b=>b.name!==(into||s.branch));
   // Fast-forward não precisa de WIP limpo: no lugar (outra branch) ou --ff-only na atual.
   const ffOk=!!preview&&preview.fastForward&&preview.incoming>0&&(!!preview.inPlace||(!preview.needsCheckout&&preview.into===s.branch));
   const pushCmd=s.upstream&&s.remote&&s.remote!=='.'?`git push ${s.remote} ${s.branch}`:`git push -u ${s.remotes.includes('origin')?'origin':s.remotes[0]||'origin'} ${s.branch}`;
+  // Opacidade de cada commit no grafo: fora do filtro quase some; fora do HEAD fica esmaecido.
+  const fade=(sha:string|undefined)=>!sha?1:filtering&&!matches.has(sha)?.15:sha===WIP||reach.has(sha)?1:.45;
+  const ar=Math.max(7,Math.min(13,10*zoom)),cr=Math.min(9*zoom,rowH/2);
 
   return <div className="app" hidden={!active}>
-    <header className="toolbar">
-      {brand}
-      <div className="repo-switch"><button className="crumb" onClick={onHome} title={`${s.root}\nClique para abrir outro repositório numa nova aba`}><span className="crumb-label">repositório</span><span className="crumb-value"><FolderGit2 size={13}/>{h.repository}<ChevronDown size={12}/></span></button>
-        <div className={`crumb ${s.branch&&dropOn===s.branch?'drop':''}`} {...(s.branch?dnd(s.branch,false):{})} title="Solte uma branch aqui para fazer merge na branch atual"><span className="crumb-label">branch</span><span className="crumb-value branch-select"><GitBranch size={13}/><select aria-label="Trocar de branch" value={s.branch||''} disabled={!!busy} onChange={e=>openSwitch(e.target.value)}>{!s.branch&&<option value="">HEAD destacado</option>}<optgroup label="Local">{localBranches.map(b=><option key={b.name} value={b.name}>{b.name}</option>)}</optgroup>{remoteBranches.length>0&&<optgroup label="Remota">{remoteBranches.map(b=><option key={b.name} value={b.name}>{b.name}</option>)}</optgroup>}</select></span></div>
-      </div>
-      <div className="tools">
-        {toolButton(<ArrowDownToLine size={18}/>,'Pull',openPull,{badge:s.behind,disabled:!s.remotes.length,title:s.upstream?`Trazer commits de ${s.upstream}`:'A branch não acompanha um remoto'})}
-        {toolButton(<ArrowUpToLine size={18}/>,'Push',()=>setDialog('push'),{badge:s.ahead,disabled:!s.remotes.length||!s.branch,title:'Enviar commits ao remoto'})}
-        {toolButton(<RefreshCw size={18} className={busy==='fetch'||(autoFetching&&!busy)?'spinning':''}/>,'Fetch',()=>action('fetch',{},'Referências remotas atualizadas.'),{disabled:!s.remotes.length,title:'git fetch --prune'})}
-        <span className="tool-sep"/>
-        {toolButton(<GitBranchPlus size={18}/>,'Branch',()=>openBranch(false),{disabled:!s.head})}
-        {toolButton(<GitMerge size={18}/>,'Merge',()=>openMerge(),{disabled:!s.branch||!!s.merging})}
-        <span className="tool-sep"/>
-        {toolButton(<Archive size={18}/>,'Stash',openStash,{disabled:!s.files.length||!!s.merging||conflicts.length>0||!s.head,title:s.files.length?'Guardar as alterações do WIP num stash':'Nada para guardar'})}
-        {toolButton(<ArchiveRestore size={18}/>,'Pop',()=>{if(s.stashes[0])void applyStash(s.stashes[0],true);},{badge:s.stashes.length,disabled:!s.stashes.length||!!s.merging||conflicts.length>0,title:s.stashes[0]?`Aplicar e remover o stash mais recente: ${s.stashes[0].message}`:'Nenhum stash guardado'})}
-      </div>
-      <div className="toolbar-right">
-        {updatePill}
-        <button className="icon-btn" title="Recarregar estado" onClick={()=>refresh()} disabled={!!busy}><RefreshCw size={15}/></button>
-        <button className="icon-btn" title="Operações Git desta sessão" onClick={()=>setDialog('operations')}><Terminal size={15}/>{s.audit.length>0&&<span className="dot-count">{s.audit.length}</span>}</button>
-        <button className="icon-btn" title="Ajuda" onClick={()=>setDialog('help')}><CircleHelp size={15}/></button>
-      </div>
-    </header>
+    {active&&slot&&createPortal(<>
+      <button className="icon-btn round" title="Recarregar estado" onClick={()=>refresh()} disabled={!!busy}><RefreshCw size={16}/></button>
+      <button className="icon-btn round" title="Operações Git desta sessão" onClick={()=>setDialog('operations')}><Terminal size={17}/>{s.audit.length>0&&<span className="dot-count">{s.audit.length}</span>}</button>
+      <button className="icon-btn round" title="Ajuda" onClick={()=>setDialog('help')}><CircleHelp size={17}/></button>
+    </>,slot)}
 
     <div className="body">
-      <aside className="sidebar">
-        <label className="side-filter"><Search size={12}/><input placeholder="Filtrar branches" value={sideFilter} onChange={e=>setSideFilter(e.target.value)}/></label>
+      <aside className="sidebar glass">
+        <button className="repo-card" onClick={onHome} title={`${s.root}\nAbrir ou clonar outro repositório numa nova aba (Ctrl+T)`}>
+          <span className="repo-card-icon"><Folder size={17}/></span>
+          <span className="repo-card-text"><b>{h.repository}</b><span>{tilde(s.root)}</span></span>
+          <ChevronsUpDown size={14} className="repo-card-chev"/>
+        </button>
+        <label className="side-filter"><Search size={15}/><input placeholder="Filtrar branches" value={sideFilter} onChange={e=>setSideFilter(e.target.value)}/>{sideFilter&&<button aria-label="Limpar filtro" onClick={()=>setSideFilter('')}><X size={12}/></button>}</label>
         <div className="side-scroll">
-          {sideSection('local',<><Laptop size={13}/>LOCAL</>,localBranches.length,localBranches.filter(b=>b.name.toLocaleLowerCase().includes(sf)).map(branchItem))}
-          {sideSection('remote',<><Cloud size={13}/>REMOTE</>,remoteBranches.length,remotesGrouped.map(g=><div key={g.remote} className="remote-group"><button className="remote-name" onClick={()=>setCollapsed(c=>({...c,['r:'+g.remote]:!c['r:'+g.remote]}))}>{collapsed['r:'+g.remote]?<ChevronRight size={12}/>:<ChevronDown size={12}/>}<Cloud size={12}/>{g.remote}</button>{!collapsed['r:'+g.remote]&&g.list.map(branchItem)}</div>))}
-          {sideSection('tags',<><Tag size={13}/>TAGS</>,s.tags.length,s.tags.filter(t=>t.name.toLocaleLowerCase().includes(sf)).map(t=><button key={t.name} className="side-tag" title={`${t.name}\nBotão direito: push ou apagar`} onContextMenu={e=>tagMenu(e,t.name,t.sha)} onClick={()=>{if(layout.cols.has(t.sha))select(t.sha,true);}}><Tag size={11}/>{t.name}</button>))}
-          {sideSection('stashes',<><Archive size={13}/>STASHES</>,s.stashes.length,s.stashes.length?s.stashes.filter(x=>x.message.toLocaleLowerCase().includes(sf)||(x.branch||'').toLocaleLowerCase().includes(sf)).map(x=><div key={x.sha} className={`side-stash ${stashSel===x.sha?'on':''}`} onContextMenu={e=>stashMenu(e,x)}>
-            <button className="side-stash-main" title={`${stashLabel(x)}: ${x.message}${x.branch?`\nfeito em ${x.branch}`:''}\n${fmt(x.date,true)}\nClique: opções · Botão direito: menu`} onClick={e=>{showStash(x);stashMenu(e,x);}}><Archive size={11}/><span className="side-stash-text"><span className="side-stash-msg">{x.message}</span><span className="side-stash-sub">{x.branch||'?'} · {fmt(x.date)}</span></span></button>
+          {sideSection('local','Local',localBranches.length,localBranches.filter(b=>b.name.toLocaleLowerCase().includes(sf)).map(branchItem))}
+          {remotesGrouped.map(g=>sideSection('r:'+g.remote,g.remote,g.total,g.list.map(branchItem)))}
+          {sideSection('tags','Tags',s.tags.length,s.tags.filter(t=>t.name.toLocaleLowerCase().includes(sf)).map(t=><button key={t.name} className="side-tag" style={{'--lane':laneColor(t.sha)} as CSSProperties} title={`${t.name}\nBotão direito: push ou apagar`} onContextMenu={e=>tagMenu(e,t.name,t.sha)} onClick={()=>{if(layout.cols.has(t.sha))select(t.sha,true);}}><span className="lane-dot"/><span className="side-branch-name">{t.name}</span></button>))}
+          {sideSection('stashes','Stashes',s.stashes.length,s.stashes.length?s.stashes.filter(x=>x.message.toLocaleLowerCase().includes(sf)||(x.branch||'').toLocaleLowerCase().includes(sf)).map(x=><div key={x.sha} className={`side-stash ${stashSel===x.sha?'on':''}`} onContextMenu={e=>stashMenu(e,x)}>
+            <button className="side-stash-main" title={`${stashLabel(x)}: ${x.message}${x.branch?`\nfeito em ${x.branch}`:''}\n${fmt(x.date,true)}\nClique: opções · Botão direito: menu`} onClick={e=>{showStash(x);stashMenu(e,x);}}><Archive size={13}/><span className="side-stash-text"><span className="side-stash-msg">{x.message}</span><span className="side-stash-sub">{x.branch||'?'} · {fmtRow(x.date)}</span></span></button>
             <span className="side-actions"><button title="Pop: aplicar e remover" disabled={!!busy||stashBlocked} onClick={()=>applyStash(x,true)}><ArchiveRestore size={12}/></button><button title="Apagar" disabled={!!busy} onClick={()=>dropStash(x)}><Trash2 size={12}/></button></span>
-          </div>):<p className="side-empty">Nenhum stash. Use <b>Stash</b> no topo para guardar o WIP.</p>)}
+          </div>):<p className="side-empty">Nenhum stash guardado</p>)}
         </div>
-        <div className="side-foot"><span className={`work-state ${s.files.length?'dirty':'clean'}`}><span/>{s.files.length?`${s.files.length} ${s.files.length===1?'alteração':'alterações'} não commitadas`:'Área de trabalho limpa'}</span></div>
+        <button className={`work-state ${s.files.length?'dirty':'clean'}`} disabled={!hasWip} onClick={()=>select(WIP,true)} title={hasWip?'Ver as alterações':undefined}><span className="work-dot"/>{s.files.length?`${s.files.length} ${s.files.length===1?'alteração não commitada':'alterações não commitadas'}`:'Área de trabalho limpa'}</button>
       </aside>
 
-      <main className="center">
+      <main className="center" ref={centerRef}>
+        <div className="main-head">
+          <div className={`branch-pill ${s.branch&&dropOn===s.branch?'drop':''}`} {...(s.branch?dnd(s.branch,false):{})} title="Trocar de branch · solte uma branch aqui para fazer merge na atual">
+            <GitBranch size={16}/>
+            <select aria-label="Trocar de branch" value={s.branch||''} disabled={!!busy} onChange={e=>openSwitch(e.target.value)}>{!s.branch&&<option value="">HEAD destacado</option>}<optgroup label="Local">{localBranches.map(b=><option key={b.name} value={b.name}>{b.name}</option>)}</optgroup>{remoteBranches.length>0&&<optgroup label="Remota">{remoteBranches.map(b=><option key={b.name} value={b.name}>{b.name}</option>)}</optgroup>}</select>
+            <ChevronDown size={13} className="branch-pill-chev"/>
+          </div>
+          <span className="grow"/>
+          <div className="actions-pill" role="toolbar" aria-label="Ações do repositório">
+            {act(<ArrowDownToLine size={15}/>,'Pull',openPull,{badge:s.behind,disabled:!s.remotes.length,title:s.upstream?`Trazer commits de ${s.upstream}`:'A branch não acompanha um remoto'})}
+            {act(<ArrowUpToLine size={15}/>,'Push',()=>setDialog('push'),{badge:s.ahead,disabled:!s.remotes.length||!s.branch,title:'Enviar commits ao remoto'})}
+            {act(<RefreshCw size={15} className={busy==='fetch'||(autoFetching&&!busy)?'spinning':''}/>,'Fetch',()=>action('fetch',{},'Referências remotas atualizadas.'),{disabled:!s.remotes.length,title:'Buscar novidades do remoto (git fetch --prune)'})}
+            <span className="act-sep"/>
+            {act(<GitBranchPlus size={15}/>,'Branch',()=>openBranch(false),{disabled:!s.head,iconOnly:true,title:'Nova branch'})}
+            {act(<GitMerge size={15}/>,'Merge',()=>openMerge(),{disabled:!s.branch||!!s.merging,iconOnly:true,title:'Merge de outra branch'})}
+            <span className="act-sep"/>
+            {act(<Archive size={15}/>,'Stash',openStash,{iconOnly:true,disabled:!s.files.length||!!s.merging||conflicts.length>0||!s.head,title:s.files.length?'Guardar as alterações do WIP num stash':'Stash: nada para guardar'})}
+            {act(<ArchiveRestore size={15}/>,'Pop',()=>{if(s.stashes[0])void applyStash(s.stashes[0],true);},{iconOnly:true,badge:s.stashes.length,disabled:!s.stashes.length||!!s.merging||conflicts.length>0,title:s.stashes[0]?`Pop: aplicar e remover o stash mais recente (${s.stashes[0].message})`:'Pop: nenhum stash guardado'})}
+          </div>
+        </div>
         {s.merging&&<div className={`merge-banner ${conflicts.length?'has-conflicts':'ready'}`}><span className="pulse"/><GitMerge size={15}/><span><b>{conflicts.length?'Conflito no merge':'Conflitos resolvidos'}</b> — {s.merging.source?<>{s.merging.source} → {s.branch}</>:subject(s.merging.message)}. {conflicts.length?`${conflicts.length} ${conflicts.length===1?'arquivo esperando':'arquivos esperando'} resolução. O repositório fica assim até alguém resolver ou abortar.`:'Escreva a mensagem no painel à direita e clique em Concluir merge.'}</span><button className="btn ghost sm" onClick={()=>{setSelected(WIP);if(conflicts[0])setChoice({path:conflicts[0].path,staged:false,conflicted:true});}}>Ver conflitos</button><button className="btn danger sm" disabled={!!busy} onClick={()=>action('merge-abort',{},'Merge abortado.')}>Abortar</button></div>}
         {diffView||<>
           <div className="graph-bar">
-            <label className="search"><Search size={13}/><input ref={search} placeholder="Buscar commits (mensagem, autor, hash)" value={query} onChange={e=>setQuery(e.target.value)}/>{query?<button onClick={()=>setQuery('')} aria-label="Limpar busca"><X size={12}/></button>:<kbd>/</kbd>}</label>
-            <select aria-label="Destacar branch" value={highlight} onChange={e=>setHighlight(e.target.value)}><option value="all">Destacar: todas</option>{allBranches.map(b=><option key={b.name} value={b.name}>{b.name}</option>)}</select>
-            <select aria-label="Filtrar autor" value={author} onChange={e=>setAuthor(e.target.value)}><option value="all">Todos os autores</option>{authors.map(a=><option key={a}>{a}</option>)}</select>
+            <label className="search"><Search size={15}/><input ref={search} placeholder="Buscar mensagem, autor ou hash" value={query} onChange={e=>setQuery(e.target.value)}/>{query?<button onClick={()=>setQuery('')} aria-label="Limpar busca"><X size={12}/></button>:<kbd>/</kbd>}</label>
+            <label className="pick"><span className="pick-label">Destacar</span><select aria-label="Destacar branch" value={highlight} onChange={e=>setHighlight(e.target.value)}><option value="all">Todas</option>{allBranches.map(b=><option key={b.name} value={b.name}>{b.name}</option>)}</select><ChevronDown size={12} className="pick-chev"/></label>
+            <label className="pick"><span className="pick-label">Autores</span><select aria-label="Filtrar autor" value={author} onChange={e=>setAuthor(e.target.value)}><option value="all">Todos</option>{authors.map(a=><option key={a}>{a}</option>)}</select><ChevronDown size={12} className="pick-chev"/></label>
             {filtering&&<button className="btn ghost sm" onClick={reset}><X size={12}/>Limpar</button>}
             <span className="grow"/>
-            <span className="muted small">{realCommits.length} commits</span>
-            <div className="zoom"><button aria-label="Diminuir" disabled={zoom<=.75} onClick={()=>setZoom(z=>Math.max(.75,z-.125))}><Minus size={12}/></button><span>{Math.round(zoom*100)}%</span><button aria-label="Aumentar" disabled={zoom>=1.5} onClick={()=>setZoom(z=>Math.min(1.5,z+.125))}><Plus size={12}/></button><button aria-label="Ir ao topo" onClick={()=>{setZoom(1);scroll.current?.scrollTo({top:0});}}><Maximize2 size={12}/></button></div>
+            <span className="commit-count">{realCommits.length} commits</span>
+            <div className="zoom"><button aria-label="Diminuir" disabled={zoom<=.75} onClick={()=>setZoom(z=>Math.max(.75,z-.125))}><Minus size={12}/></button><button className="zoom-value" title="Voltar a 100% e ao topo" onClick={()=>{setZoom(1);scroll.current?.scrollTo({top:0});}}>{Math.round(zoom*100)}%</button><button aria-label="Aumentar" disabled={zoom>=1.5} onClick={()=>setZoom(z=>Math.min(1.5,z+.125))}><Plus size={12}/></button></div>
           </div>
-          <div className="graph-head" style={{gridTemplateColumns:`${refW}px ${graphW}px minmax(200px,1fr) 150px 120px 76px`}}><span>BRANCH / TAG</span><span>GRAFO</span><span>MENSAGEM DO COMMIT</span><span>AUTOR</span><span>DATA</span><span>HASH</span></div>
+          <div className="graph-head" style={{gridTemplateColumns:gridCols}}><span>Branch / Tag{grip('refs','right')}</span><span>Grafo{grip('g','right')}</span><span>Mensagem</span><span>{grip('au','left')}Autor</span><span>{grip('dt','left')}Data</span>{showSha&&<span>{grip('sha','left')}SHA</span>}</div>
           <div className={`graph-scroll ${drag?'dnd-active':''}`} ref={scroll} tabIndex={0} aria-label="Histórico de commits">
-            {!rows.length&&<div className="empty"><GitCommitHorizontal size={26}/><b>Nenhum commit ainda.</b><p>Prepare arquivos e faça o primeiro commit.</p></div>}
+            {!rows.length&&<div className="empty"><GitCommitHorizontal size={26}/><b>Nenhum commit ainda.</b><p>Marque arquivos e faça o primeiro commit.</p></div>}
             <div className="graph-stage" style={{height:rows.length*rowH}}>
               {rows.map((c,i)=>{const lane=layout.cols.get(c.sha)||0;const isWip=c.sha===WIP;const sel=isWip?showWip:c.sha===shownCommit?.sha;const ls=labels.get(c.sha)||[];const isHead=c.sha===s.head;return <div key={c.sha} data-sha={c.sha} role="button" tabIndex={-1}
-                className={`row ${sel?'selected':''} ${matches.has(c.sha)?'':'dim'} ${headChain.has(c.sha)?'on-head':''} ${isWip?'wip':''}`}
-                style={{top:i*rowH,height:rowH,gridTemplateColumns:`${refW}px ${graphW}px minmax(200px,1fr) 150px 120px 76px`,'--lane':color(lane)} as CSSProperties}
+                className={`row ${sel?'selected':''} ${matches.has(c.sha)?'':'dim'} ${isWip||reach.has(c.sha)?'on-head':''} ${isWip?'wip':''} ${isHead?'head':''}`}
+                style={{top:i*rowH,height:rowH,gridTemplateColumns:gridCols,'--lane':color(lane)} as CSSProperties}
                 onClick={()=>select(c.sha)} onContextMenu={e=>{if(!isWip)commitMenu(e,c);}}>
-                <span className={`refs ${ls.length>1?'multi':''} ${dragRow===c.sha?'open':''}`} onDragEnter={()=>{if(drag&&ls.length>1&&dragRow!==c.sha)setDragRow(c.sha);}} onDragLeave={e=>{if(dragRow===c.sha&&!e.currentTarget.contains(e.relatedTarget as Node))setDragRow(null);}}>{isWip?<span className="ref-pill wip-pill" style={{'--lane':color(lane)} as CSSProperties}><Pencil size={11}/><span className="pill-text">WIP</span></span>:<>{ls.slice(0,1).map(l=>pill(l,i))}{ls.length>1&&<span className="more">+{ls.length-1}</span>}
+                <span className={`refs ${ls.length>1?'multi':''} ${dragRow===c.sha?'open':''}`} onDragEnter={()=>{if(drag&&ls.length>1&&dragRow!==c.sha)setDragRow(c.sha);}} onDragLeave={e=>{if(dragRow===c.sha&&!e.currentTarget.contains(e.relatedTarget as Node))setDragRow(null);}}>{isWip?<span className="ref-pill wip-pill"><Pencil size={11}/><span className="pill-text">WIP</span></span>:<>{ls.slice(0,1).map(l=>pill(l,i))}{ls.length>1&&<span className="more">+{ls.length-1}</span>}
                   {ls.length>1&&<span className={`refs-pop ${i>=4&&i>=rows.length-4?'up':''}`} onClick={e=>e.stopPropagation()} onDoubleClick={e=>e.stopPropagation()}>
                     <span className="refs-pop-title">{ls.length} referências neste commit · clique para fazer checkout</span>
                     {ls.map(l=>{const ref=l.local||l.remote;return <button key={l.key} type="button" {...(ref?dnd(ref):{})} className={`refs-pop-item ${l.current?'current':''} ${ref&&dropOn===ref?'drop':''}`} disabled={!!busy} aria-disabled={l.current||undefined} style={{'--lane':color(lane)} as CSSProperties}
@@ -531,34 +622,30 @@ function Repo({root,active,updatePill,versionLabel,onHome,onClose,onMeta}:RepoPr
                     </button>;})}
                   </span>}</>}{(ls.length>0||isWip)&&<span className="ref-line"/>}</span>
                 <span/>
-                <span className="msg">{isWip?<span className="wip-msg">// WIP <span className="muted">{s.merging?'merge em andamento · ':''}{s.files.length} {s.files.length===1?'arquivo':'arquivos'}</span>{conflicts.length>0&&<span className="wip-conflict"><TriangleAlert size={11}/>{conflicts.length} em conflito</span>}</span>:<>{isHead&&<span className="head-tag">HEAD</span>}<span className="subject">{subject(c.message)}</span></>}</span>
-                <span className="author">{!isWip&&c.author}</span>
-                <span className="date">{!isWip&&fmt(c.date)}</span>
-                <code className="sha">{!isWip&&short(c.sha)}</code>
+                <span className="msg">{isWip?<span className="wip-msg"><b>{s.merging?'Merge em andamento':`${s.files.length} ${s.files.length===1?'arquivo alterado':'arquivos alterados'}`}</b><span className="wip-sub">· {s.merging?`${s.files.length} ${s.files.length===1?'arquivo':'arquivos'}`:`${staged.length} no próximo commit`}</span>{conflicts.length>0&&<span className="wip-conflict"><TriangleAlert size={11}/>{conflicts.length} em conflito</span>}</span>:<span className="subject">{subject(c.message)}</span>}</span>
+                <span className="author">{!isWip&&<><span className="mini-avatar">{initials(c.author)}</span><span className="author-name">{c.author}</span></>}</span>
+                <span className="date">{!isWip&&fmtRow(c.date)}</span>
+                {showSha&&<code className="sha">{!isWip&&short(c.sha)}</code>}
               </div>;})}
               <svg className="graph-svg" width={graphW} height={rows.length*rowH} style={{left:refW}} aria-hidden="true">
-                {rows.map((c,i)=>(labels.get(c.sha)?.length||c.sha===WIP)?<line key={'l'+c.sha} x1={0} x2={gx(layout.cols.get(c.sha)||0)} y1={gy(i)} y2={gy(i)} stroke={color(layout.cols.get(c.sha)||0)} strokeWidth="1.5" opacity={matches.has(c.sha)?.7:.15} strokeDasharray={c.sha===WIP?'3 3':undefined}/>:null)}
-                {layout.edges.map((e,k)=>{const x1=gx(e.fromCol),y1=gy(e.fromRow),xv=gx(e.via),x2=gx(e.toCol),y2=e.dangling?y1+rowH*.8:gy(e.toRow);const R=rowH;let d=`M ${x1} ${y1}`;
-                  if(e.toRow-e.fromRow<=1&&!e.dangling&&(x1!==x2))d+=` C ${x1} ${y1+R*.6}, ${x2} ${y2-R*.6}, ${x2} ${y2}`;
-                  else{let cy=y1;if(xv!==x1){d+=` C ${x1} ${y1+R*.6}, ${xv} ${y1+R*.4}, ${xv} ${y1+R}`;cy=y1+R;}
-                    if(xv!==x2){if(y2-R>cy)d+=` L ${xv} ${y2-R}`;d+=` C ${xv} ${y2-R*.4}, ${x2} ${y2-R*.6}, ${x2} ${y2}`;}else d+=` L ${x2} ${y2}`;}
-                  const from=rows[e.fromRow];const thick=headChain.has(from.sha)&&e.via===e.fromCol&&from.parents[0]===rows[e.toRow]?.sha;
-                  const vis=!filtering||matches.has(from.sha);
-                  return <path key={k} d={d} fill="none" stroke={color(e.via)} strokeWidth={thick?3.2:2} strokeLinecap="round" strokeDasharray={e.dashed?'4 4':undefined} opacity={vis?(thick?1:.85):.15}/>;})}
-                {rows.map((c,i)=>{const col=layout.cols.get(c.sha)||0,cx=gx(col),cy=gy(i),cl=color(col);const sel=c.sha===WIP?showWip:c.sha===shownCommit?.sha;const op=matches.has(c.sha)?1:.25;const r=Math.round(9*Math.min(zoom,1.2));
-                  if(c.sha===WIP)return <g key={c.sha} opacity={op}><circle cx={cx} cy={cy} r={r} fill="var(--bg)" stroke={cl} strokeWidth="2" strokeDasharray="3 2.5"/>{sel&&<circle cx={cx} cy={cy} r={r+4} fill="none" stroke={cl} strokeOpacity=".4" strokeWidth="2"/>}</g>;
-                  if(c.parents.length>1)return <g key={c.sha} opacity={op}>{sel&&<circle cx={cx} cy={cy} r={r} fill={cl} opacity=".25"/>}<circle cx={cx} cy={cy} r={4.5} fill={cl} stroke="var(--bg)" strokeWidth="1.5"/></g>;
-                  return <g key={c.sha} opacity={op}>{sel&&<circle cx={cx} cy={cy} r={r+4} fill="none" stroke={cl} strokeOpacity=".45" strokeWidth="2.5"/>}<circle cx={cx} cy={cy} r={r} fill={c.sha===s.head?cl:'var(--node)'} stroke={cl} strokeWidth="2"/><text x={cx} y={cy+3.2} textAnchor="middle" fontSize={Math.round(8*Math.min(zoom,1.2))} fontWeight="700" fill={c.sha===s.head?'#0d1116':cl}>{initials(c.author)}</text></g>;})}
+                {rows.map((c,i)=>(labels.get(c.sha)?.length||c.sha===WIP)?<path key={'l'+c.sha} d={`M0 ${gy(i)}H${gx(layout.cols.get(c.sha)||0)}`} stroke={color(layout.cols.get(c.sha)||0)} strokeWidth="1.5" opacity={.75*fade(c.sha)} strokeDasharray={c.sha===WIP?'3 3':undefined}/>:null)}
+                {layout.edges.map((e,k)=>{const y1=gy(e.fromRow),y2=e.dangling?y1+rowH*.8:gy(e.toRow);
+                  return <path key={k} d={edgePath(gx(e.fromCol),y1,gx(e.via),gx(e.toCol),y2,cr)} fill="none" stroke={color(e.via)} strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={e.dashed?'3 4':undefined} opacity={Math.min(fade(rows[e.fromRow]?.sha),e.dangling?1:fade(rows[e.toRow]?.sha))}/>;})}
+                {rows.map((c,i)=>{const lane=layout.cols.get(c.sha)||0,cx=gx(lane),cy=gy(i),cl=color(lane),op=fade(c.sha);
+                  if(c.sha===WIP)return <circle key={c.sha} cx={cx} cy={cy} r={ar-1} fill={NODE_BG} stroke={cl} strokeWidth="1.8" strokeDasharray="2.5 2.5" opacity={op}/>;
+                  const halo=c.sha===s.head&&<circle cx={cx} cy={cy} r={ar+5} fill="none" stroke={cl} strokeWidth="1.5" opacity=".55"/>;
+                  if(c.parents.length>1)return <g key={c.sha} opacity={op}>{halo}<circle cx={cx} cy={cy} r={4.5} fill={cl} stroke={NODE_BG} strokeWidth="2.5"/></g>;
+                  const ini=initials(c.author);
+                  return <g key={c.sha} opacity={op}>{halo}<circle cx={cx} cy={cy} r={ar+2} fill={NODE_BG}/><circle cx={cx} cy={cy} r={ar} fill={cl+'38'} stroke={cl} strokeWidth="2"/><text x={cx} y={cy} dy=".35em" textAnchor="middle" fontSize={(ini.length>1?8:9.5)*Math.min(zoom,1.3)} fontWeight="700" fill="#F2F2F7">{ini}</text></g>;})}
               </svg>
             </div>
           </div>
         </>}
+        <footer className="statusbar"><span className="status-path" title={s.root}>{tilde(s.root)}</span><span>{s.upstream?<>↑{s.ahead} ↓{s.behind} · {s.upstream}</>:'sem upstream'}</span><span>{autoFetching?'buscando novidades no remoto…':s.lastFetch?`último fetch ${fmtRow(s.lastFetch)}`:'fetch ainda não executado'}</span>{s.autoFetchError&&<span className="warn" title={`O fetch automático falhou e tenta de novo em alguns minutos:\n${s.autoFetchError}`}><TriangleAlert size={11}/>fetch automático falhou</span>}<span className="grow"/><span>{updated?`atualizado ${new Date(updated).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}`:''}</span>{versionLabel}<span title="Servidor local em 127.0.0.1: nada sai do computador"><LockKeyhole size={11}/>local</span></footer>
       </main>
 
-      <aside className="panel">{stashPanel||(showWip?wipPanel:commitPanel)||<div className="panel-empty"><GitCommitHorizontal size={26}/><p>Selecione um commit.</p></div>}</aside>
+      <aside className="panel glass">{stashPanel||(showWip?wipPanel:commitPanel)||<div className="panel-empty"><GitCommitHorizontal size={26}/><p>Selecione um commit.</p></div>}</aside>
     </div>
-
-    <footer className="statusbar"><span title={s.root}><FolderGit2 size={12}/>{s.root}</span><span>{s.upstream?<>↑{s.ahead} ↓{s.behind} · {s.upstream}</>:'sem upstream'}</span><span>{autoFetching?'buscando novidades no remoto…':s.lastFetch?`último fetch ${fmt(s.lastFetch,true)}`:'fetch ainda não executado'}</span>{s.autoFetchError&&<span className="warn" title={`O fetch automático falhou e tenta de novo em alguns minutos:\n${s.autoFetchError}`}><TriangleAlert size={11}/>fetch automático falhou</span>}<span className="grow"/><span>{updated?`atualizado ${new Date(updated).toLocaleTimeString('pt-BR')}`:''}</span>{versionLabel}<span><LockKeyhole size={11}/>local</span></footer>
 
     {dialog&&<div className="backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setDialog(null);}}><div className="modal" ref={modal} role="dialog" aria-modal="true" aria-labelledby="dialog-title">
       <button className="modal-close icon-btn" aria-label="Fechar" disabled={!!busy} onClick={()=>setDialog(null)}><X size={16}/></button>
@@ -572,7 +659,7 @@ function Repo({root,active,updatePill,versionLabel,onHome,onClose,onMeta}:RepoPr
         {preview?.inPlace&&<p className="note"><FastForward size={13}/><span><b>{preview.into}</b> só está atrás, na mesma linha: o Briar apenas a avança, sem checkout. Você continua em <b>{s.branch||'HEAD'}</b> e o WIP não é tocado.</span></p>}
         {preview?.needsCheckout&&<p className="note"><Laptop size={13}/>O Briar faz checkout de <b>{preview.into}</b> antes do merge.</p>}
         {preview?.intoRemote&&<p className="note"><Cloud size={13}/>{into} é remota: o merge acontece na branch local <b>{preview.into}</b>. Depois use <b>Push</b> para publicar.</p>}
-        <div className="preview">{previewError?<div className="inline-error">{previewError}</div>:!preview?<p className="muted">Analisando…</p>:preview.incoming===0?<p className="ok"><Check size={14}/>{preview.into} já contém todos os commits de {preview.branch}. Nada a integrar.</p>:preview.fastForward?<p className="ok"><Check size={14}/>{preview.incoming} {preview.incoming===1?'commit':'commits'} · fast-forward, sem conflitos.</p>:preview.conflicts.length?<><p className="warn"><TriangleAlert size={14}/>{preview.incoming} {preview.incoming===1?'commit':'commits'} · <b>conflitos previstos em {preview.conflicts.length} {preview.conflicts.length===1?'arquivo':'arquivos'}</b>:</p><ul className="conflict-list">{preview.conflicts.map(f=><li key={f}><code>{f}</code></li>)}</ul><p className="muted small">Você poderá resolvê-los aqui depois do merge, ou abortar.</p></>:<p className="ok"><Check size={14}/>{preview.incoming} {preview.incoming===1?'commit':'commits'} · merge automático, sem conflitos previstos.</p>}</div>
+        <div className="preview">{previewError?<div className="inline-error">{previewError}</div>:!preview?<p className="muted">Analisando…</p>:preview.incoming===0?<p className="ok"><Check size={14}/>{preview.into} já contém todos os commits de {preview.branch}. Nada a integrar.</p>:preview.fastForward?<p className="ok"><Check size={14}/>{preview.incoming} {preview.incoming===1?'commit':'commits'} · fast-forward, sem conflitos.</p>:preview.conflicts.length?<><p className="warn"><TriangleAlert size={14}/>{preview.incoming} {preview.incoming===1?'commit':'commits'} · <b>conflitos previstos em {preview.conflicts.length} {preview.conflicts.length===1?'arquivo':'arquivos'}:</b></p><ul className="conflict-list">{preview.conflicts.map(f=><li key={f}><code>{f}</code></li>)}</ul><p className="muted small">Você poderá resolvê-los aqui depois do merge, ou abortar.</p></>:<p className="ok"><Check size={14}/>{preview.incoming} {preview.incoming===1?'commit':'commits'} · merge automático, sem conflitos previstos.</p>}</div>
         {s.files.some(f=>!f.untracked)&&!ffOk&&<div className="inline-error">Faça commit das alterações locais antes do merge.</div>}
         <pre className="cmd">{preview?.inPlace?`git update-ref refs/heads/${preview.into} ${target}`:ffOk?`git merge --ff-only ${target}`:`${preview?.needsCheckout?`git switch ${preview.into}\n`:''}git merge --no-edit ${target}`}</pre>
         <div className="modal-actions"><button className="btn ghost" onClick={()=>setDialog(null)} disabled={!!busy}>Cancelar</button><button className="btn primary" disabled={!!busy||!target||!!previewError||(s.files.some(f=>!f.untracked)&&!ffOk)||preview?.incoming===0} onClick={runMerge}>{busy==='merge'?'Integrando…':ffOk?<><FastForward size={13}/>Fast-forward</>:preview?.conflicts.length?'Fazer merge e resolver conflitos':'Fazer merge'}</button></div></>}
@@ -602,18 +689,18 @@ function Repo({root,active,updatePill,versionLabel,onHome,onClose,onMeta}:RepoPr
         {!delTag.local&&<p className="modal-text">A tag continua aqui. Dá para enviar de novo depois com Push.</p>}
         <pre className="cmd">{[delTag.remote&&`git push ${r} --delete refs/tags/${delTag.name}`,delTag.local&&`git tag -d ${delTag.name}`].filter(Boolean).join('\n')}</pre>
         <div className="modal-actions"><button className="btn ghost" data-autofocus onClick={()=>setDialog(null)} disabled={!!busy}>Cancelar</button><button className="btn danger-solid" disabled={!!busy} onClick={runDeleteTag}><Trash2 size={13}/>{busy==='tag-delete'?'Apagando…':'Apagar'}</button></div></>;})()}
-      {dialog==='discard'&&<><h2 id="dialog-title" className="danger-title"><Trash2 size={17}/>Descartar {discardPaths.length===1?'alterações do arquivo':`alterações de ${discardPaths.length} arquivos`}</h2><p className="modal-text">{discardPaths.length===1?'O arquivo volta':'Os arquivos voltam'} a ficar como no último commit. Arquivos novos são removidos e arquivos apagados voltam. Vale tanto para o que está em Staged quanto para o que está em Unstaged.</p><ul className="conflict-list discard-list">{discardPaths.slice(0,12).map(p=>{const f=s.files.find(x=>x.path===p);const st=f?statusLetter(f,!f.unstaged):null;return <li key={p}>{st&&<span className={`st ${st.cls}`} title={st.title}>{st.letter}</span>}<code>{p}</code></li>;})}{discardPaths.length>12&&<li className="muted">e mais {discardPaths.length-12}…</li>}</ul><p className="muted small"><Undo2 size={12}/> Dá para desfazer logo depois pelo aviso que aparece embaixo. As alterações também ficam guardadas no stash do Git como "Briar: descartado…".</p><div className="modal-actions"><button className="btn ghost" data-autofocus onClick={()=>setDialog(null)} disabled={!!busy}>Cancelar</button><button className="btn danger-solid" disabled={!!busy} onClick={runDiscard}><Trash2 size={13}/>{busy==='discard'?'Descartando…':'Descartar'}</button></div></>}
+      {dialog==='discard'&&<><h2 id="dialog-title" className="danger-title"><Trash2 size={17}/>Descartar {discardPaths.length===1?'alterações do arquivo':`alterações de ${discardPaths.length} arquivos`}</h2><p className="modal-text">{discardPaths.length===1?'O arquivo volta':'Os arquivos voltam'} a ficar como no último commit. Arquivos novos são removidos e arquivos apagados voltam. Vale tanto para o que já está marcado para o commit quanto para o resto.</p><ul className="conflict-list discard-list">{discardPaths.slice(0,12).map(p=>{const f=s.files.find(x=>x.path===p);const st=f?statusLetter(f,!f.unstaged):null;return <li key={p}>{st&&<span className={`st ${st.cls}`} title={st.title}>{st.letter}</span>}<code>{p}</code></li>;})}{discardPaths.length>12&&<li className="muted">e mais {discardPaths.length-12}…</li>}</ul><p className="muted small"><Undo2 size={12}/> Dá para desfazer logo depois pelo aviso que aparece embaixo. As alterações também ficam guardadas no stash do Git como "Briar: descartado…".</p><div className="modal-actions"><button className="btn ghost" data-autofocus onClick={()=>setDialog(null)} disabled={!!busy}>Cancelar</button><button className="btn danger-solid" disabled={!!busy} onClick={runDiscard}><Trash2 size={13}/>{busy==='discard'?'Descartando…':'Descartar'}</button></div></>}
       {dialog==='operations'&&<><h2 id="dialog-title"><Terminal size={17}/>Operações Git desta sessão</h2><div className="audit">{s.audit.length?s.audit.map((a,i)=><div className="audit-entry" key={a.date+i}><span className={a.success?'plus':'minus'}>{a.success?'ok':'falhou'} · {new Date(a.date).toLocaleTimeString('pt-BR')}</span><code>{a.command}</code>{a.output&&<pre>{a.output}</pre>}</div>):<p className="muted">Nenhuma operação executada ainda.</p>}</div></>}
       {dialog==='stash'&&<form onSubmit={runStash}><h2 id="dialog-title"><Archive size={17}/>Guardar no stash</h2><p className="modal-text">As alterações saem do WIP e ficam guardadas. Depois é só dar <b>Pop</b> (ou clicar no stash na lateral) para trazê-las de volta, nesta ou em outra branch.</p>
         <label className="field"><span>Mensagem (opcional)</span><input data-autofocus value={stashMsg} maxLength={300} onChange={e=>setStashMsg(e.target.value)} placeholder={`WIP em ${s.branch||'HEAD'}`} autoComplete="off"/></label>
-        <label className="check"><input type="checkbox" checked={stashStaged} disabled={!staged.length} onChange={e=>setStashStaged(e.target.checked)}/>Só o que está em Staged ({staged.length})</label>
+        <label className="check"><input type="checkbox" checked={stashStaged} disabled={!staged.length} onChange={e=>setStashStaged(e.target.checked)}/>Só o que está marcado para o próximo commit ({staged.length})</label>
         <label className="check"><input type="checkbox" checked={stashUntracked&&!stashStaged} disabled={stashStaged} onChange={e=>setStashUntracked(e.target.checked)}/>Incluir arquivos novos (não rastreados)</label>
         <div className="modal-actions"><button type="button" className="btn ghost" onClick={()=>setDialog(null)} disabled={!!busy}>Cancelar</button><button type="submit" className="btn primary" disabled={!!busy}><Archive size={13}/>{busy==='stash-push'?'Guardando…':'Guardar'}</button></div></form>}
       {dialog==='stash-branch'&&stashTarget&&<form onSubmit={runStashBranch}><h2 id="dialog-title"><GitBranchPlus size={17}/>Branch a partir do stash</h2><p className="modal-text">Cria a branch no commit em que <b>{stashTarget.message}</b> foi feito, troca para ela e aplica o stash ali, sem conflito. O stash é removido em seguida.</p>
         <label className="field"><span>Nome</span><input data-autofocus value={branchName} onChange={e=>setBranchName(e.target.value.replace(/\s/g,'-'))} placeholder="feature/do-stash" spellCheck={false} autoComplete="off"/></label>
         {s.files.some(f=>!f.untracked)&&<div className="inline-error">Há alterações no WIP. Faça commit ou stash delas antes.</div>}
         <div className="modal-actions"><button type="button" className="btn ghost" onClick={()=>setDialog(null)} disabled={!!busy}>Cancelar</button><button type="submit" className="btn primary" disabled={!!busy||!branchName.trim()||s.files.some(f=>!f.untracked)}>{busy==='stash-branch'?'Criando…':'Criar branch'}</button></div></form>}
-      {dialog==='help'&&<><h2 id="dialog-title"><CircleHelp size={17}/>Como usar</h2><div className="help"><p><b>Grafo:</b> cada coluna é uma linha de desenvolvimento. A branch atual fica na primeira coluna, com traço mais grosso e rótulo destacado com <Check size={11}/>. <Laptop size={11}/> = local, <Cloud size={11}/> = remota.</p><p><b>// WIP:</b> linha no topo com seus arquivos ainda não commitados. Clique nela para fazer stage e commit no painel à direita.</p><p><b>Branches:</b> clique para localizar no grafo; duplo clique faz checkout (se a branch local já existe, o Briar troca para ela e a atualiza com o remoto). <b>Arraste uma branch sobre outra</b> (na lateral, no grafo ou no seletor de branch do topo) para abrir o merge.</p><p><b>Fast-forward:</b> se a branch de destino só está atrás, na mesma linha, o merge apenas a avança, sem checkout e sem precisar de WIP limpo. Branches locais atrás do remoto mostram <ArrowDown size={11}/>N na lateral, e o botão <FastForward size={11}/> as atualiza sem trocar de branch.</p><p><b>Merge:</b> mostra antes quais arquivos terão conflito. Se houver, cada arquivo aparece em "Conflitos" e o aviso vermelho fica no topo até alguém resolver: escolha trecho a trecho a sua versão, a recebida ou as duas, ou edite no editor e marque como resolvido. Depois clique em <b>Concluir merge</b> — ou <b>Abortar</b> para voltar ao estado anterior.</p><p><b>Botão direito</b> numa branch, tag ou commit abre o menu: criar tag (já sugere o próximo número), push de tag e apagar branch ou tag, local ou no remoto.</p><p><b>Stash:</b> <b>Stash</b> no topo (ou no painel do WIP) guarda as alterações e limpa o WIP. Os stashes ficam na lateral: clique num deles para ver os arquivos e as opções (<b>Pop</b>, <b>Aplicar</b>, <b>Branch</b>, <b>Apagar</b>). <b>Pop</b> no topo traz de volta o mais recente. Se der conflito, o stash continua guardado.</p><p><b>Pull / Push / Fetch:</b> usam a autenticação Git já configurada. Com o GitHub conectado no Briar, remotos <code>https://github.com</code> usam essa conta. Nunca há force push.</p><p><b>Clonar:</b> no <b>+</b> da barra de abas (<kbd>Ctrl</kbd>+<kbd>T</kbd>), escolha <b>Clonar</b>. Cole a URL, ou entre com o GitHub (pelo navegador, pelo GitHub CLI ou com um token) e escolha na lista. O clone abre numa aba nova.</p><p><b>Configurar Git e GitHub:</b> na tela inicial, instala o Git se faltar, conecta a conta do GitHub e define o nome e o e-mail dos commits.</p><p><kbd>/</kbd> busca · <kbd>↑</kbd><kbd>↓</kbd> navegam · <kbd>esc</kbd> fecha.</p></div></>}
+      {dialog==='help'&&<><h2 id="dialog-title"><CircleHelp size={17}/>Como usar</h2><div className="help"><p><b>Grafo:</b> cada coluna é uma linha de desenvolvimento. A branch atual fica na primeira coluna, com traço mais grosso e rótulo destacado com <Check size={11}/>. <Laptop size={11}/> = local, <Cloud size={11}/> = remota.</p><p><b>WIP:</b> linha no topo com seus arquivos ainda não commitados. No painel <b>Alterações</b>, marque a bolinha de cada arquivo para incluí-lo no próximo commit (stage), escreva o resumo e clique em <b>Commit</b> (ou <kbd>Ctrl</kbd>+<kbd>Enter</kbd>).</p><p><b>Colunas:</b> arraste a divisa entre os títulos das colunas do grafo para mudar a largura; duplo clique nela volta ao tamanho padrão.</p><p><b>Branches:</b> clique para localizar no grafo; duplo clique faz checkout (se a branch local já existe, o Briar troca para ela e a atualiza com o remoto). <b>Arraste uma branch sobre outra</b> (na lateral, no grafo ou no seletor de branch acima do grafo) para abrir o merge.</p><p><b>Fast-forward:</b> se a branch de destino só está atrás, na mesma linha, o merge apenas a avança, sem checkout e sem precisar de WIP limpo. Branches locais atrás do remoto mostram <ArrowDown size={11}/>N na lateral, e o botão <FastForward size={11}/> as atualiza sem trocar de branch.</p><p><b>Merge:</b> mostra antes quais arquivos terão conflito. Se houver, cada arquivo aparece em "Conflitos" e o aviso vermelho fica no topo até alguém resolver: escolha trecho a trecho a sua versão, a recebida ou as duas, ou edite no editor e marque como resolvido. Depois clique em <b>Concluir merge</b> — ou <b>Abortar</b> para voltar ao estado anterior.</p><p><b>Botão direito</b> numa branch, tag ou commit abre o menu: criar tag (já sugere o próximo número), push de tag e apagar branch ou tag, local ou no remoto.</p><p><b>Stash:</b> <b>Stash</b> (na barra de ações acima do grafo ou no painel de alterações) guarda as alterações e limpa o WIP. Os stashes ficam na lateral: clique num deles para ver os arquivos e as opções (<b>Pop</b>, <b>Aplicar</b>, <b>Branch</b>, <b>Apagar</b>). <b>Pop</b>, ao lado do Stash, traz de volta o mais recente. Se der conflito, o stash continua guardado.</p><p><b>Pull / Push / Fetch:</b> usam a autenticação Git já configurada. Com o GitHub conectado no Briar, remotos <code>https://github.com</code> usam essa conta. Nunca há force push.</p><p><b>Clonar:</b> no <b>+</b> da barra de abas (<kbd>Ctrl</kbd>+<kbd>T</kbd>), escolha <b>Clonar</b>. Cole a URL, ou entre com o GitHub (pelo navegador, pelo GitHub CLI ou com um token) e escolha na lista. O clone abre numa aba nova.</p><p><b>Configurar Git e GitHub:</b> na tela inicial, instala o Git se faltar, conecta a conta do GitHub e define o nome e o e-mail dos commits.</p><p><kbd>/</kbd> busca · <kbd>↑</kbd><kbd>↓</kbd> navegam · <kbd>esc</kbd> fecha.</p></div></>}
       {error&&<div className="inline-error" role="alert">{error}<button aria-label="Dispensar" onClick={()=>setError('')}><X size={13}/></button></div>}
     </div></div>}
     {error&&!dialog&&<div className="error-toast" role="alert"><CircleAlert size={15}/><span>{error}</span><button aria-label="Dispensar erro" onClick={()=>setError('')}><X size={14}/></button></div>}
@@ -645,6 +732,8 @@ export default function App(){
   const [setup,setSetup]=useState<SetupState|null|undefined>(undefined);
   const [wizard,setWizard]=useState(false);
   const pathInput=useRef<HTMLInputElement>(null);
+  // Ícones do repositório visível (recarregar, operações, ajuda) entram no canto direito da barra superior.
+  const [slot,setSlot]=useState<HTMLDivElement|null>(null);
   const showHome=home||wizard||!ws?.tabs.length;
 
   useEffect(()=>{api('workspace').then((w:Workspace)=>{setWs(w);if(w.initialError)setError(w.initialError);}).catch(e=>setError((e as Error).message));},[]);
@@ -683,25 +772,29 @@ export default function App(){
     :null);
   const versionLabel=update&&update.status!=='disabled'&&<button className="status-link" onClick={checkUpdate} disabled={update.status==='checking'||update.status==='downloading'||update.status==='installing'} title={update.status==='error'?`Falha ao procurar atualização: ${update.error}\nClique para tentar de novo.`:'Procurar atualização'}>{update.status==='checking'?<LoaderCircle size={11} className="spinning"/>:update.status==='error'?<TriangleAlert size={11}/>:<Sprout size={11}/>}Briar {update.current}</button>;
 
-  if(!ws||setup===undefined)return <div className="shell"><div className="welcome"><div className="welcome-card"><span className="brand"><span className="brand-icon"><Sprout size={18}/></span><span>Briar</span></span>{error?<div className="inline-error" role="alert">{error}</div>:<p className="muted">Conectando ao servidor Git local…</p>}</div></div></div>;
+  if(!ws||setup===undefined)return <div className="shell"><div className="welcome"><div className="welcome-card"><Brand/>{error?<div className="inline-error" role="alert">{error}</div>:<p className="muted">Conectando ao servidor Git local…</p>}</div></div></div>;
 
   const recent=ws.recent;
   return <div className="shell">
-    <nav className="tabbar" aria-label="Repositórios abertos">
-      <span className="tabbar-icon"><Sprout size={14}/></span>
-      {ws.tabs.map(t=>{const m=meta[t.root];const on=!showHome&&ws.active===t.root;return <div key={t.root} className={`tab ${on?'on':''}`} title={`${t.root}${m?.branch?`\nbranch ${m.branch}`:''}${m?.changes?`\n${m.changes} ${m.changes===1?'alteração':'alterações'} não commitadas`:''}`}>
-        <button className="tab-main" onClick={()=>activate(t.root)} onAuxClick={e=>{if(e.button===1)void close(t.root);}}>
-          {m?.busy?<LoaderCircle size={13} className="spinning"/>:m?.conflict?<TriangleAlert size={13} className="tab-warn"/>:<FolderGit2 size={13}/>}
-          <span className="tab-name">{t.name}</span>{m?.branch&&<span className="tab-branch">{m.branch}</span>}{!!m?.changes&&<span className="tab-dot" aria-label="alterações não commitadas"/>}
-        </button>
-        <button className="tab-close" aria-label={`Fechar ${t.name}`} title="Fechar aba (botão do meio do mouse também fecha)" onClick={()=>close(t.root)}><X size={12}/></button>
-      </div>;})}
-      <button className={`tab-add ${showHome?'on':''}`} onClick={onHome} title={cloning?'Clonando… (clique para acompanhar)':'Abrir ou clonar repositório em nova aba (Ctrl+T)'} aria-label="Nova aba">{cloning?<LoaderCircle size={15} className="spinning"/>:<Plus size={15}/>}</button>
-    </nav>
-    {ws.tabs.map(t=><Repo key={t.root} root={t.root} active={!showHome&&ws.active===t.root} updatePill={updatePill} versionLabel={versionLabel} onHome={onHome} onClose={()=>close(t.root)} onMeta={onMeta}/>)}
+    <header className="topbar">
+      <img className="topbar-logo" src="/favicon.svg" alt="Briar" title="Briar"/>
+      <nav className="tabs-pill" aria-label="Repositórios abertos">
+        {ws.tabs.map(t=>{const m=meta[t.root];const on=!showHome&&ws.active===t.root;return <div key={t.root} className={`tab ${on?'on':''}`} title={`${t.root}${m?.branch?`\nbranch ${m.branch}`:''}${m?.changes?`\n${m.changes} ${m.changes===1?'alteração':'alterações'} não commitadas`:''}`}>
+          <button className="tab-main" aria-current={on?'page':undefined} onClick={()=>activate(t.root)} onAuxClick={e=>{if(e.button===1)void close(t.root);}}>
+            {m?.busy?<LoaderCircle size={13} className="spinning"/>:m?.conflict?<TriangleAlert size={13} className="tab-warn"/>:null}
+            <span className="tab-name">{t.name}</span>{m?.branch&&<span className="tab-branch">{m.branch}</span>}{!!m?.changes&&<span className="tab-dot" aria-label="alterações não commitadas"/>}
+          </button>
+          <button className="tab-close" aria-label={`Fechar ${t.name}`} title="Fechar aba (botão do meio do mouse também fecha)" onClick={()=>close(t.root)}><X size={12} strokeWidth={2.4}/></button>
+        </div>;})}
+        <button className={`tab-add ${showHome?'on':''}`} onClick={onHome} title={cloning?'Clonando… (clique para acompanhar)':'Abrir ou clonar repositório em nova aba (Ctrl+T)'} aria-label="Nova aba">{cloning?<LoaderCircle size={15} className="spinning"/>:<Plus size={15}/>}</button>
+      </nav>
+      <span className="grow"/>
+      {updatePill}
+      <div className="topbar-actions" ref={setSlot}/>
+    </header>
+    {ws.tabs.map(t=><Repo key={t.root} root={t.root} active={!showHome&&ws.active===t.root} slot={slot} versionLabel={versionLabel} onHome={onHome} onClose={()=>close(t.root)} onMeta={onMeta}/>)}
     {wizard&&setup&&<div className="welcome home"><SetupWizard initial={setup} onFinish={setupFinished}/></div>}
     {!wizard&&<div className="welcome home" hidden={!showHome}><div className={`welcome-card home-card ${homeMode==='clone'?'cloning':''}`}>
-      <span className="brand"><span className="brand-icon"><Sprout size={18}/></span><span>Briar</span></span>
       <div className="home-head"><h1>{homeMode==='clone'?'Clonar repositório':'Abrir repositório'}</h1>
         <div className="seg" role="tablist" aria-label="Abrir ou clonar"><button role="tab" aria-selected={homeMode==='open'} className={homeMode==='open'?'on':''} onClick={()=>setHomeMode('open')}><FolderGit2 size={13}/>Abrir</button><button role="tab" aria-selected={homeMode==='clone'} className={homeMode==='clone'?'on':''} onClick={()=>setHomeMode('clone')}><CloudDownload size={13}/>Clonar</button></div></div>
       <div hidden={homeMode!=='clone'}><ClonePanel defaultDir={ws.cloneDir} onCloned={onCloned} onRunning={setCloning} initialSource={cloneSource}/></div>
@@ -715,7 +808,6 @@ export default function App(){
       </>}
       {error&&<div className="inline-error" role="alert">{error}<button aria-label="Dispensar" onClick={()=>setError('')}><X size={13}/></button></div>}
       <p className="welcome-note"><LockKeyhole size={13}/>Servidor local em 127.0.0.1. Nada é enviado para hospedagem.{ws.tabs.length>0&&<> · <kbd>Esc</kbd> volta para a aba</>}<span className="grow"/><button className="linkish setup-link" disabled={cloning} onClick={openSetup} title={cloning?'Espere o clone terminar.':'Instalar o Git, conectar o GitHub, nome e e-mail dos commits'}><Settings2 size={12}/>Configurar Git e GitHub</button></p>
-      {updatePill&&<div className="welcome-update">{updatePill}</div>}
     </div></div>}
     {!showHome&&error&&<div className="error-toast" role="alert"><CircleAlert size={15}/><span>{error}</span><button aria-label="Dispensar erro" onClick={()=>setError('')}><X size={14}/></button></div>}
     {toast&&<div className="toast" role="status"><Check size={15}/>{toast}</div>}

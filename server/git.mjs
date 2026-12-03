@@ -38,11 +38,20 @@ export class GitRepository {
  async head(){return (await this.git(['rev-parse','--verify','HEAD'],{allow:[0,128]})).trim()||null;}
  async files(){const raw=await this.git(['status','--porcelain=v1','-z','--untracked-files=all']);const parts=raw.split('\0');const files=[];for(let i=0;i<parts.length;i++){const v=parts[i];if(!v)continue;const index=v[0],worktree=v[1],name=v.slice(3);let oldPath;if(index==='R'||index==='C'||worktree==='R'||worktree==='C')oldPath=parts[++i];files.push({path:name,oldPath,index,worktree,untracked:index==='?'&&worktree==='?',conflicted:['DD','AU','UD','UA','DU','AA','UU'].includes(index+worktree),staged:index!==' '&&index!=='?',unstaged:worktree!==' '||index==='?'});}return files;}
  async refs(){const raw=await this.git(['for-each-ref','--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream:short)%00%(upstream:track,nobracket)','refs/heads/','refs/remotes/','refs/tags/']);const branches=[],tags=[];for(const row of raw.split('\n')){if(!row)continue;const [ref,sha,peeled,upstream,track='']=row.split('\0');if(ref.endsWith('/HEAD'))continue;if(ref.startsWith('refs/tags/'))tags.push({name:ref.slice(10),sha:peeled||sha});else if(ref.startsWith('refs/remotes/'))branches.push({name:ref.slice(13),sha,remote:true});else branches.push({name:ref.slice(11),sha,remote:false,upstream:upstream&&track!=='gone'?upstream:null,ahead:Number(/ahead (\d+)/.exec(track)?.[1]||0),behind:Number(/behind (\d+)/.exec(track)?.[1]||0)});}return {branches,tags};}
+ // Linhas somadas e removidas por arquivo do WIP (preparado + não preparado), para o painel de alterações.
+ // Arquivos novos não rastreados ficam sem contagem; com muitos arquivos a contagem é pulada.
+ async lineStats(files){
+  const out=new Map();if(!files.length||files.length>500)return out;
+  const read=raw=>{const parts=raw.split('\0');for(let i=0;i<parts.length;i++){const row=parts[i].split('\t');if(row.length<3)continue;let name=row.slice(2).join('\t');if(!name){i++;name=parts[++i];}if(!name)continue;const prev=out.get(name)||{additions:0,deletions:0,binary:false};if(row[0]==='-')prev.binary=true;else{prev.additions+=Number(row[0])||0;prev.deletions+=Number(row[1])||0;}out.set(name,prev);}};
+  const [worktree,index]=await Promise.all([this.git(['diff','--numstat','-z'],{allow:[0,1]}).catch(()=>''),this.git(['diff','--cached','--numstat','-z'],{allow:[0,1]}).catch(()=>'')]);
+  read(worktree);read(index);return out;
+ }
  async indexFingerprint(){return createHash('sha256').update(await this.git(['ls-files','--stage','-z'])).digest('hex');}
  async status(){
   const [files,branch,head,refs,indexFingerprint,remotes]=await Promise.all([this.files(),this.git(['branch','--show-current']),this.head(),this.refs(),this.indexFingerprint(),this.git(['remote'])]);
   let upstream=null,ahead=0,behind=0,remote=null;
   if(head){try{upstream=(await this.git(['rev-parse','--abbrev-ref','--symbolic-full-name','@{upstream}'])).trim();const values=(await this.git(['rev-list','--left-right','--count',`HEAD...${upstream}`])).trim().split(/\s+/);ahead=Number(values[0]);behind=Number(values[1]);remote=(await this.git(['config','--get',`branch.${branch.trim()}.remote`],{allow:[0,1]})).trim()||null;}catch{upstream=null;}}
+  const stats=await this.lineStats(files);for(const f of files){const n=stats.get(f.path);if(n)Object.assign(f,n);}
   const fetchDate=await this.fetchDate();
   const [merging,stashes]=await Promise.all([this.mergeState(),this.stashes()]);
   const lastTag=(await this.git(['for-each-ref','--sort=-creatordate','--count=1','--format=%(refname:strip=2)','refs/tags/'])).trim()||null;

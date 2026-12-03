@@ -1,6 +1,7 @@
 import {useEffect,useState,type ReactNode} from 'react';
-import {ArrowRight,Check,Download,LoaderCircle,LogOut,RefreshCw,Sprout,X} from 'lucide-react';
+import {ArrowRight,Check,Download,LoaderCircle,LogOut,RefreshCw,X} from 'lucide-react';
 import {api} from './api';
+import {Brand} from './Brand';
 import {GitHubConnect,sourceLabel,type GitHubStatus} from './GitHub';
 
 export type SetupState={needed:boolean;done:boolean;git:{installed:boolean;version:string|null};identity:{name:string;email:string};plan:{method:'winget'|'download'|'pkexec'|null;command:string|null}|null;install:{running:boolean;phase:string;percent:number|null;error:string|null;done:boolean};platform:string};
@@ -71,7 +72,7 @@ export function SetupWizard({initial,onFinish}:{initial:SetupState;onFinish:(git
 
   const avatar=gh?.user?.avatar?gh.user.avatar+(gh.user.avatar.includes('?')?'&':'?')+'s=40':null;
   return <div className="welcome-card setup-card">
-    <span className="brand"><span className="brand-icon"><Sprout size={18}/></span><span>Briar</span></span>
+    <Brand/>
     <h1>Vamos deixar tudo pronto</h1>
     <p className="setup-lead">Três passos e você já pode clonar seus repositórios. Dá para mudar tudo depois em <b>Configurar Git e GitHub</b>, na tela inicial.</p>
     <div className="setup-steps">
