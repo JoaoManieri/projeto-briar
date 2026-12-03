@@ -42,7 +42,7 @@ async function start(){
 
   win=new BrowserWindow({
     width:1440,height:880,minWidth:1024,minHeight:640,
-    backgroundColor:'#1a1e24',title:'Briar',
+    backgroundColor:'#090B0E',title:'Briar',
     icon:path.join(root,'build','icon.png'),
     autoHideMenuBar:true,show:!screenshot,
     webPreferences:{preload:path.join(root,'electron','preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true},

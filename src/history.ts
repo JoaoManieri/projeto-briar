@@ -2,7 +2,7 @@ export type HistoryFile = {path:string; additions:number; deletions:number};
 export type Commit = {sha:string; parents:string[]; message:string; author:string; date:string; files?:HistoryFile[]};
 export type Branch = {name:string; sha:string};
 export type History = {repository:string; defaultBranch:string; branches:Branch[]; tags:Branch[]; commits:Commit[]};
-export const palette = ["#65d8bc","#ab9bf2","#e3a585","#dfc872","#85b5ef","#e795bd","#a6c878"];
+export const palette = ["#5BD6B0","#8E8CFF","#FFA94D","#5AA9FF","#F27FB8","#D9C85A","#9FD86B"];
 export function orderCommits(commits:Commit[]) {
   const byId=new Map(commits.map(c=>[c.sha,c]));
   const counts=new Map(commits.map(c=>[c.sha,0]));
