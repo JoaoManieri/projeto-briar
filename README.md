@@ -9,9 +9,9 @@
 Visual branch graph · drag-and-drop merges · side-by-side conflict resolution · tabs · stash · one-click clone from GitHub.<br>
 Private repositories included. No account. No subscription. No telemetry.
 
-[![Latest release](https://img.shields.io/github/v/release/JoaoManieri/projeto-briar?label=latest&color=4fc3a1)](https://github.com/JoaoManieri/projeto-briar/releases/latest)
-[![License: MIT](https://img.shields.io/badge/license-MIT-4fc3a1)](LICENSE)
-![Platforms: Windows and Linux](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-5aa7ef)
+[![Latest release](https://img.shields.io/github/v/release/JoaoManieri/projeto-briar?label=latest&color=5bd6b0)](https://github.com/JoaoManieri/projeto-briar/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-5bd6b0)](LICENSE)
+![Platforms: Windows and Linux](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-5aa9ff)
 
 [**Download for Windows**](https://github.com/JoaoManieri/projeto-briar/releases/latest/download/Briar-Setup.exe) &nbsp;·&nbsp;
 [**Download for Linux**](https://github.com/JoaoManieri/projeto-briar/releases/latest/download/Briar-x86_64.AppImage) &nbsp;·&nbsp;
@@ -20,7 +20,7 @@ Private repositories included. No account. No subscription. No telemetry.
 
 </div>
 
-![Briar showing a real project's commit graph, the work-in-progress row, staged files and the commit box](docs/images/hero.png)
+![Briar showing a real project's commit graph, the work-in-progress row, the changed files grouped by folder and the commit box](docs/images/hero.png)
 
 ## Why Briar?
 
@@ -38,7 +38,8 @@ The nicest Git GUIs tend to put the essentials behind a sign-in screen and a mon
 
 ![Busy commit graph with eight colored lanes and a selected commit showing its changed files](docs/images/graph.png)
 
-- Every line of development gets its own colored lane; your current branch always sits in the first column, drawn thicker.
+- Every line of development gets its own colored lane, drawn with straight lines and rounded corners, and each commit shows its author's initials. Your current branch always sits in the first column; commits it doesn't contain are dimmed.
+- Drag the dividers between column titles to resize them (double-click to reset). On a narrow window the hash column steps aside so the message keeps its room.
 - Local and remote branches pointing at the same commit share one label (laptop and cloud icons), so the graph stays clean.
 - Several branches on one commit collapse into **+N**; hover to see them all, click to check out, drag to merge.
 - Search by message, author or hash (<kbd>/</kbd>), highlight one branch's history, filter by author, zoom, and move with <kbd>↑</kbd> <kbd>↓</kbd>.
@@ -73,7 +74,7 @@ The nicest Git GUIs tend to put the essentials behind a sign-in screen and a mon
 ### Everything else you'd expect
 
 - **Tabs** for multiple repositories (<kbd>Ctrl</kbd>+<kbd>T</kbd>, <kbd>Ctrl</kbd>+<kbd>Tab</kbd>), each with its own state. An operation running in one tab never blocks the others.
-- **Stage, unstage and commit** with a commit box that stays on screen no matter how many files you changed.
+- **Stage and commit** by ticking files in a list grouped by folder, with lines added and removed for each one. The commit box stays on screen no matter how many files you changed, and <kbd>Ctrl</kbd>+<kbd>Enter</kbd> commits.
 - **Stash** with a message, staged-only or including untracked files; pop, apply, create a branch from a stash, and undo a drop.
 - **Discard with a safety net**: changes are stashed first and an undo button shows up right away.
 - **Tags** that suggest the next version for you (`v1.0.4` → `v1.0.5`), annotated tags, push and delete — locally or on the remote.

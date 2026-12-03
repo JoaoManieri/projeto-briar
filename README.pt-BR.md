@@ -49,7 +49,7 @@ A atualização automática começou na versão 0.4.0. Quem tem uma versão ante
 ## O que ele faz
 
 - **Vários repositórios em abas.**
-  - O **+** (ou <kbd>Ctrl</kbd>+<kbd>T</kbd>) mostra os repositórios salvos e permite abrir outro clone. Clicar no nome do repositório na barra de ferramentas faz o mesmo.
+  - O **+** (ou <kbd>Ctrl</kbd>+<kbd>T</kbd>) mostra os repositórios salvos e permite abrir outro clone. Clicar no cartão do repositório, no alto da lateral, faz o mesmo.
   - Cada aba tem o próprio estado. Um push numa aba não trava as outras.
   - A aba mostra a branch atual, um ponto quando há alterações não commitadas e um aviso quando há merge em andamento.
   - <kbd>Ctrl</kbd>+<kbd>Tab</kbd> troca de aba. O botão do meio do mouse fecha a aba.
@@ -62,16 +62,16 @@ A atualização automática começou na versão 0.4.0. Quem tem uma versão ante
 
   ![Tela de clone](docs/images/clone.png)
 - **Descartar alterações (lixeira vermelha no WIP).**
-  - Em cada arquivo, ou em **Descartar** no topo de Unstaged para todos de uma vez. Sempre pede confirmação.
+  - Em cada arquivo (passe o mouse sobre ele), ou em **Descartar** acima da lista para todos de uma vez. Sempre pede confirmação.
   - O arquivo volta a ficar como no último commit: arquivos apagados voltam e arquivos novos somem.
   - Nada se perde de vez. As alterações vão para o stash do Git como "Briar: descartado…" e o aviso que aparece depois tem **Desfazer**. Mais tarde dá para recuperar com `git stash list` e `git stash apply`.
 - **Stash do WIP.**
-  - **Stash** no topo, ou no painel do WIP, guarda as alterações e limpa a área de trabalho. Dá para guardar só o que está em Staged e escolher se os arquivos novos entram.
-  - Os stashes ficam na seção **STASHES** da lateral. Clicar num deles abre as opções e mostra os arquivos e o diff: **Pop** (aplica e remove), **Aplicar** (mantém guardado), **Branch** (cria uma branch onde o stash foi feito e o aplica ali) e **Apagar**, que tem **Desfazer** logo depois.
-  - **Pop** no topo traz de volta o stash mais recente.
+  - **Stash**, na barra de ações acima do grafo ou no painel de alterações, guarda as alterações e limpa a área de trabalho. Dá para guardar só o que está marcado para o commit e escolher se os arquivos novos entram.
+  - Os stashes ficam na seção **Stashes** da lateral. Clicar num deles abre as opções e mostra os arquivos e o diff: **Pop** (aplica e remove), **Aplicar** (mantém guardado), **Branch** (cria uma branch onde o stash foi feito e o aplica ali) e **Apagar**, que tem **Desfazer** logo depois.
+  - **Pop**, ao lado do Stash, traz de volta o stash mais recente.
   - Se aplicar der conflito, os arquivos vão para "Conflitos" no WIP e o stash continua guardado.
 - **Checkout com duplo clique.** Numa branch remota cuja local já existe (ex.: `origin/main` com `main`), o Briar troca para a local e a atualiza até o remoto quando possível. Se elas divergiram, ele avisa para fazer merge.
-- **Arrastar para fazer merge.** Arraste uma branch sobre outra: na lateral, num rótulo do grafo ou no seletor de branch do topo.
+- **Arrastar para fazer merge.** Arraste uma branch sobre outra: na lateral, num rótulo do grafo ou no seletor de branch acima do grafo.
 
   ![Prévia do merge com conflitos previstos](docs/images/merge-preview.png)
 
@@ -81,7 +81,7 @@ A atualização automática começou na versão 0.4.0. Quem tem uma versão ante
   - **Fast-forward:** se o destino só está atrás, na mesma linha, o Briar apenas avança a branch. Quando não é a branch atual, isso acontece sem checkout, e você continua onde está. O WIP não precisa estar limpo nesse caso.
   - Uma branch local atrás do remoto mostra ↓N na lateral. O botão ⏩ (ou **Fast-forward até origin/…** no botão direito) a atualiza sem trocar de branch.
 - **Conflitos visíveis até alguém resolver.**
-  - Uma faixa vermelha fica no topo e a branch aparece como **CONFLITO**. Isso continua mesmo depois de fechar e abrir o app, porque é o estado do próprio Git.
+  - Uma faixa vermelha fica acima do grafo e a branch aparece como **CONFLITO**. Isso continua mesmo depois de fechar e abrir o app, porque é o estado do próprio Git.
   - Cada arquivo abre num editor por trecho, com *sua versão* e *recebida* lado a lado e os botões *Usar a minha*, *Usar a recebida* ou *As duas*.
   - Depois, **Concluir merge** ou **Abortar**.
 
@@ -96,9 +96,10 @@ A atualização automática começou na versão 0.4.0. Quem tem uma versão ante
     - A caixa "Enviar a tag (push)" vem marcada.
   - **Tag:** push para o remoto, localizar no grafo, apagar local, apagar no remoto ou nos dois.
   - **Commit:** criar tag ou branch ali, copiar o hash.
-- **Grafo** colorido, uma faixa por linha de desenvolvimento, com a branch atual sempre na primeira coluna.
+- **Grafo** colorido, uma faixa por linha de desenvolvimento, em linhas retas com cantos arredondados e as iniciais do autor em cada commit. A branch atual fica sempre na primeira coluna, e os commits que não estão nela aparecem esmaecidos.
+  - As colunas têm largura ajustável: arraste a divisa entre os títulos (duplo clique volta ao padrão). Com a janela estreita, a coluna do hash sai para a mensagem caber.
   - Quando um commit tem várias branches, aparece **+N**. Ao passar o mouse abre a lista delas: clique numa para fazer checkout, ou arraste para fazer merge.
-- **// WIP:** a linha no topo mostra os arquivos ainda não commitados. No painel direito ficam Stage/Unstage, diff e commit. Só a lista de arquivos rola: o resumo, a descrição e o botão de commit ficam sempre visíveis.
+- **WIP:** a linha no topo do grafo mostra os arquivos ainda não commitados. No painel **Alterações** eles aparecem agrupados por pasta, com as linhas somadas e removidas. Marque a bolinha de um arquivo para incluí-lo no commit (stage) e clique no nome para ver o diff. Só a lista de arquivos rola: o resumo, a descrição e o botão de commit ficam sempre visíveis, e <kbd>Ctrl</kbd>+<kbd>Enter</kbd> faz o commit.
 - **Pull** (fast-forward ou com merge), **Push** (cria o upstream na primeira vez, nunca faz force push), **Fetch** e **Branch**.
 - Histórico das operações Git da sessão (ícone de terminal).
 
