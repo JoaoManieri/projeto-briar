@@ -51,6 +51,7 @@ jobs:
       - env:
           V: ${{ steps.next.outputs.version }}
           SOURCE_SHA: ${{ steps.next.outputs.sha }}
+          REQUESTED_TAG: ${{ inputs.tag }}
         run: |
           if existing=$(gh release view "v$V" --json isDraft --jq '.isDraft' 2>/dev/null); then
             if [ "$existing" != true ]; then
@@ -59,7 +60,11 @@ jobs:
             fi
             gh release delete "v$V" --yes # só substitui um rascunho de build anterior
           fi
-          gh release create "v$V" --draft --target "$SOURCE_SHA" --title "Briar $V" --generate-notes
+          if [ -n "$REQUESTED_TAG" ]; then
+            gh release create "v$V" --verify-tag --draft --title "Briar $V" --generate-notes
+          else
+            gh release create "v$V" --draft --target "$SOURCE_SHA" --title "Briar $V" --generate-notes
+          fi
 
   build:
     needs: version
