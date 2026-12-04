@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
+import {mkdtemp,readFile,realpath,rm,writeFile} from 'node:fs/promises';
 import {setTimeout as sleep} from 'node:timers/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,7 +15,8 @@ const pair=(source=local('feature'),target=local('main'))=>({source,target});
 const custom=(pairs=[pair()],extra={})=>({...RADAR_DEFAULT,mode:'pairs',pairs,...extra});
 
 async function fixture(t,{empty=false}={}){
-  const dir=await mkdtemp(path.join(os.tmpdir(),'briar-radar-'));
+  // API headers must use the same canonical path as GitRepository.open on Windows.
+  const dir=await realpath(await mkdtemp(path.join(os.tmpdir(),'briar-radar-')));
   t.after(()=>rm(dir,{recursive:true,force:true}));
   const repo=new GitRepository(dir);
   const git=(...args)=>repo.git(args);
@@ -85,7 +86,8 @@ test('clean, fast-forward, integrated and unrelated snapshots have distinct stat
 
 test('content conflict preserves unusual paths, worktree, index, HEAD and refs while inspecting',async t=>{
   const f=await fixture(t);
-  const filename='sub file\twith\nseparator.txt';
+  // Windows forbids control characters in filenames; keep whitespace/special-character coverage there.
+  const filename=process.platform==='win32'?'sub file [ç] # separator.txt':'sub file\twith\nseparator.txt';
   const [source,target]=await divergent(f,{filename});
   await f.write('staged.txt','staged\n');await f.git('add','staged.txt');
   await f.write('shared.txt','dirty\n');

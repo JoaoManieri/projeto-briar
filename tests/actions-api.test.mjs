@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,writeFile,readFile,rm} from 'node:fs/promises';
+import {mkdtemp,mkdir,writeFile,readFile,realpath,rm} from 'node:fs/promises';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import path from 'node:path';
@@ -10,7 +10,8 @@ import {run,jobs,response} from './fixtures/actions.mjs';
 const exec=promisify(execFile);
 
 test('local Actions API: shared backend auth, repo header isolation, read-only routes, preferences persistence and close cancellation',async()=>{
- const dir=await mkdtemp(path.join(tmpdir(),'briar-actions-api-'));
+ // Match the canonical repository roots used by createApp (Windows TEMP may use an 8.3 path).
+ const dir=await realpath(await mkdtemp(path.join(tmpdir(),'briar-actions-api-')));
  const git=async(root,...args)=>(await exec('git',['-C',root,...args],{env:{...process.env,GIT_CONFIG_GLOBAL:path.join(dir,'global'),GIT_CONFIG_NOSYSTEM:'1'}})).stdout.trim();
  const roots=[];
  for(const name of ['one','two']){
@@ -36,6 +37,7 @@ test('local Actions API: shared backend auth, repo header isolation, read-only r
  const before=await Promise.all(roots.map(root=>git(root,'status','--porcelain=v1')));
  try{
   const [a,b]=await Promise.all(roots.map(root=>get(root,'actions?visible=1')));
+  assert.ok(Array.isArray(a.runs),JSON.stringify(a));assert.ok(Array.isArray(b.runs),JSON.stringify(b));
   assert.equal(a.runs[0].repository,'one/repo');assert.equal(b.runs[0].repository,'two/repo');assert.equal(a.runs[0].id,101);assert.equal(b.runs[0].id,202);
   assert.ok(!JSON.stringify(a).includes(token));assert.ok(seen.every(r=>r.url.startsWith('https://api.github.com/repos/')));
   app.getRepository().push=async()=>({output:'simulated push',pushed:{remote:'origin',url:'https://github.com/one/repo.git',ref:'refs/heads/main',sha:'d'.repeat(40)}});
