@@ -3,7 +3,7 @@ import {Check,CircleCheck,FastForward,LoaderCircle,Radar,TriangleAlert,X} from '
 import {api} from './api';
 import {dateFormat,msg,t} from './i18n';
 
-export type Mode='current'|'locals'|'remotes'|'pairs';
+export type Mode='incoming'|'current'|'locals'|'remotes'|'pairs';
 export type Pair={source:string;target:string};
 export type Settings={mode:Mode;target:string|null;remotes:string[];pairs:Pair[];automatic:boolean;notifications:boolean};
 export type Branch={name:string;remote:boolean;sha:string};
@@ -12,7 +12,7 @@ type Reason='git'|'unsupported'|'external-driver'|'missing-ref';
 export type Analysis=Pair&{id:string;state:RadarState;reason?:Reason;checkedAt?:string;revision?:string;
   sourceSha:string|null;targetSha:string|null;incoming?:number;outgoing?:number;fileCount?:number;bases?:string[]};
 type Notice=Pair&{seq:number;count:number;date:string};
-type View={settings:Settings;automaticTarget:string|null;analyses:Analysis[];omitted:number;limit:number;
+type View={settings:Settings;automaticTarget:string|null;target:string|null;analyses:Analysis[];omitted:number;limit:number;
   issue:'empty'|'detached'|'no-pair'|null;lastChecked:string|null;busy:boolean;error:Reason|null;notices:Notice[]};
 export const radarRef=(branch:Branch)=>(branch.remote?'refs/remotes/':'refs/heads/')+branch.name;
 export const radarName=(ref:string)=>ref.replace(/^refs\/(heads|remotes)\//,'');
@@ -37,7 +37,7 @@ export const reasons={
   'external-driver':msg('A previsão foi desativada porque o Git tem drivers de merge ou filtros externos configurados.'),
   'missing-ref':msg('Uma das branches não existe nas referências locais do Git.'),
 };
-export function useConflictRadar(root:string,active:boolean,branches:Branch[]|undefined){
+export function useConflictRadar(root:string,active:boolean,branches:Branch[]|undefined,current:string|null|undefined){
   const [view,setView]=useState<View|null>(null),[error,setError]=useState('');
   const sequence=useRef(0),applied=useRef(0);
   const [notice,setNotice]=useState<Notice|null>(null);
@@ -80,9 +80,13 @@ export function useConflictRadar(root:string,active:boolean,branches:Branch[]|un
   const refs=useMemo(()=>new Map(branches?.map(b=>[radarRef(b),b.sha])),[branches]);
   const analyses=useMemo(()=>view?.analyses.map(row=>{
     if(!branches||!row.revision||row.state==='stale')return row;
+    const mode=view.settings.mode,currentRef=current?'refs/heads/'+current:null;
+    if(current!==undefined&&((mode==='incoming'&&row.target!==currentRef)||(mode==='current'&&row.source!==currentRef))){
+      return {...row,state:'stale' as const};
+    }
     if(refs.get(row.source)!==row.sourceSha||refs.get(row.target)!==row.targetSha)return {...row,state:'stale' as const};
     return row;
-  })??[],[view,refs,branches]);
+  })??[],[view,refs,branches,current]);
   const byBranch=new Map<string,Analysis[]>(),byCommit=new Map<string,Analysis[]>();
   for(const row of analyses){
     if(row.state!=='conflict'||!row.sourceSha)continue;

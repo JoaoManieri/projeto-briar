@@ -13,6 +13,7 @@ type InspectorResult={files?:RadarFile[];source?:Commit[];target?:Commit[];diff?
 
 
 const modes={
+  incoming:msg('Branches locais e remotas contra a atual'),
   current:msg('Branch atual contra o destino'),
   locals:msg('Branches locais contra o destino'),
   remotes:msg('Branches remotas selecionadas contra o destino'),
@@ -54,7 +55,7 @@ function RadarSettings({initial,branches,automaticTarget,limit,onSave,onClose}:{
       <label className="field radar-field"><span>{t('Modo de monitoramento')}</span><select value={draft.mode} onChange={e=>setDraft({...draft,mode:e.target.value as Mode})}>
         {(Object.keys(modes) as Mode[]).map(mode=><option key={mode} value={mode}>{t(modes[mode])}</option>)}
       </select></label>
-      {draft.mode!=='pairs'&&<BranchSelect refs={refs} value={draft.target??''} onChange={ref=>setDraft({...draft,target:ref||null})}
+      {draft.mode!=='pairs'&&draft.mode!=='incoming'&&<BranchSelect refs={refs} value={draft.target??''} onChange={ref=>setDraft({...draft,target:ref||null})}
         label={t('Branch de destino')} placeholder={automaticTarget?t('Automática ({name})',{name:radarName(automaticTarget)}):t('Automática')}/>}
     </div>
     {draft.mode==='remotes'&&<><div className="radar-fields">
@@ -201,7 +202,9 @@ export default function ConflictRadarPanel({root,radar,branches,selection,onSele
         <div><dt>{t('Analisadas')}</dt><dd>{analyzed}</dd></div><div><dt>{t('Com conflitos')}</dt><dd>{conflict}</dd></div>
         <div><dt>{t('Sem conflitos')}</dt><dd>{clean}</dd></div><div><dt>{t('Pendentes')}</dt><dd>{pending}</dd></div>
       </dl>
-      <div className="radar-meta"><span>{t('Última verificação: {date}',{date:view?.lastChecked?date(view.lastChecked):'—'})}</span>
+      <div className="radar-meta">
+        {view?.target&&<span>{t('Destino monitorado: {branch}',{branch:radarName(view.target)})}</span>}
+        <span>{t('Última verificação: {date}',{date:view?.lastChecked?date(view.lastChecked):'—'})}</span>
         {view&&!view.settings.automatic&&<span><TriangleAlert size={13}/>{t('Monitoramento automático pausado')}</span>}
         {busy&&<span role="status"><LoaderCircle size={13} className="spinning"/>{t('Analisando…')}</span>}
       </div>

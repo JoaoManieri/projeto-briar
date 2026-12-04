@@ -212,7 +212,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onClose,onMeta}:RepoPr
   const search=useRef<HTMLInputElement>(null),scroll=useRef<HTMLDivElement>(null),modal=useRef<HTMLDivElement>(null),busyRef=useRef(false),seq=useRef(0),autoRef=useRef(false),statusRef=useRef<Status|null>(null);
 
   const h=state?.history,s=state?.status;
-  const radar=useConflictRadar(root,active,s?.branches);
+  const radar=useConflictRadar(root,active,s?.branches,s?.branch);
   const [radarOpen,setRadarOpen]=useState(false),[radarSelection,setRadarSelection]=useState<string|null>(null);
   function openRadar(id:string|null=null){setRadarSelection(id);setRadarOpen(true);}
   const hasWip=!!s&&(s.files.length>0||!!s.merging);

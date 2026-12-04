@@ -1,4 +1,12 @@
 {
+  "Branches locais e remotas contra a atual": [
+    "Local and remote branches into the current branch",
+    "Ramas locales y remotas hacia la rama actual"
+  ],
+  "Destino monitorado: {branch}": [
+    "Monitored target: {branch}",
+    "Destino monitoreado: {branch}"
+  ],
   "Análise desatualizada": [
     "Outdated analysis",
     "Análisis desactualizado"

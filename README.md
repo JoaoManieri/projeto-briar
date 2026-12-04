@@ -57,7 +57,7 @@ The nicest Git GUIs tend to put the essentials behind a sign-in screen and a mon
 
 ### Conflict Radar
 
-Open **Conflict Radar** in the repository sidebar. In **Settings**, choose the current branch, all local branches, selected remote-tracking branches, or custom source → target pairs. Briar detects a default target from the locally known remote default or common branch names. You can choose a different branch and turn automatic monitoring and notifications on or off per repository.
+Open **Conflict Radar** in the repository sidebar. By default, Briar checks what would happen if local and remote-tracking branches were merged into the branch you have checked out, prioritizing local branches. In **Settings**, you can instead compare the current branch, all local branches, or selected remote-tracking branches against a fixed target, or set up custom source → target pairs. Briar suggests a fixed target from the locally known remote default or common branch names. Automatic monitoring and notifications are configurable per repository.
 
 Briar checks committed tips when a repository opens, after a successful fetch or a ref change, and on manual refresh. It reuses results when the compared commits and relevant Git settings match. The radar uses Git's local [merge preview](https://git-scm.com/docs/git-merge-tree) without changing HEAD, the index, the working tree, or branch refs. Remote branches reflect the last fetch. A notification appears when a previously checked pair develops a new or changed conflict.
 
@@ -154,6 +154,8 @@ npm run app     # build the interface and open Briar in a window
 npm run dev     # browser mode with hot reload at http://127.0.0.1:5173
 npm test        # tests run against throwaway repositories
 ```
+
+Pass `npm run dev -- --repo /path/to/clone` to open a clone directly. The dev server reloads Git server code on changes and uses a separate API port so it can run alongside the desktop app.
 
 - `src/` — the interface (React + TypeScript).
 - `server/` — Git operations, calling your system's `git`; cloning, the GitHub account, the first-run setup, Git config and settings.

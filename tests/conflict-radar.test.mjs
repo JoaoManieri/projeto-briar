@@ -161,6 +161,36 @@ test('empty repository, detached HEAD, symbolic remote default and remote pairs'
   assert.equal(view.analyses[0].state,'conflict');
 });
 
+test('default monitoring checks incoming branches against the current branch and separates local and remote tips',async t=>{
+  const f=await fixture(t);
+  await divergent(f);
+  await f.git('switch','-qc','refreshed');
+  await f.write('shared.txt','updated on the remote\n');
+  const remoteTip=await f.commit('fresh remote change');
+  await f.git('update-ref',remote('origin/feature'),remoteTip);
+  await f.git('switch','-q','main');
+  await f.git('branch','-D','refreshed');
+
+  const radar=monitor(t,f,null);
+  const onMain=await done(radar);
+  assert.equal(onMain.target,local('main'));
+  assert.deepEqual(onMain.analyses.map(row=>[row.source,row.state,row.fileCount]),[
+    [local('feature'),'conflict',1],
+    [remote('origin/feature'),'fast-forward',0],
+  ]);
+
+  await f.git('switch','-q','feature');
+  radar.schedule();
+  const onFeature=await done(radar);
+  assert.equal(onFeature.target,local('feature'));
+  assert.ok(onFeature.analyses.every(row=>row.target===local('feature')));
+  assert.equal(onFeature.analyses.find(row=>row.source===local('main')).state,'conflict');
+
+  radar.configure({...RADAR_DEFAULT,mode:'current'});
+  const currentIntoMain=await done(radar);
+  assert.deepEqual(currentIntoMain.analyses.map(row=>[row.source,row.target]),[[local('feature'),local('main')]]);
+});
+
 test('cache is directional, shared across equivalent refs, and invalidates changed tips selectively',async t=>{
   const f=await fixture(t);
   await divergent(f);

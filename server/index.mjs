@@ -247,6 +247,7 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
  return {server,getRepository:()=>active?open.get(active)||null:null};
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
- const app=await createApp();app.server.on('error',e=>{console.error('Servidor Git:',e.message);process.exit(1);});app.server.listen(4317,'127.0.0.1',()=>console.log('Briar Git local: http://127.0.0.1:4317 (API somente neste computador)'));
+ const port=Number(process.env.BRIAR_DEV_API_PORT??4317);
+ const app=await createApp({port});app.server.on('error',e=>{console.error('Servidor Git:',e.message);process.exit(1);});app.server.listen(port,'127.0.0.1',()=>console.log(`Briar Git local: http://127.0.0.1:${port} (API somente neste computador)`));
  for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>app.server.close(()=>process.exit(0)));
 }

@@ -8,8 +8,8 @@ import {localGit,mergeConfigPattern,oid,simulateMerge} from './merge-tree.mjs';
 export const PAIR_LIMIT=40;
 const CACHE_LIMIT=120;
 const LOG_LIMIT=50;
-const VALID_MODES=['current','locals','remotes','pairs'];
-export const RADAR_DEFAULT=Object.freeze({mode:'current',target:null,remotes:[],pairs:[],automatic:true,notifications:true});
+const VALID_MODES=['incoming','current','locals','remotes','pairs'];
+export const RADAR_DEFAULT=Object.freeze({mode:'incoming',target:null,remotes:[],pairs:[],automatic:true,notifications:true});
 const validRef=ref=>typeof ref==='string'&&ref.length<=1024&&/^refs\/(heads|remotes)\/.+/.test(ref)
  && !/[\x00-\x20\x7f~^:?*\[\\]/.test(ref)&&!ref.includes('..')&&!ref.includes('@{')&&!ref.endsWith('.')
  && ref.split('/').every(part=>part&&!part.startsWith('.')&&!part.endsWith('.lock'));
@@ -84,22 +84,28 @@ async function snapshot(repo,settings,signal){
   }
   const automaticTarget=defaultTarget(branches,aliases);
   const known=new Map(branches.map(b=>[b.ref,b.sha]));
-  const target=settings.target??automaticTarget;
   const current=head.trim();
+  const {mode}=settings;
+  const incoming=mode==='incoming';
+  let target=settings.target??automaticTarget;
+  if(incoming)target=known.has(current)?current:null;
+  else if(mode==='pairs')target=null;
   let pairs=[],issue=null;
-  if(settings.mode==='pairs')pairs=settings.pairs;
+  if(mode==='pairs')pairs=settings.pairs;
   else if(target){
-    const sources=settings.mode==='current'?(known.has(current)?[current]:[]):
-      settings.mode==='locals'?branches.filter(b=>b.ref.startsWith('refs/heads/')).map(b=>b.ref):
-      settings.remotes;
-    if(settings.mode==='locals'&&sources.includes(current)){
+    let sources=settings.remotes;
+    // Git sorts full ref names, so incoming mode checks local branches before remote-tracking refs.
+    if(incoming)sources=branches.map(b=>b.ref);
+    else if(mode==='current')sources=known.has(current)?[current]:[];
+    else if(mode==='locals')sources=branches.filter(b=>b.ref.startsWith('refs/heads/')).map(b=>b.ref);
+    if(mode==='locals'&&sources.includes(current)){
       sources.splice(sources.indexOf(current),1);
       sources.unshift(current);
     }
     pairs=sources.filter(source=>source!==target).map(source=>({source,target}));
   }
   if(!branches.length)issue=current?'empty':'detached';
-  else if(!pairs.length)issue=settings.mode==='current'?(current?'no-pair':'detached'):'no-pair';
+  else if(!pairs.length)issue=(incoming||mode==='current')&&!current?'detached':'no-pair';
   const omitted=Math.max(0,pairs.length-PAIR_LIMIT);
   const jobs=pairs.slice(0,PAIR_LIMIT).map(({source,target})=>({
     id:digest(pairKey(source,target)),source,target,sourceSha:known.get(source)??null,targetSha:known.get(target)??null,
@@ -110,7 +116,7 @@ async function snapshot(repo,settings,signal){
   const stamps=await Promise.all([...gitPaths.trimEnd().split('\n'),userAttr,system].map(file=>fileStamp(path.resolve(repo.root,file))));
   const context=digest(JSON.stringify([config,stamps,replacements]));
   const revision=digest(JSON.stringify([context,jobs,omitted,issue]));
-  return {automaticTarget,jobs,omitted,issue,config,context,revision};
+  return {automaticTarget,target,jobs,omitted,issue,config,context,revision};
 }
 
 export class RadarQueue {
@@ -161,7 +167,7 @@ export class ConflictRadar {
   }
   view(){
     return {
-      settings:this.settings,automaticTarget:this.automaticTarget??null,limit:PAIR_LIMIT,
+      settings:this.settings,automaticTarget:this.automaticTarget??null,target:this.target??null,limit:PAIR_LIMIT,
       analyses:this.rows.map(({files,...row})=>row),omitted:this.omitted??0,issue:this.issue??null,busy:this.running,
       lastChecked:this.lastChecked??null,error:this.error??null,notices:this.notices,
     };
@@ -176,6 +182,7 @@ export class ConflictRadar {
     if(!settings.notifications)this.notices=[];
     if(changed){
       this.rows=[];
+      this.target=null;
       this.revision=null;
       this.lastChecked=null;
     }
@@ -222,6 +229,7 @@ export class ConflictRadar {
     signal.throwIfAborted();
     this.error=null;
     this.automaticTarget=start.automaticTarget;
+    this.target=start.target;
     this.issue=start.issue;
     this.omitted=start.omitted;
     if(inventory)return;
