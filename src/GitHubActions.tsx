@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {CheckCircle2,Clock,Play,TriangleAlert,X,XCircle,MinusCircle} from 'lucide-react';
 import {api} from './api';
+import {actionsJobs} from './actions-jobs';
 import {dateFormat,msg,t} from './i18n';
 
 import {latestAttempts,runKey,runsForCommit,type Run} from './actions-state';
@@ -27,27 +28,27 @@ export const duration=(run:Run)=>{
  return `${Math.floor(seconds/60)}m ${seconds%60}s`;
 };
 
-export function useGitHubActions(root:string,visible:boolean,current:string|null|undefined,notify:(notice:Notice)=>void){
+export function useGitHubActions(root:string,visible:boolean,current:string|null|undefined,notify:(notice:Notice)=>void,previewVisible=false){
  const [view,setView]=useState<View|null>(null),[error,setError]=useState(''),[tick,setTick]=useState(0);
  const request=useRef<AbortController|null>(null);
  const wasVisible=useRef(false),lastNotice=useRef(0),notifyRef=useRef(notify),viewRef=useRef(view),sequence=useRef(0),mounted=useRef(true);
  notifyRef.current=notify;viewRef.current=view;
- useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;sequence.current++;request.current?.abort();};},[]);
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;sequence.current++;request.current?.abort();actionsJobs.disposeRoot(root);};},[]);
  useEffect(()=>{
   request.current?.abort();const ctrl=new AbortController();request.current=ctrl;let timer:ReturnType<typeof setTimeout>;let first=true;const opening=visible&&!wasVisible.current;wasVisible.current=visible;
   async function poll(){
    const id=++sequence.current;
    try{
-    const next:View=await api(`actions?visible=${visible?1:0}${first&&opening?'&refresh=1&current=1':''}`,undefined,ctrl.signal,root);
+    const next:View=await api(`actions?visible=${visible||previewVisible?1:0}${first&&opening?'&refresh=1&current=1':''}`,undefined,ctrl.signal,root);
     if(ctrl.signal.aborted||id!==sequence.current)return;
     first=false;setView(next);setError('');
     for(const notice of next.notices)if(notice.seq>lastNotice.current){lastNotice.current=notice.seq;notifyRef.current(notice);}
    }catch(e){if(!ctrl.signal.aborted)setError((e as Error).message);}
-   finally{if(!ctrl.signal.aborted)timer=setTimeout(poll,visible||viewRef.current?.following?5000:15000);}
+   finally{if(!ctrl.signal.aborted)timer=setTimeout(poll,visible||previewVisible||viewRef.current?.following?5000:15000);}
   }
   void poll();
   return()=>{ctrl.abort();clearTimeout(timer);};
- },[root,visible,current,tick]);
+ },[root,visible,previewVisible,current,tick]);
  async function requestView(route:string,body?:unknown){
   request.current?.abort();const ctrl=new AbortController();request.current=ctrl;const id=++sequence.current;
   try{

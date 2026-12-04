@@ -158,5 +158,69 @@
   "Repositório ou execução inacessível. Conecte o GitHub e confira o acesso ao repositório privado.": [
     "Repository or run inaccessible. Connect GitHub and check access to the private repository.",
     "Repositorio o ejecución inaccesible. Conecta GitHub y comprueba el acceso al repositorio privado."
+  ],
+  "Progresso do GitHub Actions": [
+    "GitHub Actions progress",
+    "Progreso de GitHub Actions"
+  ],
+  "Workflow acompanhado": [
+    "Monitored workflow",
+    "Workflow seguido"
+  ],
+  "Expandir estágios": [
+    "Expand stages",
+    "Expandir etapas"
+  ],
+  "Recolher estágios": [
+    "Collapse stages",
+    "Contraer etapas"
+  ],
+  "Commit testado: {sha}": [
+    "Tested commit: {sha}",
+    "Commit probado: {sha}"
+  ],
+  "O commit atual ainda não tem execução.": [
+    "The current commit has no run yet.",
+    "El commit actual aún no tiene ejecución."
+  ],
+  "Ver execução": [
+    "View run",
+    "Ver ejecución"
+  ],
+  "Jobs concluídos": [
+    "Completed jobs",
+    "Jobs completados"
+  ],
+  "{done} de {total} jobs concluídos": [
+    "{done} of {total} jobs completed",
+    "{done} de {total} jobs completados"
+  ],
+  "Estágios do workflow": [
+    "Workflow stages",
+    "Etapas del workflow"
+  ],
+  "Jobs podem executar em paralelo.": [
+    "Jobs can run in parallel.",
+    "Los jobs pueden ejecutarse en paralelo."
+  ],
+  "Ver todos os jobs": [
+    "View all jobs",
+    "Ver todos los jobs"
+  ],
+  "Carregando estágios…": [
+    "Loading stages…",
+    "Cargando etapas…"
+  ],
+  "Os estágios aparecem quando o GitHub disponibilizar os jobs.": [
+    "Stages appear when GitHub makes the jobs available.",
+    "Las etapas aparecen cuando GitHub proporciona los jobs."
+  ],
+  "Os estágios serão exibidos quando houver uma execução para acompanhar.": [
+    "Stages will appear when there is a run to monitor.",
+    "Las etapas aparecerán cuando haya una ejecución que seguir."
+  ],
+  "Commit acompanhado: {sha}": [
+    "Monitored commit: {sha}",
+    "Commit seguido: {sha}"
   ]
 }

@@ -1,28 +1,15 @@
 import {useEffect,useRef,useState} from 'react';
 import {ArrowLeft,ChevronDown,Clock,ExternalLink,GitBranch,LoaderCircle,Play,RefreshCw,X} from 'lucide-react';
-import {api} from './api';
+import {useActionsJobs} from './actions-jobs';
 import {t} from './i18n';
 import {Status,date,duration,type Actions,type Run} from './GitHubActions';
 import {runKey} from './actions-state';
-type Step={number:number;name:string;status:string;conclusion:string|null};
-type Job={id:number;name:string;status:string;conclusion:string|null;url:string|null;steps:Step[]};
-
 function Jobs({root,run}:{root:string;run:Run}){
- const [jobs,setJobs]=useState<Job[]>([]),[page,setPage]=useState(1),[more,setMore]=useState(false),[error,setError]=useState(''),[loading,setLoading]=useState(true),[retry,setRetry]=useState(0);
- useEffect(()=>{
-  const ctrl=new AbortController();let timer:ReturnType<typeof setTimeout>;
-  async function load(){
-   setLoading(true);
-   try{const result=await api('actions/jobs',{repository:run.repository,id:run.id,attempt:run.attempt,page},ctrl.signal,root);
-    if(!ctrl.signal.aborted){setJobs(result.jobs);setMore(result.more);setError('');}}
-   catch(e){if(!ctrl.signal.aborted)setError((e as Error).message);}
-   finally{if(!ctrl.signal.aborted){setLoading(false);if(run.status!=='completed')timer=setTimeout(load,15000);}}
-  }
-  void load();return()=>{ctrl.abort();clearTimeout(timer);};
- },[root,run.repository,run.id,run.attempt,run.status,page,retry]);
+ const [page,setPage]=useState(1);
+ const {jobs,more,error,loading,refresh}=useActionsJobs(root,run,page);
  return <div className="actions-jobs">
   <h3>{t('Jobs e passos')} · {t('Tentativa {n}',{n:run.attempt})}</h3>
-  {error&&<p className="inline-error" role="alert">{error} <button className="btn ghost sm" onClick={()=>setRetry(n=>n+1)}>{t('Tentar novamente')}</button></p>}
+  {error&&<p className="inline-error" role="alert">{error} <button className="btn ghost sm" onClick={refresh}>{t('Tentar novamente')}</button></p>}
   {loading&&<p role="status"><LoaderCircle size={14} className="spinning"/>{t('Carregando…')}</p>}
   {!loading&&!error&&!jobs.length&&<p className="muted">{t('Nenhum job disponível nesta tentativa.')}</p>}
   {jobs.map(job=><section key={job.id} className={`actions-job ${job.conclusion==='failure'?'failed':''}`}>
@@ -33,14 +20,14 @@ function Jobs({root,run}:{root:string;run:Run}){
  </div>;
 }
 
-export default function GitHubActionsPanel({root,actions,sha,visible,onClose,onClearSha}:{root:string;actions:Actions;sha:string|null;visible:boolean;onClose:()=>void;onClearSha:()=>void}){
+export default function GitHubActionsPanel({root,actions,sha,initialRun,visible,onClose,onClearSha}:{root:string;actions:Actions;sha:string|null;initialRun?:string|null;visible:boolean;onClose:()=>void;onClearSha:()=>void}){
  const {view}=actions;
  const [expanded,setExpanded]=useState<string|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [filter,setFilter]=useState(view?.filter||'');
  const heading=useRef<HTMLHeadingElement>(null);
  useEffect(()=>{heading.current?.focus();},[]);
  useEffect(()=>{setFilter(view?.filter||'');},[view?.filter]);
- useEffect(()=>{setExpanded(null);},[view?.repository]);
+ useEffect(()=>{setExpanded(initialRun??null);},[view?.repository,initialRun]);
  async function query(branch:string,page=1){
   setBusy(true);setError('');
   try{await actions.query(branch,page);}

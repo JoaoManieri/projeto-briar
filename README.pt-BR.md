@@ -50,6 +50,8 @@ A atualização automática começou na versão 0.4.0. Quem tem uma versão ante
 
 Abra **GitHub Actions** na lateral do repositório ou clique no indicador de Actions de um commit no grafo. O painel começa na branch atual quando existe uma referência remota correspondente. **Todas as execuções recentes** mostra os workflows recentes do repositório, inclusive execuções de PR cujo `head_sha` não está no grafo local. Escolha o remoto GitHub para consultar forks separadamente (`origin` e `upstream`, inclusive uma URL de push diferente). São aceitos remotos HTTPS, SSH no formato `git@github.com:…` e `ssh://git@github.com/…`, no github.com.
 
+**Uma barra flutuante** na região inferior de cada repositório mostra os jobs reais do workflow selecionado como estágios, com estado e contagem de conclusão. Troque de workflow, recolha a barra ou clique em um estágio para abrir a execução e os jobs. Jobs paralelos permanecem independentes, sem inventar uma sequência fixa de teste/build/deploy. O SHA testado fica explícito, com aviso quando difere do commit atual. Barra e painel compartilham as consultas de jobs; trocar de aba interrompe consultas de jobs fora da tela.
+
 Cada execução mostra workflow, branch/tag, evento, commit exato, horário, duração, estado e tentativa. Expanda para ver jobs e passos disponíveis; falhas ficam destacadas. **Abrir no GitHub** leva à execução ou aos logs do job no navegador. O grafo associa resultados apenas ao repositório remoto escolhido e ao `head_sha` exato, sem aproveitar o resultado de um commit anterior da mesma branch. Vários workflows e tentativas em cache continuam acessíveis no mesmo commit. Os jobs são consultados apenas para a tentativa selecionada.
 
 Depois de um push bem-sucedido pelo Briar, Actions acompanha o repositório de destino, a referência e o SHA enviados por até dois minutos, pois um push pode não disparar workflow. **Aguardando execução**, **Nenhuma execução encontrada** e **Status indisponível** são estados distintos. Execuções pendentes continuam sendo atualizadas depois de trocar de aba; sucesso ou falha gera um aviso discreto no app. Desative os avisos por repositório local no painel. Execuções antigas já concluídas no primeiro carregamento não notificam. Fechar uma aba cancela seu acompanhamento. Os dados de execução e as esperas duram a sessão; as preferências de remoto e avisos ficam salvas.
@@ -63,6 +65,7 @@ Para validar a interface sem push nem conta GitHub:
 ```bash
 npm run build
 node tests/fixtures/actions-app.mjs
+# Opcional: BRIAR_FIXTURE_PHASE=running (ou success) para visualizar os estados.
 # Abra http://127.0.0.1:4317 (BRIAR_FIXTURE_PORT troca a porta).
 ```
 

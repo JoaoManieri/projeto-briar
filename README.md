@@ -104,6 +104,8 @@ Each check covers at most 40 pairs. Details show up to 200 conflicting files and
 
 Open **GitHub Actions** in a repository's sidebar, or click an Actions indicator next to a commit in the graph. The panel starts with the current branch when a matching remote reference exists. **All recent runs** shows the repository's recent workflows, including PR runs whose `head_sha` is absent from the local graph. Choose the GitHub remote to inspect forks separately (`origin` and `upstream`, including a distinct push URL). HTTPS, SCP-style SSH and `ssh://git@github.com/…` remotes on github.com are supported.
 
+**A floating progress bar** at the bottom of each repository shows the selected workflow’s real jobs as stages, with their states and completion count. Switch workflows, collapse the bar, or click a stage to open its run and jobs. Parallel jobs remain independent; stages are not a fabricated test/build/deploy sequence. The tested SHA is shown explicitly, with a warning when it differs from the current commit. Overlay and panel share job requests; switching tabs stops offscreen job polling.
+
 Runs show the workflow, branch/tag, event, exact commit, time, duration, status and attempt. Expand a run to see jobs and available steps; failures are highlighted. **Open on GitHub** opens the run or job logs in your browser. The graph associates results only with the chosen remote repository and exact `head_sha`; it never substitutes a previous run on the same branch. Multiple workflows and cached attempts for a commit stay inspectable. Jobs are fetched for the selected attempt only.
 
 After a successful Briar push, Actions watches the destination repository, ref and SHA for up to two minutes, because a push may not trigger a workflow. **Waiting for a run**, **No runs found** and **Status unavailable** are separate states. Pending runs continue to update after switching tabs, and success/failure produces a quiet in-app notice. Turn notices off per local repository in the panel. Existing completed runs on the initial load do not notify. Closing a repository cancels its monitoring; watches and run data are session-only, while remote and notice preferences persist.
@@ -117,6 +119,7 @@ To verify the UI without pushing anything or using a GitHub account:
 ```bash
 npm run build
 node tests/fixtures/actions-app.mjs
+# Optional: BRIAR_FIXTURE_PHASE=running (or success) to preview stage states.
 # Open http://127.0.0.1:4317 (BRIAR_FIXTURE_PORT overrides the port).
 ```
 

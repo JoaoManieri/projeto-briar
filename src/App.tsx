@@ -19,6 +19,7 @@ import {RadarIndicator,RadarToast,radarName,radarRef,useConflictRadar} from './C
 import {ActionsIndicator,ActionsToast,useGitHubActions} from './GitHubActions';
 import {DiffCode} from './DiffCode';
 
+const GitHubActionsProgress=lazy(()=>import('./GitHubActionsProgress'));
 const GitHubActionsPanel=lazy(()=>import('./GitHubActionsPanel'));
 const ConflictRadarPanel=lazy(()=>import('./ConflictRadarPanel'));
 
@@ -229,13 +230,13 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   const search=useRef<HTMLInputElement>(null),scroll=useRef<HTMLDivElement>(null),modal=useRef<HTMLDivElement>(null),busyRef=useRef(false),seq=useRef(0),autoRef=useRef(false),statusRef=useRef<Status|null>(null);
 
   const h=state?.history,s=state?.status;
-  const [actionsOpen,setActionsOpen]=useState(false),[actionsSha,setActionsSha]=useState<string|null>(null);
+  const [actionsOpen,setActionsOpen]=useState(false),[actionsSha,setActionsSha]=useState<string|null>(null),[actionsRun,setActionsRun]=useState<string|null>(null);
   const [actionsNotices,setActionsNotices]=useState<Parameters<typeof ActionsToast>[0]['notice'][]>([]);
   const actionsNotice=actionsNotices[0]||null;
   const dismissActionsNotice=()=>setActionsNotices(notices=>notices.slice(1));
-  const actions=useGitHubActions(root,active&&actionsOpen,s?.branch,notice=>setActionsNotices(notices=>[...notices,notice].slice(-20)));
+  const actions=useGitHubActions(root,active&&actionsOpen,s?.branch,notice=>setActionsNotices(notices=>[...notices,notice].slice(-20)),active);
   useEffect(()=>{if(actions.view?.settings.notifications===false)setActionsNotices([]);},[actions.view?.settings.notifications]);
-  function openActions(sha:string|null=null){setActionsSha(sha);setActionsOpen(true);setRadarOpen(false);}
+  function openActions(sha:string|null=null,run:string|null=null){setActionsSha(sha);setActionsRun(run);setActionsOpen(true);setRadarOpen(false);}
   const radar=useConflictRadar(root,active,s?.branches,s?.branch);
   const [radarOpen,setRadarOpen]=useState(false),[radarSelection,setRadarSelection]=useState<string|null>(null);
   function openRadar(id:string|null=null){setActionsOpen(false);setRadarSelection(id);setRadarOpen(true);}
@@ -652,7 +653,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
       </aside>
 
       <main className="center" ref={centerRef}>
-        {actionsOpen?<Suspense fallback={<div className="empty" role="status">{t('Carregando…')}</div>}><GitHubActionsPanel root={root} actions={actions} sha={actionsSha} visible={active} onClose={()=>setActionsOpen(false)} onClearSha={()=>setActionsSha(null)}/></Suspense>:radarOpen?<Suspense fallback={<div className="empty" role="status">{t('Carregando…')}</div>}><ConflictRadarPanel root={root} radar={radar} branches={s.branches} selection={radarSelection}
+        {actionsOpen?<Suspense fallback={<div className="empty" role="status">{t('Carregando…')}</div>}><GitHubActionsPanel root={root} actions={actions} sha={actionsSha} initialRun={actionsRun} visible={active} onClose={()=>setActionsOpen(false)} onClearSha={()=>setActionsSha(null)}/></Suspense>:radarOpen?<Suspense fallback={<div className="empty" role="status">{t('Carregando…')}</div>}><ConflictRadarPanel root={root} radar={radar} branches={s.branches} selection={radarSelection}
           onSelect={setRadarSelection} onClose={()=>setRadarOpen(false)} onPrepare={row=>dropMerge(radarName(row.source),radarName(row.target))}/></Suspense>:<>
         <div className="main-head">
           <div className={`branch-pill ${s.branch&&dropOn===s.branch?'drop':''}`} {...(s.branch?dnd(s.branch,false):{})} title={t('Trocar de branch · solte uma branch aqui para fazer merge na atual')}>
@@ -733,6 +734,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
           </div>
         </>}
         </>}
+        <Suspense fallback={null}><GitHubActionsProgress root={root} actions={actions} head={s.head} branch={s.branch} active={active} onOpen={openActions}/></Suspense>
         <footer className="statusbar"><span className="status-path" title={s.root}>{tilde(s.root)}</span><span>{s.upstream?<>↑{s.ahead} ↓{s.behind} · {s.upstream}</>:t('sem upstream')}</span><span>{autoFetching?t('buscando novidades no remoto…'):s.lastFetch?t('último fetch {date}',{date:fmtRow(s.lastFetch)}):t('fetch ainda não executado')}</span>{s.autoFetchError&&<span className="warn" title={t('O fetch automático falhou e tenta de novo em alguns minutos:\n{error}',{error:s.autoFetchError})}><TriangleAlert size={11}/>{t('fetch automático falhou')}</span>}<span className="grow"/><span>{updated?t('atualizado {time}',{time:new Date(updated).toLocaleTimeString(locale(),{hour:'2-digit',minute:'2-digit'})}):''}</span>{versionLabel}<span title={t('Servidor local em 127.0.0.1: nada sai do computador')}><LockKeyhole size={11}/>local</span></footer>
       </main>
 
