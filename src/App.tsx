@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useId,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import {
-  Archive,ArchiveRestore,CloudDownload,FastForward,ArrowDown,ArrowDownToLine,Download,LoaderCircle,RotateCw,ArrowLeft,ArrowUp,ArrowUpToLine,Check,ChevronDown,ChevronRight,ChevronsUpDown,CircleAlert,CircleHelp,Cloud,Copy,ExternalLink,
+  Archive,ArchiveRestore,CloudDownload,FastForward,ArrowDown,ArrowDownToLine,Download,LoaderCircle,RotateCw,ArrowLeft,ArrowRight,ArrowUp,ArrowUpToLine,Check,ChevronDown,ChevronRight,ChevronsUpDown,CircleAlert,CircleHelp,Cloud,Copy,ExternalLink,
   FileCode2,Folder,FolderGit2,GitBranch,GitBranchPlus,GitCommitHorizontal,GitMerge,Laptop,LockKeyhole,Maximize2,Minus,Pencil,Plus,
   RefreshCw,Search,Send,Settings,Settings2,Sparkles,Sprout,Tag,Terminal,Trash2,TriangleAlert,Undo2,X
 } from 'lucide-react';
@@ -14,6 +14,7 @@ import {PREFS_DEFAULT,type Prefs} from './prefs';
 import {useAvatars} from './avatars';
 import {dateFormat,detectLang,getLang,locale,msg,relativeFormat,setLang,t,tx,type Lang} from './i18n';
 import {Brand} from './Brand';
+import {ContextMenu,isMenuKey,menuAt,type Menu,type MenuItem,type MenuTrigger} from './ContextMenu';
 
 type FileState={path:string;oldPath?:string;index:string;worktree:string;staged:boolean;unstaged:boolean;untracked:boolean;conflicted:boolean;additions?:number;deletions?:number;binary?:boolean};
 type BranchRef={name:string;sha:string;remote:boolean;upstream?:string|null;ahead?:number;behind?:number};
@@ -21,8 +22,6 @@ type Stash={sha:string;index:number;base:string|null;untracked:boolean;date:stri
 type Status={root:string;lastTag:string|null;branch:string|null;head:string|null;files:FileState[];merging:{message:string;source?:string|null}|null;branches:BranchRef[];tags:{name:string;sha:string}[];upstream:string|null;ahead:number;behind:number;remote:string|null;remotes:string[];lastFetch:string|null;autoFetchError:string|null;stashes:Stash[];indexFingerprint:string;conflicted:boolean;audit:{command:string;output:string;date:string;success:boolean}[]};
 type State={status:Status|null;history:(History&{truncated?:boolean})|null;initialError:string};
 type Dialog='operations'|'help'|'branch'|'merge'|'push'|'pull'|'discard'|'tag'|'delete-branch'|'delete-tag'|'stash'|'stash-branch'|null;
-type MenuItem={label:string;icon?:ReactNode;danger?:boolean;disabled?:boolean;title?:string;run:()=>void}|'sep';
-type Menu={x:number;y:number;title:string;items:MenuItem[]};
 // Próxima versão a partir da última tag: v1.0.4 → v1.0.5 (soma 1 no último número), sem repetir uma existente.
 function nextTag(last:string|null,existing:string[]){
   const bump=(t:string)=>{const m=/(\d+)(?!.*\d)/.exec(t);if(!m)return t+'.1';return t.slice(0,m.index)+String(Number(m[1])+1).padStart(m[1].length,'0')+t.slice(m.index+m[1].length);};
@@ -110,6 +109,22 @@ const REL:[number,number,Intl.RelativeTimeFormatUnit][]=[[3600,60,'minute'],[864
 function fmtRel(d:string){const s=Math.max(0,(Date.now()-Date.parse(d))/1000);if(s<60)return t('agora');const [,size,unit]=REL.find(([max])=>s<max)!;return relativeFormat().format(-Math.floor(s/size),unit);}
 // Caminho com a pasta pessoal abreviada: /home/ana/Projetos/x → ~/Projetos/x.
 const tilde=(p:string)=>p.replace(/^(\/home\/[^/]+|\/Users\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)(?=[/\\]|$)/,'~');
+function worktreePath(root:string,file:string){
+  const windows=/^[A-Za-z]:[\\/]|^\\\\/.test(root);
+  const separator=windows?'\\':'/';
+  const folder=root.endsWith(separator)?root:root+separator;
+  return folder+(windows?file.replaceAll('/','\\'):file);
+}
+async function copyText(text:string,done:string,notify:(text:string)=>void){
+  try{await navigator.clipboard.writeText(text);notify(done);}
+  catch{notify(t('Não foi possível copiar.'));}
+}
+async function explorePath(root:string,action:'root'|'parent'|'reveal',notify:(text:string)=>void,report:(text:string)=>void,path?:string){
+  try{
+    const result=await api('explorer',{action,path},undefined,root);
+    if(result.fallback)notify(t('A pasta disponível foi aberta no explorador.'));
+  }catch(e){report((e as Error).message);}
+}
 const NODE_BG='#0E1013',OFF_GRAPH='#8E8E93';
 // Colunas do grafo com largura ajustável (arrastar a divisa do cabeçalho; duplo clique restaura).
 // Branch/Tag, Autor, Data e SHA ficam salvas neste computador; a do grafo vale até fechar a aba.
@@ -330,7 +345,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onClose,onMeta}:RepoPr
   function select(id:string,ensure=false){setSelected(id);setStashSel(null);setChoice(null);if(ensure)requestAnimationFrame(()=>scroll.current?.querySelector(`[data-sha="${id}"]`)?.scrollIntoView({block:'nearest',behavior:'smooth'}));}
   function reset(){setHighlight('all');setQuery('');setAuthor('all');}
   function jump(delta:number){const list=rows.filter(c=>matches.has(c.sha));const cur=showWip?WIP:shownCommit?.sha;const i=list.findIndex(c=>c.sha===cur);const next=list[Math.max(0,Math.min(list.length-1,i+delta))];if(next)select(next.sha,true);}
-  useEffect(()=>{function key(e:KeyboardEvent){if(menu&&e.key==='Escape'){setMenu(null);return;}if(!activeRef.current||dialog||(e.target as HTMLElement).closest('input,textarea,select'))return;if(e.key==='/'){e.preventDefault();search.current?.focus();}if(e.key==='Escape'&&choice)setChoice(null);if(e.key==='ArrowDown'){e.preventDefault();jump(1);}if(e.key==='ArrowUp'){e.preventDefault();jump(-1);}}window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);});
+  useEffect(()=>{function key(e:KeyboardEvent){if(menu||!activeRef.current||dialog||(e.target as HTMLElement).closest('input,textarea,select'))return;if(e.key==='/'){e.preventDefault();search.current?.focus();}if(e.key==='Escape'&&choice)setChoice(null);if(e.key==='ArrowDown'){e.preventDefault();jump(1);}if(e.key==='ArrowUp'){e.preventDefault();jump(-1);}}window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);});
   useEffect(()=>{if(!dialog)return;const prev=document.activeElement as HTMLElement;const controls=()=>[...(modal.current?.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],input,textarea,select')||[])];(modal.current?.querySelector<HTMLElement>('[data-autofocus]')||controls()[1]||controls()[0])?.focus();const key=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!busyRef.current)setDialog(null);if(e.key==='Tab'){const list=controls(),first=list[0],last=list[list.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}}};window.addEventListener('keydown',key);return()=>{window.removeEventListener('keydown',key);prev?.focus?.();};},[dialog]);
 
   async function action(name:string,body:unknown={},success=t('Operação concluída.')):Promise<any>{
@@ -345,7 +360,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onClose,onMeta}:RepoPr
     else setToast(ok);
   }
   async function commit(){if(!s)return;const text=message.trim()+(description.trim()?'\n\n'+description.trim():'');if(await action('commit',{message:text,expectedHead:s.head,expectedIndex:s.indexFingerprint},s.merging?t('Merge concluído.'):t('Commit criado.'))){setMessage('');setDescription('');setChoice(null);setSelected('');}}
-  async function copy(text:string,done=t('Hash copiado.')){try{await navigator.clipboard.writeText(text);setToast(done);}catch{setToast(t('Não foi possível copiar.'));}}
+  const copy=(text:string,done=t('Hash copiado.'))=>copyText(text,done,setToast);
   function openMerge(name='',dest=''){const d=dest&&dest!==s?.branch?dest:'';setInto(d);setTarget(name||allBranches.find(b=>b.name!==(d||s?.branch))?.name||'');setDialog('merge');}
   // Checkout direto, sem diálogo: o servidor troca para a local quando ela já existe.
   async function openSwitch(name:string){if(!name||name===s?.branch)return;if(await action('switch',{branch:name},t('Agora em {branch}.',{branch:name}))){setSelected('');reset();}}
@@ -367,7 +382,23 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onClose,onMeta}:RepoPr
 
   // ---- Menu do botão direito: branches, tags e commits ----
   const mainRemote=()=>s?(s.remote&&s.remote!=='.'?s.remote:s.remotes.includes('origin')?'origin':s.remotes[0]||''):'';
-  function openMenu(e:React.MouseEvent,title:string,items:MenuItem[]){e.preventDefault();e.stopPropagation();const h=items.reduce((n,i)=>n+(i==='sep'?9:29),36);setMenu({x:Math.min(e.clientX,window.innerWidth-260),y:Math.max(8,Math.min(e.clientY,window.innerHeight-h-8)),title,items});}
+  function openMenu(e:MenuTrigger,title:string,items:MenuItem[]){setMenu(menuAt(e,title,items));}
+  function fileMenu(e:MenuTrigger,file:Choice){
+    const path=file.path;
+    openMenu(e,path,[
+      {label:t('Abrir diff'),icon:<FileCode2 size={13}/>,run:()=>setChoice(file)},
+      {label:t('Mostrar arquivo no explorador'),icon:<Search size={13}/>,run:()=>explorePath(root,'reveal',setToast,setError,path)},
+      {label:t('Abrir pasta do arquivo'),icon:<Folder size={13}/>,run:()=>explorePath(root,'parent',setToast,setError,path)},
+      'sep',
+      {label:t('Copiar caminho relativo'),icon:<Copy size={13}/>,run:()=>copy(path,t('Caminho copiado.'))},
+      {label:t('Copiar caminho absoluto'),icon:<Copy size={13}/>,run:()=>copy(worktreePath(root,path),t('Caminho copiado.'))},
+      {label:t('Copiar nome'),icon:<Copy size={13}/>,run:()=>copy(splitPath(path)[1],t('Nome copiado.'))},
+    ]);
+  }
+  const fileMenuHandlers=(file:Choice)=>({
+    onContextMenu:(event:React.MouseEvent)=>fileMenu(event,file),
+    onKeyDown:(event:React.KeyboardEvent)=>{if(isMenuKey(event))fileMenu(event,file);},
+  });
   function openTag(sha:string,label:string){if(!s)return;setTagTarget({sha,label});setTagName(nextTag(s.lastTag,s.tags.map(t=>t.name)));setTagMessage('');setTagPush(s.remotes.length>0);setDialog('tag');}
   function openDeleteBranch(branch:string,scope:'local'|'remote'|'both',local?:string,remote?:string){setDelBranch({branch,scope,local,remote});setDelForce(false);setDialog('delete-branch');}
   function openDeleteTag(name:string,local:boolean,remote:boolean){setDelTag({name,local,remote});setDialog('delete-tag');}
@@ -500,11 +531,11 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onClose,onMeta}:RepoPr
   const wipFiles=s.files.filter(f=>!f.conflicted);
   const allStaged=wipFiles.length>0&&wipFiles.every(f=>f.staged&&!f.unstaged);
   const toggleAll=()=>allStaged?action('unstage',{paths:staged.map(f=>f.path)},t('Todos os arquivos retirados do commit.')):action('stage',{paths:unstaged.map(f=>f.path)},t('Todos os arquivos no próximo commit.'));
-  const wipRow=(f:FileState)=>{const on=f.staged&&!f.unstaged,part=f.staged&&f.unstaged;const st=statusLetter(f,on);const name=splitPath(f.path)[1];const activeRow=!!choice&&!choice.sha&&!choice.conflicted&&choice.path===f.path;return <div key={f.path} className={`file-row ${activeRow?'active':''}`}>
+  const wipRow=(f:FileState)=>{const on=f.staged&&!f.unstaged,part=f.staged&&f.unstaged;const st=statusLetter(f,on);const name=splitPath(f.path)[1];const activeRow=!!choice&&!choice.sha&&!choice.conflicted&&choice.path===f.path;return <div key={f.path} className={`file-row ${activeRow?'active':''}`} {...fileMenuHandlers({path:f.path,staged:on})}>
     <button className={`tick ${on?'on':part?'part':''}`} disabled={!!busy} aria-pressed={on} aria-label={on?t('Tirar {path} do próximo commit',{path:f.path}):t('Incluir {path} no próximo commit',{path:f.path})} title={on?t('No próximo commit. Clique para tirar (unstage)'):part?t('Só parte das alterações está no próximo commit. Clique para incluir o resto'):t('Clique para incluir no próximo commit (stage)')}
       onClick={()=>void(on?action('unstage',{paths:[f.path]},t('Arquivo retirado do commit.')):action('stage',{paths:[f.path]},t('Arquivo no próximo commit.')))}>{on?<Check size={11} strokeWidth={3.4}/>:part?<Minus size={11} strokeWidth={3.4}/>:null}</button>
     <span className={`st ${st.cls}`} title={t(st.title)}>{st.letter}</span>
-    <button className="file-name" title={f.oldPath?`${f.oldPath} → ${f.path}`:f.path} onClick={()=>setChoice({path:f.path,staged:on})}>{name}</button>
+    <button className="file-name" aria-haspopup="menu" title={f.oldPath?`${f.oldPath} → ${f.path}`:f.path} onClick={()=>setChoice({path:f.path,staged:on})}>{name}</button>
     <button className="file-act discard" title={t('Descartar as alterações de {path}',{path:f.path})} aria-label={t('Descartar {path}',{path:f.path})} disabled={!!busy||!!s.merging} onClick={()=>openDiscard([f.path])}><Trash2 size={13}/></button>
     {numstat(f)}
   </div>;};
@@ -523,7 +554,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onClose,onMeta}:RepoPr
     </div>}
     <div className="wip-files">
       {s.merging&&<div className="merge-box"><div className="merge-box-title"><GitMerge size={14}/>{t('Merge em andamento')}</div><p>{subject(s.merging.message)}</p><p className="muted">{!conflicts.length?t('Todos os conflitos resolvidos. Escreva a mensagem e conclua o merge.'):conflicts.length===1?t('{n} arquivo em conflito. Resolva todos para concluir.',{n:1}):t('{n} arquivos em conflito. Resolva todos para concluir.',{n:conflicts.length})}</p><button className="btn danger sm" disabled={!!busy} onClick={()=>action('merge-abort',{},t('Merge abortado. Branch restaurada.'))}><X size={13}/>{t('Abortar merge')}</button></div>}
-      {conflicts.length>0&&<div className="dir-group conflict-group"><div className="dir-head"><TriangleAlert size={13}/><span>{t('Conflitos')}</span><span className="side-count">{conflicts.length}</span></div><div className="dir-card">{conflicts.map(f=>{const name=splitPath(f.path)[1];return <div key={'c'+f.path} className={`file-row ${choice?.conflicted&&choice.path===f.path?'active':''}`}><span className="st st-conflict">!</span><button className="file-name" title={f.path} onClick={()=>setChoice({path:f.path,staged:false,conflicted:true})}>{name}</button><button className="file-act" onClick={()=>setChoice({path:f.path,staged:false,conflicted:true})}>{t('Resolver')}</button></div>;})}</div></div>}
+      {conflicts.length>0&&<div className="dir-group conflict-group"><div className="dir-head"><TriangleAlert size={13}/><span>{t('Conflitos')}</span><span className="side-count">{conflicts.length}</span></div><div className="dir-card">{conflicts.map(f=>{const name=splitPath(f.path)[1];return <div key={'c'+f.path} className={`file-row ${choice?.conflicted&&choice.path===f.path?'active':''}`} {...fileMenuHandlers({path:f.path,staged:false,conflicted:true})}><span className="st st-conflict">!</span><button className="file-name" aria-haspopup="menu" title={f.path} onClick={()=>setChoice({path:f.path,staged:false,conflicted:true})}>{name}</button><button className="file-act" onClick={()=>setChoice({path:f.path,staged:false,conflicted:true})}>{t('Resolver')}</button></div>;})}</div></div>}
       {fileGroups(wipFiles,wipRow)}
       {!s.files.length&&<div className="files-clean"><Check size={20}/><b>{t('Nada pendente')}</b><span>{t('A área de trabalho está limpa.')}</span></div>}
     </div>
@@ -547,7 +578,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onClose,onMeta}:RepoPr
       <div className="commit-actions"><button className="btn ghost sm" disabled={!!busy} onClick={()=>openBranch(true)}><GitBranchPlus size={13}/>{t('Criar branch aqui')}</button><button className="btn ghost sm" disabled={!!busy} onClick={()=>openTag(shownCommit.sha,short(shownCommit.sha))}><Tag size={13}/>{t('Criar tag aqui')}</button></div>
     </div>
     <div className="seg panel-tabs" role="tablist"><button role="tab" aria-selected={tab==='files'} className={tab==='files'?'on':''} onClick={()=>setTab('files')}>{t('Arquivos')}{commitFiles&&!commitFiles.merge&&<span className="seg-count">{commitFiles.files.length}</span>}</button><button role="tab" aria-selected={tab==='info'} className={tab==='info'?'on':''} onClick={()=>setTab('info')}>{t('Detalhes')}</button></div>
-    {tab==='files'?<div className="file-cards">{!commitFiles?<p className="files-empty">{t('Carregando…')}</p>:commitFiles.merge?<p className="files-empty">{t('Commit de merge. Selecione um dos pais para ver as alterações.')}</p>:fileGroups(commitFiles.files,f=><div key={f.path} className={`file-row ${choice?.sha===shownCommit.sha&&!choice.stash&&choice.path===f.path?'active':''}`}><span className="st st-mod">M</span><button className="file-name" title={f.path} onClick={()=>setChoice({path:f.path,staged:false,sha:shownCommit.sha})}>{splitPath(f.path)[1]}</button>{numstat(f)}</div>)}</div>
+    {tab==='files'?<div className="file-cards">{!commitFiles?<p className="files-empty">{t('Carregando…')}</p>:commitFiles.merge?<p className="files-empty">{t('Commit de merge. Selecione um dos pais para ver as alterações.')}</p>:fileGroups(commitFiles.files,f=><div key={f.path} className={`file-row ${choice?.sha===shownCommit.sha&&!choice.stash&&choice.path===f.path?'active':''}`} {...fileMenuHandlers({path:f.path,staged:false,sha:shownCommit.sha})}><span className="st st-mod">M</span><button className="file-name" aria-haspopup="menu" title={f.path} onClick={()=>setChoice({path:f.path,staged:false,sha:shownCommit.sha})}>{splitPath(f.path)[1]}</button>{numstat(f)}</div>)}</div>
     :<div className="info-grid"><span>Hash</span><code>{shownCommit.sha}</code><span>{t('Autor')}</span><span>{shownCommit.author}</span><span>{t('Data')}</span><span>{fmt(shownCommit.date,true)}</span><span>{t('Pais')}</span><span>{shownCommit.parents.map(short).join(', ')||'—'}</span></div>}
   </div>;
 
@@ -563,7 +594,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onClose,onMeta}:RepoPr
         <button className="btn danger sm" disabled={!!busy} onClick={()=>dropStash(stashShown)} title={t('Apaga o stash (dá para desfazer logo depois)')}><Trash2 size={13}/>{t('Apagar')}</button>
       </div>
     </div>
-    <div className="file-cards">{!stashFiles?<p className="files-empty">{t('Carregando…')}</p>:!stashFiles.length?<p className="files-empty">{t('Nenhum arquivo.')}</p>:fileGroups(stashFiles,f=><div key={f.path} className={`file-row ${choice?.stash&&choice.sha===stashShown.sha&&choice.path===f.path?'active':''}`}><span className={`st ${f.untracked?'st-add':'st-mod'}`} title={f.untracked?t('Arquivo novo'):t('Modificado')}>{f.untracked?'A':'M'}</span><button className="file-name" title={f.path} onClick={()=>setChoice({path:f.path,staged:false,sha:stashShown.sha,stash:true})}>{splitPath(f.path)[1]}</button>{numstat(f)}</div>)}</div>
+    <div className="file-cards">{!stashFiles?<p className="files-empty">{t('Carregando…')}</p>:!stashFiles.length?<p className="files-empty">{t('Nenhum arquivo.')}</p>:fileGroups(stashFiles,f=><div key={f.path} className={`file-row ${choice?.stash&&choice.sha===stashShown.sha&&choice.path===f.path?'active':''}`} {...fileMenuHandlers({path:f.path,staged:false,sha:stashShown.sha,stash:true})}><span className={`st ${f.untracked?'st-add':'st-mod'}`} title={f.untracked?t('Arquivo novo'):t('Modificado')}>{f.untracked?'A':'M'}</span><button className="file-name" aria-haspopup="menu" title={f.path} onClick={()=>setChoice({path:f.path,staged:false,sha:stashShown.sha,stash:true})}>{splitPath(f.path)[1]}</button>{numstat(f)}</div>)}</div>
   </div>;
 
   const nonCurrentBranches=allBranches.filter(b=>b.name!==(into||s.branch));
@@ -755,10 +786,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onClose,onMeta}:RepoPr
       {error&&<div className="inline-error" role="alert">{error}<button aria-label={t('Dispensar')} onClick={()=>setError('')}><X size={13}/></button></div>}
     </div></div>}
     {error&&!dialog&&<div className="error-toast" role="alert"><CircleAlert size={15}/><span>{error}</span><button aria-label={t('Dispensar erro')} onClick={()=>setError('')}><X size={14}/></button></div>}
-    {menu&&<div className="ctx-backdrop" onMouseDown={()=>setMenu(null)} onContextMenu={e=>{e.preventDefault();setMenu(null);}}><div className="ctx-menu" role="menu" style={{left:menu.x,top:menu.y}} onMouseDown={e=>e.stopPropagation()}>
-      <div className="ctx-title">{menu.title}</div>
-      {menu.items.map((it,i)=>it==='sep'?<div key={i} className="ctx-sep"/>:<button key={i} role="menuitem" className={`ctx-item ${it.danger?'danger':''}`} disabled={it.disabled} title={it.title} onClick={()=>{setMenu(null);it.run();}}>{it.icon}<span>{it.label}</span></button>)}
-    </div></div>}
+    {menu&&<ContextMenu menu={menu} onClose={()=>setMenu(null)}/>}
     {toast&&!undo&&<div className="toast" role="status"><Check size={15}/>{toast}</div>}
     {undo&&<div className="toast undo-toast" role="status">{undo.kind==='drop'?<Archive size={15}/>:<Trash2 size={15}/>}{undo.text}<button className="btn ghost sm" disabled={!!busy} onClick={undoDiscard}><Undo2 size={13}/>{t('Desfazer')}</button><button aria-label={t('Dispensar')} onClick={()=>setUndo(null)}><X size={13}/></button></div>}
   </div>;
@@ -772,6 +800,7 @@ function cachedLang():Prefs['lang']{try{const v=localStorage.getItem(LANG_KEY);r
 // commit, operação em andamento). Trocar de aba não interrompe o que está rodando nas outras.
 export default function App(){
   const [ws,setWs]=useState<Workspace|null>(null);
+  const [tabMenu,setTabMenu]=useState<Menu|null>(null);
   const [home,setHome]=useState(false);
   const [meta,setMeta]=useState<Record<string,Meta>>({});
   const [error,setError]=useState('');
@@ -823,6 +852,16 @@ export default function App(){
 
   async function openPath(p:string){if(!p.trim()||opening)return;setOpening(true);setError('');try{const r=await api('workspace/open',{path:p.trim()});setWs(r.workspace);setHome(false);setRepoPath('');}catch(e){setError((e as Error).message);}finally{setOpening(false);}}
   function activate(root:string){setHome(false);setSettings(false);setError('');if(ws?.active===root)return;setWs(w=>w&&{...w,active:root});api('workspace/activate',{root}).catch(()=>{});}
+  function repositoryMenu(event:MenuTrigger,tab:Workspace['tabs'][number],visible:boolean){
+    setTabMenu(menuAt(event,tab.name,[
+      {label:t('Abrir no explorador de arquivos'),icon:<Folder size={13}/>,run:()=>explorePath(tab.root,'root',setToast,setError)},
+      {label:t('Copiar caminho do repositório'),icon:<Copy size={13}/>,run:()=>copyText(tab.root,t('Caminho copiado.'),setToast)},
+      {label:t('Copiar nome'),icon:<Copy size={13}/>,run:()=>copyText(tab.name,t('Nome copiado.'),setToast)},
+      'sep',
+      {label:t('Ir para a aba'),icon:<ArrowRight size={13}/>,disabled:visible,run:()=>activate(tab.root)},
+      {label:t('Fechar aba'),icon:<X size={13}/>,run:()=>close(tab.root)},
+    ]));
+  }
   async function close(root:string){try{const r=await api('workspace/close',{root});setWs(r.workspace);setMeta(({[root]:_,...rest})=>rest);}catch(e){setError((e as Error).message);}}
   async function forget(root:string){try{const r=await api('workspace/forget',{root});setWs(r.workspace);}catch(e){setError((e as Error).message);}}
   async function pick(){const dir=await window.briar?.pickFolder();if(dir)await openPath(dir);}
@@ -857,8 +896,8 @@ export default function App(){
     <header className="topbar">
       <img className="topbar-logo" src="/favicon.svg" alt="Briar" title="Briar"/>
       <nav className="tabs-pill" aria-label={t('Repositórios abertos')}>
-        {ws.tabs.map(tab=>{const m=meta[tab.root];const on=!showHome&&!settings&&ws.active===tab.root;return <div key={tab.root} className={`tab ${on?'on':''}`} title={`${tab.root}${m?.branch?'\n'+t('branch {name}',{name:m.branch}):''}${m?.changes?'\n'+(m.changes===1?t('{n} alteração não commitada',{n:1}):t('{n} alterações não commitadas',{n:m.changes})):''}`}>
-          <button className="tab-main" aria-current={on?'page':undefined} onClick={()=>activate(tab.root)} onAuxClick={e=>{if(e.button===1)void close(tab.root);}}>
+        {ws.tabs.map(tab=>{const m=meta[tab.root];const on=!showHome&&!settings&&ws.active===tab.root;return <div key={tab.root} className={`tab ${on?'on':''}`} onContextMenu={event=>repositoryMenu(event,tab,on)} onKeyDown={event=>{if(isMenuKey(event))repositoryMenu(event,tab,on);}} title={`${tab.root}${m?.branch?'\n'+t('branch {name}',{name:m.branch}):''}${m?.changes?'\n'+(m.changes===1?t('{n} alteração não commitada',{n:1}):t('{n} alterações não commitadas',{n:m.changes})):''}`}>
+          <button className="tab-main" aria-haspopup="menu" aria-current={on?'page':undefined} onClick={()=>activate(tab.root)} onAuxClick={e=>{if(e.button===1)void close(tab.root);}}>
             {m?.busy?<LoaderCircle size={13} className="spinning"/>:m?.conflict?<TriangleAlert size={13} className="tab-warn"/>:null}
             <span className="tab-name">{tab.name}</span>{m?.branch&&<span className="tab-branch">{m.branch}</span>}{!!m?.changes&&<span className="tab-dot" aria-label={t('alterações não commitadas')}/>}
           </button>
@@ -904,6 +943,7 @@ export default function App(){
     </div></div>}
     {settings&&<SettingsScreen prefs={prefs} onPrefs={changePrefs} repo={ws.tabs.find(t=>t.root===ws.active)||null} version={update?.current} onClose={()=>setSettings(false)}/>}
     {(!showHome||settings)&&error&&<div className="error-toast" role="alert"><CircleAlert size={15}/><span>{error}</span><button aria-label={t('Dispensar erro')} onClick={()=>setError('')}><X size={14}/></button></div>}
+    {tabMenu&&<ContextMenu menu={tabMenu} onClose={()=>setTabMenu(null)}/>}
     {toast&&<div className="toast" role="status"><Check size={15}/>{toast}</div>}
   </div>;
 }

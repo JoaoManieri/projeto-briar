@@ -1,4 +1,9 @@
 {
+  "Caminho de arquivo inválido.": ["Invalid file path.", "Ruta de archivo no válida."],
+  "A pasta está fora do repositório.": ["The folder is outside the repository.", "La carpeta está fuera del repositorio."],
+  "A pasta do repositório não está disponível.": ["The repository folder is unavailable.", "La carpeta del repositorio no está disponible."],
+  "Ação de localização inválida.": ["Invalid file location action.", "Acción de localización no válida."],
+  "Não foi possível abrir o explorador de arquivos.": ["Could not open the file manager.", "No se pudo abrir el explorador de archivos."],
   "Cole a URL do repositório.": ["Paste the repository URL.", "Pega la URL del repositorio."],
   "URL inválida.": ["Invalid URL.", "URL no válida."],
   "Use uma URL https://…, git@servidor:dono/projeto.git ou o caminho de um repositório local.": ["Use an https://… URL, git@server:owner/project.git or the path to a local repository.", "Usa una URL https://…, git@servidor:usuario/proyecto.git o la ruta de un repositorio local."],

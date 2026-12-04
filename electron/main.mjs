@@ -39,6 +39,11 @@ async function start(){
     configPath:path.join(app.getPath('userData'),'settings.json'),
     distPath:path.join(root,'dist'),
     secrets,
+    fileManager:async(target,{select})=>{
+      if(select)shell.showItemInFolder(target);
+      else if(await shell.openPath(target))throw new Error('File manager failed to open the folder.');
+      return select;
+    },
   });
   await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',resolve);});
   app.on('before-quit',()=>server.close());

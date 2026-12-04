@@ -11,6 +11,7 @@ import {findGit,installPlan,gitIdentity,setGitIdentity,GitInstaller} from './set
 import {listConfig,setConfig,unsetConfig,setScopedIdentity} from './config.mjs';
 import {cleanPrefs,PREFS_DEFAULT} from './prefs.mjs';
 import {Avatars} from './avatars.mjs';
+import {locateInExplorer} from './explorer.mjs';
 import {langOf,errorText,msg,tr} from './i18n.mjs';
 const project=path.resolve(fileURLToPath(new URL('../',import.meta.url)));
 // Vários repositórios abertos ao mesmo tempo (abas). Cada pedido da interface diz qual aba é
@@ -22,7 +23,7 @@ const project=path.resolve(fileURLToPath(new URL('../',import.meta.url)));
 // secrets (opcional, vem do Electron): cifra o token do GitHub com o cofre do sistema. Sem ele, o token
 // colado vale só até fechar o Briar.
 // oauth (testes): opções do DeviceLogin, como {base, clientId, unit}.
-export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,persist=true,configPath,distPath,secrets,oauth}={}){
+export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,persist=true,configPath,distPath,secrets,oauth,fileManager}={}){
  const config=configPath||path.join(project,'.pindorama','settings.json');
  // initialError: {path, error} do primeiro repositório salvo que não abriu (sai traduzido em startError).
  const open=new Map();let active=null,recent=[],initialError=null;
@@ -174,6 +175,7 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
     }
     if(url.pathname==='/api/setup/done'){setupDone=true;await save();return send(res,200,await setupState(lang));}
     if(!repo)throw key?new GitError('Essa aba não está mais aberta.',404):new GitError('Abra um clone local primeiro.');
+    if(url.pathname==='/api/explorer')return send(res,200,await locateInExplorer(repo.root,input,fileManager));
     if(url.pathname==='/api/diff')return send(res,200,{diff:await repo.diff(input,lang)});
     if(url.pathname==='/api/stash-files')return send(res,200,await repo.stashFiles(input.sha));
     if(url.pathname==='/api/commit-files')return send(res,200,await repo.commitFiles(input.sha));
