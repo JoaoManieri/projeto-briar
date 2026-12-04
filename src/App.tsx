@@ -3,7 +3,7 @@ import {createPortal} from 'react-dom';
 import {
   Archive,ArchiveRestore,CloudDownload,FastForward,ArrowDown,ArrowDownToLine,Download,LoaderCircle,RotateCw,ArrowLeft,ArrowRight,ArrowUp,ArrowUpToLine,Check,ChevronDown,ChevronRight,ChevronsUpDown,CircleAlert,CircleHelp,Cloud,Copy,ExternalLink,
   FileCode2,Folder,FolderGit2,GitBranch,GitBranchPlus,GitCommitHorizontal,GitMerge,Laptop,LockKeyhole,Maximize2,Minus,Pencil,Plus,
-  Radar,RefreshCw,Search,Send,Settings,Settings2,Sparkles,Sprout,Tag,Terminal,Trash2,TriangleAlert,Undo2,X
+  Play,Radar,RefreshCw,Search,Send,Settings,Settings2,Sparkles,Sprout,Tag,Terminal,Trash2,TriangleAlert,Undo2,X
 } from 'lucide-react';
 import {ancestors,laneGeometry,layoutGraph,palette,type History,type Commit} from './history';
 import {api} from './api';
@@ -16,8 +16,11 @@ import {dateFormat,detectLang,getLang,locale,msg,relativeFormat,setLang,t,tx,typ
 import {Brand} from './Brand';
 import {ContextMenu,isMenuKey,menuAt,type Menu,type MenuItem,type MenuTrigger} from './ContextMenu';
 import {RadarIndicator,RadarToast,radarName,radarRef,useConflictRadar} from './ConflictRadar';
+import {ActionsIndicator,ActionsToast,useGitHubActions} from './GitHubActions';
 import {DiffCode} from './DiffCode';
 
+const GitHubActionsProgress=lazy(()=>import('./GitHubActionsProgress'));
+const GitHubActionsPanel=lazy(()=>import('./GitHubActionsPanel'));
 const ConflictRadarPanel=lazy(()=>import('./ConflictRadarPanel'));
 
 type FileState={path:string;oldPath?:string;index:string;worktree:string;staged:boolean;unstaged:boolean;untracked:boolean;conflicted:boolean;additions?:number;deletions?:number;binary?:boolean};
@@ -163,8 +166,8 @@ function statusLetter(f:FileState,staged:boolean){
   return {letter:c==='?'?'+':c,cls,title};
 }
 
-type RepoProps={root:string;active:boolean;prefs:Prefs;slot:HTMLElement|null;versionLabel:ReactNode;onHome:()=>void;onClose:()=>void;onMeta:(root:string,meta:{busy:boolean;changes:number;branch:string|null;conflict:boolean})=>void};
-function Repo({root,active,prefs,slot,versionLabel,onHome,onClose,onMeta}:RepoProps){
+type RepoProps={root:string;active:boolean;prefs:Prefs;slot:HTMLElement|null;versionLabel:ReactNode;onHome:()=>void;onActivate:()=>void;onClose:()=>void;onMeta:(root:string,meta:{busy:boolean;changes:number;branch:string|null;conflict:boolean})=>void};
+function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onMeta}:RepoProps){
   const call=(route:string,body?:unknown,signal?:AbortSignal)=>api(route,body,signal,root);
   const activeRef=useRef(active);activeRef.current=active;
   const [state,setState]=useState<State|null>(null);
@@ -227,9 +230,16 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onClose,onMeta}:RepoPr
   const search=useRef<HTMLInputElement>(null),scroll=useRef<HTMLDivElement>(null),modal=useRef<HTMLDivElement>(null),busyRef=useRef(false),seq=useRef(0),autoRef=useRef(false),statusRef=useRef<Status|null>(null);
 
   const h=state?.history,s=state?.status;
+  const [actionsOpen,setActionsOpen]=useState(false),[actionsSha,setActionsSha]=useState<string|null>(null),[actionsRun,setActionsRun]=useState<string|null>(null);
+  const [actionsNotices,setActionsNotices]=useState<Parameters<typeof ActionsToast>[0]['notice'][]>([]);
+  const actionsNotice=actionsNotices[0]||null;
+  const dismissActionsNotice=()=>setActionsNotices(notices=>notices.slice(1));
+  const actions=useGitHubActions(root,active&&actionsOpen,s?.branch,notice=>setActionsNotices(notices=>[...notices,notice].slice(-20)),active);
+  useEffect(()=>{if(actions.view?.settings.notifications===false)setActionsNotices([]);},[actions.view?.settings.notifications]);
+  function openActions(sha:string|null=null,run:string|null=null){setActionsSha(sha);setActionsRun(run);setActionsOpen(true);setRadarOpen(false);}
   const radar=useConflictRadar(root,active,s?.branches,s?.branch);
   const [radarOpen,setRadarOpen]=useState(false),[radarSelection,setRadarSelection]=useState<string|null>(null);
-  function openRadar(id:string|null=null){setRadarSelection(id);setRadarOpen(true);}
+  function openRadar(id:string|null=null){setActionsOpen(false);setRadarSelection(id);setRadarOpen(true);}
   const hasWip=!!s&&(s.files.length>0||!!s.merging);
   const graphCommits=useMemo<Commit[]>(()=>{
     const list=h?.commits||[];
@@ -383,7 +393,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onClose,onMeta}:RepoPr
   function openPull(){setPullMode(s&&s.ahead>0&&s.behind>0?'merge':'ff');setDialog('pull');}
   async function runMerge(){const dest=preview?.into||into||s?.branch||'';const r=await action('merge',{branch:target,into:into||undefined},t('{branch} integrada em {into}.',{branch:target,into:dest}));if(r){setDialog(null);afterMerge(r,r.output?.message||(r.output?.fastForward?t('{into} avançou até {branch} (fast-forward).',{branch:target,into:dest}):t('{branch} integrada em {into}.',{branch:target,into:dest}))+(preview?.intoRemote?' '+t('Faça Push para publicar.'):''));}}
   async function runPull(){const r=await action('pull',{mode:pullMode},t('Branch atualizada.'));if(r){setDialog(null);afterMerge(r,t('Branch atualizada.'));}}
-  async function runPush(){if(await action('push',{},t('Push concluído.')))setDialog(null);}
+  async function runPush(){if(await action('push',{},t('Push concluído.'))){actions.reload();setDialog(null);}}
   async function runBranch(e:React.FormEvent){e.preventDefault();const from=branchFrom==='selected'&&shownCommit?shownCommit.sha:undefined;if(await action('branch',{name:branchName,from,checkout:branchCheckout},t('Branch {name} criada.',{name:branchName.trim()}))){setDialog(null);setSelected('');}}
   async function resolve(path:string,side:'ours'|'theirs'|'mark'|'content',content?:string){const ok=await action('resolve',{path,side,content},side==='mark'||side==='content'?t('{path} resolvido.',{path}):side==='ours'?t('Mantida a sua versão.'):t('Mantida a versão recebida.'));if(ok){const next=conflicts.find(f=>f.path!==path);setChoice(next?{path:next.path,staged:false,conflicted:true}:{path,staged:true});}}
 
@@ -620,13 +630,14 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onClose,onMeta}:RepoPr
       <button className="icon-btn round" title={t('Ajuda')} onClick={()=>setDialog('help')}><CircleHelp size={17}/></button>
     </>,slot)}
 
-    <div className={`body ${radarOpen?'show-radar':''}`}>
+    <div className={`body ${radarOpen||actionsOpen?'show-radar':''}`}>
       <aside className="sidebar glass">
         <button className="repo-card" onClick={onHome} title={`${s.root}\n${t('Abrir ou clonar outro repositório numa nova aba (Ctrl+T)')}`}>
           <span className="repo-card-icon"><Folder size={17}/></span>
           <span className="repo-card-text"><b>{h.repository}</b><span>{tilde(s.root)}</span></span>
           <ChevronsUpDown size={14} className="repo-card-chev"/>
         </button>
+        <button className={`radar-nav ${actionsOpen?'on':''}`} aria-pressed={actionsOpen} onClick={()=>actionsOpen?setActionsOpen(false):openActions()}><Play size={16}/><span>GitHub Actions</span>{actions.view?.following&&<LoaderCircle size={13} className="spinning"/>}</button>
         <button className={`radar-nav ${radarOpen?'on':''}`} aria-pressed={radarOpen} onClick={()=>radarOpen?setRadarOpen(false):openRadar()}><Radar size={16}/>{t('Conflict Radar')}</button>
         <label className="side-filter"><Search size={15}/><input placeholder={t('Filtrar branches')} value={sideFilter} onChange={e=>setSideFilter(e.target.value)}/>{sideFilter&&<button aria-label={t('Limpar filtro')} onClick={()=>setSideFilter('')}><X size={12}/></button>}</label>
         <div className="side-scroll">
@@ -642,7 +653,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onClose,onMeta}:RepoPr
       </aside>
 
       <main className="center" ref={centerRef}>
-        {radarOpen?<Suspense fallback={<div className="empty" role="status">{t('Carregando…')}</div>}><ConflictRadarPanel root={root} radar={radar} branches={s.branches} selection={radarSelection}
+        {actionsOpen?<Suspense fallback={<div className="empty" role="status">{t('Carregando…')}</div>}><GitHubActionsPanel root={root} actions={actions} sha={actionsSha} initialRun={actionsRun} visible={active} onClose={()=>setActionsOpen(false)} onClearSha={()=>setActionsSha(null)}/></Suspense>:radarOpen?<Suspense fallback={<div className="empty" role="status">{t('Carregando…')}</div>}><ConflictRadarPanel root={root} radar={radar} branches={s.branches} selection={radarSelection}
           onSelect={setRadarSelection} onClose={()=>setRadarOpen(false)} onPrepare={row=>dropMerge(radarName(row.source),radarName(row.target))}/></Suspense>:<>
         <div className="main-head">
           <div className={`branch-pill ${s.branch&&dropOn===s.branch?'drop':''}`} {...(s.branch?dnd(s.branch,false):{})} title={t('Trocar de branch · solte uma branch aqui para fazer merge na atual')}>
@@ -696,7 +707,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onClose,onMeta}:RepoPr
                     </button>;})}
                   </span>}</>}{(ls.length>0||isWip)&&<span className="ref-line"/>}</span>}
                 <span/>
-                <span className="msg">{isWip?<span className="wip-msg"><b>{s.merging?t('Merge em andamento'):s.files.length===1?t('{n} arquivo alterado',{n:1}):t('{n} arquivos alterados',{n:s.files.length})}</b><span className="wip-sub">· {s.merging?(s.files.length===1?t('{n} arquivo',{n:1}):t('{n} arquivos',{n:s.files.length})):t('{n} no próximo commit',{n:staged.length})}</span>{conflicts.length>0&&<span className="wip-conflict"><TriangleAlert size={11}/>{t('{n} em conflito',{n:conflicts.length})}</span>}</span>:<><span className="subject">{subject(c.message)}</span><RadarIndicator rows={radar.byCommit.get(c.sha)} open={openRadar}/></>}</span>
+                <span className="msg">{isWip?<span className="wip-msg"><b>{s.merging?t('Merge em andamento'):s.files.length===1?t('{n} arquivo alterado',{n:1}):t('{n} arquivos alterados',{n:s.files.length})}</b><span className="wip-sub">· {s.merging?(s.files.length===1?t('{n} arquivo',{n:1}):t('{n} arquivos',{n:s.files.length})):t('{n} no próximo commit',{n:staged.length})}</span>{conflicts.length>0&&<span className="wip-conflict"><TriangleAlert size={11}/>{t('{n} em conflito',{n:conflicts.length})}</span>}</span>:<><span className="subject">{subject(c.message)}</span><RadarIndicator rows={radar.byCommit.get(c.sha)} open={openRadar}/><ActionsIndicator actions={actions} sha={c.sha} remoteHead={s.branches.some(b=>b.remote&&b.sha===c.sha&&actions.view?.remotes.some(r=>r.repository===actions.view?.repository&&b.name.startsWith(r.name+'/')))} open={openActions}/></>}</span>
                 {show.au&&<span className="author">{!isWip&&<><span className="mini-avatar">{photoOf(c)?<img src={photoOf(c)} alt=""/>:initials(c.author)}</span><span className="author-name">{c.author}</span></>}</span>}
                 {show.dt&&<span className="date" title={isWip?undefined:fmt(c.date,true)}>{!isWip&&(prefs.dates==='relative'?fmtRel(c.date):fmtRow(c.date))}</span>}
                 {show.sha&&<code className="sha">{!isWip&&short(c.sha)}</code>}
@@ -723,10 +734,11 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onClose,onMeta}:RepoPr
           </div>
         </>}
         </>}
+        <Suspense fallback={null}><GitHubActionsProgress root={root} actions={actions} head={s.head} branch={s.branch} active={active} onOpen={openActions}/></Suspense>
         <footer className="statusbar"><span className="status-path" title={s.root}>{tilde(s.root)}</span><span>{s.upstream?<>↑{s.ahead} ↓{s.behind} · {s.upstream}</>:t('sem upstream')}</span><span>{autoFetching?t('buscando novidades no remoto…'):s.lastFetch?t('último fetch {date}',{date:fmtRow(s.lastFetch)}):t('fetch ainda não executado')}</span>{s.autoFetchError&&<span className="warn" title={t('O fetch automático falhou e tenta de novo em alguns minutos:\n{error}',{error:s.autoFetchError})}><TriangleAlert size={11}/>{t('fetch automático falhou')}</span>}<span className="grow"/><span>{updated?t('atualizado {time}',{time:new Date(updated).toLocaleTimeString(locale(),{hour:'2-digit',minute:'2-digit'})}):''}</span>{versionLabel}<span title={t('Servidor local em 127.0.0.1: nada sai do computador')}><LockKeyhole size={11}/>local</span></footer>
       </main>
 
-      {!radarOpen&&<aside className="panel glass">{stashPanel||(showWip?wipPanel:commitPanel)||<div className="panel-empty"><GitCommitHorizontal size={26}/><p>{t('Selecione um commit.')}</p></div>}</aside>}
+      {!radarOpen&&!actionsOpen&&<aside className="panel glass">{stashPanel||(showWip?wipPanel:commitPanel)||<div className="panel-empty"><GitCommitHorizontal size={26}/><p>{t('Selecione um commit.')}</p></div>}</aside>}
     </div>
 
     {dialog&&<div className="backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setDialog(null);}}><div className="modal" ref={modal} role="dialog" aria-modal="true" aria-labelledby="dialog-title">
@@ -800,6 +812,14 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onClose,onMeta}:RepoPr
     </div></div>}
     {error&&!dialog&&<div className="error-toast" role="alert"><CircleAlert size={15}/><span>{error}</span><button aria-label={t('Dispensar erro')} onClick={()=>setError('')}><X size={14}/></button></div>}
     {menu&&<ContextMenu menu={menu} onClose={()=>setMenu(null)}/>}
+    {actionsNotice&&<ActionsToast notice={actionsNotice} repository={h?.repository||root} onClose={dismissActionsNotice} onOpen={()=>{
+      const notice=actionsNotice;dismissActionsNotice();
+      void (async()=>{try{
+        const remote=actions.view?.remotes.find(r=>r.repository===notice.run.repository);
+        if(remote&&actions.view?.repository!==notice.run.repository)await actions.change({remote:remote.name});
+        onActivate();openActions(notice.run.sha);
+      }catch(e){setError((e as Error).message);onActivate();}})();
+    }}/>}
     {active&&radar.notice&&<RadarToast notice={radar.notice} onClose={radar.dismissNotice} onOpen={()=>{
       const notice=radar.notice;
       openRadar(radar.analyses.find(row=>row.source===notice?.source&&row.target===notice.target)?.id??null);
@@ -942,7 +962,7 @@ export default function App(){
         </div>}
       </span>
     </header>
-    {ws.tabs.map(t=><Repo key={t.root} root={t.root} active={!showHome&&!settings&&ws.active===t.root} prefs={prefs} slot={slot} versionLabel={versionLabel} onHome={onHome} onClose={()=>close(t.root)} onMeta={onMeta}/>)}
+    {ws.tabs.map(t=><Repo key={t.root} root={t.root} active={!showHome&&!settings&&ws.active===t.root} prefs={prefs} slot={slot} versionLabel={versionLabel} onHome={onHome} onActivate={()=>activate(t.root)} onClose={()=>close(t.root)} onMeta={onMeta}/>)}
     {wizard&&setup&&<div className="welcome home" hidden={settings}><SetupWizard initial={setup} onFinish={setupFinished} lang={lang} onLang={l=>void changePrefs({lang:l})}/></div>}
     {!wizard&&<div className="welcome home" hidden={!showHome||settings}><div className={`welcome-card home-card ${homeMode==='clone'?'cloning':''}`}>
       <div className="home-head"><h1>{homeMode==='clone'?t('Clonar repositório'):t('Abrir repositório')}</h1>

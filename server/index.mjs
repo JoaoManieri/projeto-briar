@@ -11,6 +11,7 @@ import {findGit,installPlan,gitIdentity,setGitIdentity,GitInstaller} from './set
 import {listConfig,setConfig,unsetConfig,setScopedIdentity} from './config.mjs';
 import {cleanPrefs,PREFS_DEFAULT} from './prefs.mjs';
 import {cleanRadarSettings,ConflictRadar,RadarQueue} from './conflict-radar.mjs';
+import {GitHubActions,cleanActionsSettings} from './actions.mjs';
 import {Avatars} from './avatars.mjs';
 import {locateInExplorer} from './explorer.mjs';
 import {langOf,errorText,msg,tr} from './i18n.mjs';
@@ -25,17 +26,19 @@ const RADAR_ACTIONS=new Set(['commit','switch','pull','push','branch','branch-de
 // secrets (opcional, vem do Electron): cifra o token do GitHub com o cofre do sistema. Sem ele, o token
 // colado vale só até fechar o Briar.
 // oauth (testes): opções do DeviceLogin, como {base, clientId, unit}.
-export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,persist=true,configPath,distPath,secrets,oauth,fileManager}={}){
+export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,persist=true,configPath,distPath,secrets,oauth,fileManager,actionsOptions}={}){
  const config=configPath||path.join(project,'.pindorama','settings.json');
  // initialError: {path, error} do primeiro repositório salvo que não abriu (sai traduzido em startError).
  const open=new Map();let active=null,recent=[],initialError=null;
  let saved={};
  if(persist){try{saved=JSON.parse(await readFile(config,'utf8'));}catch{}}
  const radarPrefs=new Map(Object.entries(saved.conflictRadar||{}).map(([root,settings])=>[root,cleanRadarSettings(settings)]));
- const radarQueue=new RadarQueue(),radars=new Map();
+ const radarQueue=new RadarQueue(),radars=new Map(),actionMonitors=new Map();
+ const actionsPrefs=new Map(Object.entries(saved.githubActions||{}).map(([root,value])=>[root,cleanActionsSettings(value)]));
  function addRepo(repo){
   if(open.has(repo.root))return;
   open.set(repo.root,repo);
+  actionMonitors.set(repo.root,new GitHubActions(repo,()=>githubToken(),actionsPrefs.get(repo.root),actionsOptions));
   const radar=new ConflictRadar(repo,radarPrefs.get(repo.root),radarQueue);
   radars.set(repo.root,radar);
   radar.schedule({inventory:!radar.settings.automatic});
@@ -69,7 +72,7 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
   if(!persist)return Promise.resolve();
   const result=saveTail.then(async()=>{
    await mkdir(path.dirname(config),{recursive:true});
-   await writeFile(config,JSON.stringify({tabs:[...open.keys()],active,recent,cloneDir,cloneProtocol,github:github?.source==='gh'?{source:'gh'}:github?.token?{source:github.source,token:github.token}:undefined,setupDone:setupDone||undefined,prefs,conflictRadar:radarPrefs.size?Object.fromEntries(radarPrefs):undefined},null,2),{mode:0o600});
+   await writeFile(config,JSON.stringify({tabs:[...open.keys()],active,recent,cloneDir,cloneProtocol,github:github?.source==='gh'?{source:'gh'}:github?.token?{source:github.source,token:github.token}:undefined,setupDone:setupDone||undefined,prefs,githubActions:actionsPrefs.size?Object.fromEntries(actionsPrefs):undefined,conflictRadar:radarPrefs.size?Object.fromEntries(radarPrefs):undefined},null,2),{mode:0o600});
   });
   saveTail=result.catch(()=>{});
   return result;
@@ -82,7 +85,7 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
   return null;
  }
  // Token novo (colado ou vindo do navegador): confere a conta e guarda cifrado.
- async function useToken(source,token){await githubUserFor(token);sessionToken=token;github={source,token:canStore()?secrets.encrypt(token):null};await save();}
+ async function useToken(source,token){await githubUserFor(token);for(const monitor of actionMonitors.values())monitor.reset();sessionToken=token;github={source,token:canStore()?secrets.encrypt(token):null};await save();}
  const device=new DeviceLogin(token=>useToken('oauth',token),oauth);
  const avatars=new Avatars(()=>githubToken());
  async function githubUserFor(token){if(ghCache.token!==token)Object.assign(ghCache,{token,user:null,repos:null,emails:null,at:0});if(!ghCache.user)ghCache.user=await githubUser(token);return ghCache.user;}
@@ -123,6 +126,7 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
     if(req.headers['x-briar-repo']){try{key=decodeURIComponent(String(req.headers['x-briar-repo']));}catch{throw new GitError('Repositório inválido.');}}
     const repo=key?open.get(key):null;
     const radar=repo?radars.get(repo.root):null;
+    const actionMonitor=repo?actionMonitors.get(repo.root):null;
     if(url.pathname==='/api/workspace'&&req.method==='GET')return send(res,200,workspace(lang));
     if(url.pathname==='/api/clone'&&req.method==='GET')return send(res,200,clones.get(url.searchParams.get('id'),lang));
     if(url.pathname==='/api/github'&&req.method==='GET')return send(res,200,await githubStatus(lang));
@@ -149,6 +153,11 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
      radar.schedule({probe:true});
      return send(res,200,{status:await repo.status(lang),history:await repo.history(lang),initialError:''});
     }
+    if(url.pathname==='/api/actions'&&req.method==='GET'){
+     if(!actionMonitor)throw new GitError('Essa aba não está mais aberta.',404);
+     await actionMonitor.open({visible:url.searchParams.get('visible')==='1',current:url.searchParams.get('current')==='1',refresh:url.searchParams.get('refresh')==='1',branch:url.searchParams.has('branch')?url.searchParams.get('branch'):undefined,page:url.searchParams.get('page')||undefined});
+     return send(res,200,actionMonitor.view(lang));
+    }
     if(url.pathname==='/api/conflict-radar'&&req.method==='GET'){
      if(!radar)throw new GitError('Essa aba não está mais aberta.',404);
      return send(res,200,radar.view());
@@ -165,7 +174,7 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
     if(url.pathname==='/api/workspace/activate'){if(!open.has(input.root))throw new GitError('Essa aba não está aberta.',404);active=input.root;await save();return send(res,200,{ok:true,workspace:workspace(lang)});}
     if(url.pathname==='/api/workspace/close'){
      const keys=[...open.keys()],i=keys.indexOf(input.root);
-     if(i>=0){radars.get(input.root)?.dispose();radars.delete(input.root);open.delete(input.root);if(active===input.root){const rest=[...open.keys()];active=rest[Math.min(i,rest.length-1)]||null;}await save();}
+     if(i>=0){radars.get(input.root)?.dispose();radars.delete(input.root);actionMonitors.get(input.root)?.dispose();actionMonitors.delete(input.root);open.delete(input.root);if(active===input.root){const rest=[...open.keys()];active=rest[Math.min(i,rest.length-1)]||null;}await save();}
      return send(res,200,{ok:true,workspace:workspace(lang)});
     }
     if(url.pathname==='/api/workspace/forget'){recent=recent.filter(p=>p!==input.root);await save();return send(res,200,{ok:true,workspace:workspace(lang)});}
@@ -181,14 +190,14 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
     if(url.pathname==='/api/clone/cancel')return send(res,200,clones.cancel(input.id,lang));
     if(url.pathname==='/api/github/connect'){
      device.cancel();
-     if(input.source==='gh'){const token=await ghCliToken();if(!token)throw new GitError('O GitHub CLI não está instalado ou não está logado. Rode gh auth login no terminal, ou conecte de outro jeito.');await githubUserFor(token);github={source:'gh'};sessionToken=null;await save();}
+     if(input.source==='gh'){const token=await ghCliToken();if(!token)throw new GitError('O GitHub CLI não está instalado ou não está logado. Rode gh auth login no terminal, ou conecte de outro jeito.');await githubUserFor(token);for(const monitor of actionMonitors.values())monitor.reset();github={source:'gh'};sessionToken=null;await save();}
      else if(input.source==='token'){const token=String(input.token||'').trim();if(!validToken(token))throw new GitError('Esse token não parece válido. Copie de novo o token gerado no GitHub.');await useToken('token',token);}
      else throw new GitError('Forma de conexão inválida.');
      return send(res,200,await githubStatus(lang));
     }
     if(url.pathname==='/api/github/device/start')return send(res,200,await device.start(lang));
     if(url.pathname==='/api/github/device/cancel')return send(res,200,device.cancel());
-    if(url.pathname==='/api/github/disconnect'){device.cancel();github=null;sessionToken=null;Object.assign(ghCache,{token:null,user:null,repos:null,emails:null,at:0});await save();return send(res,200,await githubStatus(lang));}
+    if(url.pathname==='/api/github/disconnect'){device.cancel();for(const monitor of actionMonitors.values())monitor.reset();github=null;sessionToken=null;Object.assign(ghCache,{token:null,user:null,repos:null,emails:null,at:0});await save();return send(res,200,await githubStatus(lang));}
     if(url.pathname==='/api/setup/install-git')return send(res,200,await installer.start(lang));
     if(url.pathname==='/api/setup/identity')return send(res,200,await setGitIdentity(input));
     if(url.pathname==='/api/prefs'){prefs=cleanPrefs(input,prefs);await save();return send(res,200,prefs);}
@@ -202,6 +211,14 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
     }
     if(url.pathname==='/api/setup/done'){setupDone=true;await save();return send(res,200,await setupState(lang));}
     if(!repo)throw key?new GitError('Essa aba não está mais aberta.',404):new GitError('Abra um clone local primeiro.');
+    if(url.pathname==='/api/actions/settings'){
+     await actionMonitor.configure(input);actionsPrefs.set(repo.root,actionMonitor.settings);await save();
+     await actionMonitor.refresh({force:true});return send(res,200,actionMonitor.view(lang));
+    }
+    if(url.pathname==='/api/actions/jobs'){
+     const controller=new AbortController(),abort=()=>controller.abort();res.once('close',abort);
+     try{return send(res,200,await actionMonitor.jobs(input,controller.signal));}finally{res.off('close',abort);}
+    }
     if(url.pathname==='/api/explorer')return send(res,200,await locateInExplorer(repo.root,input,fileManager));
     if(url.pathname==='/api/conflict-radar/settings'){
      const settings=cleanRadarSettings(input,{strict:true});
@@ -227,8 +244,10 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
     let output;
     try{output=await action();}
     finally{if(RADAR_ACTIONS.has(name)&&radars.get(repo.root)===radar)radar.schedule();}
+    if(['push','tag','tag-push'].includes(name)&&output?.pushed&&actionMonitors.get(repo.root)===actionMonitor)void actionMonitor.pushed(output.pushed);
     if(name==='fetch'||(name==='auto-fetch'&&output?.fetched))radar.schedule();
-    return send(res,200,{ok:true,output:localized(output,lang)});
+    if(name!=='push'&&output?.pushed){const {pushed,...publicOutput}=output;output=publicOutput;}
+    return send(res,200,{ok:true,output:localized(name==='push'?output.output:output,lang)});
    }
    if(req.method!=='GET')throw new GitError('Método não permitido.',405);
    const dist=distPath||path.join(project,'dist');let file=path.resolve(dist,'.'+decodeURIComponent(url.pathname));
@@ -245,7 +264,7 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
   radarProbe=setInterval(()=>{for(const radar of radars.values())radar.schedule({probe:true});},15000);
   radarProbe.unref();
  });
- server.on('close',()=>{clearInterval(radarProbe);for(const radar of radars.values())radar.dispose();});
+ server.on('close',()=>{clearInterval(radarProbe);for(const radar of radars.values())radar.dispose();for(const monitor of actionMonitors.values())monitor.dispose();});
  return {server,getRepository:()=>active?open.get(active)||null:null};
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){

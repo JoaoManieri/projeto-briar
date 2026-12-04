@@ -3,7 +3,9 @@
 // X-Briar-Lang: o servidor responde as mensagens de erro no idioma da interface.
 import {getLang,t} from './i18n';
 export async function api(route:string,body?:unknown,signal?:AbortSignal,repo?:string){
-  const r=await fetch('/api/'+route,{method:body===undefined?'GET':'POST',headers:{'X-Pindorama-Client':'local','X-Briar-Lang':getLang(),...(repo?{'X-Briar-Repo':encodeURIComponent(repo)}:{}),...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)}),signal});
+  let r:Response;
+  try{r=await fetch('/api/'+route,{method:body===undefined?'GET':'POST',headers:{'X-Pindorama-Client':'local','X-Briar-Lang':getLang(),...(repo?{'X-Briar-Repo':encodeURIComponent(repo)}:{}),...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)}),signal});}
+  catch(e){if(signal?.aborted)throw e;throw new Error(t('O servidor Git não respondeu.'));}
   const data=await r.json();
   if(!r.ok)throw new Error(data.error||t('O servidor Git não respondeu.'));
   return data;

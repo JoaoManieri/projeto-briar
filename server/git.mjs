@@ -402,14 +402,14 @@ export class GitRepository {
   const remote=this.defaultRemote(s);
   try{await this.git(['push','--',remote,`refs/tags/${clean}`],{audit:true,timeout:120000});}
   catch(e){throw new GitError('A tag {name} foi criada aqui, mas o push para {remote} falhou. Tente de novo pelo botão direito na tag → Push.\n\n{output}',409,{name:clean,remote,output:e.message});}
-  return reply(msg('Tag {name} criada e enviada para {remote}.'),{name:clean,remote});
+  return {...reply(msg('Tag {name} criada e enviada para {remote}.'),{name:clean,remote}),pushed:{remote,url:(await this.git(['remote','get-url','--push',remote]).catch(()=>'')).trim(),ref:`refs/tags/${clean}`,sha}};
  });}
  async pushTag(name){return this.mutate(async()=>{
   const s=await this.status();
   if(!s.tags.some(t=>t.name===name))throw new GitError('Tag não encontrada.');
   const remote=this.defaultRemote(s);
   await this.git(['push','--',remote,`refs/tags/${name}`],{audit:true,timeout:120000});
-  return reply(msg('Tag {name} enviada para {remote}.'),{name,remote});
+  return {...reply(msg('Tag {name} enviada para {remote}.'),{name,remote}),pushed:{remote,url:(await this.git(['remote','get-url','--push',remote]).catch(()=>'')).trim(),ref:`refs/tags/${name}`,sha:s.tags.find(t=>t.name===name).sha}};
  });}
  async deleteTag({name,local=false,remote=false}={}){return this.mutate(async()=>{
   if(!local&&!remote)throw new GitError('Escolha onde apagar a tag.');
@@ -465,11 +465,12 @@ export class GitRepository {
    if(s.behind)throw new GitError('O remoto tem commits que você ainda não tem. Faça pull antes do push.',409);
    const merge=(await this.git(['config','--get',`branch.${s.branch}.merge`],{allow:[0,1]})).trim()||`refs/heads/${s.branch}`;
    const out=await this.git(['push','--',s.remote,`refs/heads/${s.branch}:${merge}`],{audit:true,timeout:120000});
-   return out;
+   return {output:out,pushed:{remote:s.remote,url:(await this.git(['remote','get-url','--push',s.remote]).catch(()=>'')).trim(),ref:merge,sha:s.head}};
   }
   const remote=s.remotes.includes('origin')?'origin':s.remotes[0];
   if(!remote||remote.startsWith('-'))throw new GitError('Este clone não tem remoto configurado.');
-  return this.git(['push','--set-upstream','--',remote,`refs/heads/${s.branch}:refs/heads/${s.branch}`],{audit:true,timeout:120000});
+  const out=await this.git(['push','--set-upstream','--',remote,`refs/heads/${s.branch}:refs/heads/${s.branch}`],{audit:true,timeout:120000});
+  return {output:out,pushed:{remote,url:(await this.git(['remote','get-url','--push',remote]).catch(()=>'')).trim(),ref:`refs/heads/${s.branch}`,sha:s.head}};
  });}
  // lang: idioma dos avisos que vão no lugar do diff (arquivo binário, grande demais…). O nome do arquivo
  // entra com fill(), sem passar pelo dicionário.

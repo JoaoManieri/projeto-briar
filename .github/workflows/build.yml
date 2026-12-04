@@ -2,7 +2,8 @@ name: Instaladores
 
 # Todo push na main vira uma Release nova, com a versão calculada sozinha (scripts/next-version.mjs):
 # última tag + 1 no patch, ou a versão do package.json se ela for maior.
-# Para não gerar Release num push, ponha [skip ci] na mensagem do commit.
+# Para rodar apenas o CI, sem Release, ponha [skip release] na mensagem do commit.
+# [skip ci] continua pulando todos os workflows disparados pelo push.
 on:
   push:
     branches: [main]
@@ -26,6 +27,7 @@ env:
 
 jobs:
   version:
+    if: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip release]') }}
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.next.outputs.version }}

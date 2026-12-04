@@ -100,6 +100,31 @@ Each check covers at most 40 pairs. Details show up to 200 conflicting files and
 
 > The screenshots show the real history of *Pindorama*, an indie game whose team uses Briar every day — busy branches, weekly merges, real conflicts.
 
+## GitHub Actions
+
+Open **GitHub Actions** in a repository's sidebar, or click an Actions indicator next to a commit in the graph. The panel starts with the current branch when a matching remote reference exists. **All recent runs** shows the repository's recent workflows, including PR runs whose `head_sha` is absent from the local graph. Choose the GitHub remote to inspect forks separately (`origin` and `upstream`, including a distinct push URL). HTTPS, SCP-style SSH and `ssh://git@github.com/…` remotes on github.com are supported.
+
+**A floating progress bar** at the bottom of each repository shows the selected workflow’s real jobs as stages, with their states and completion count. Switch workflows, collapse the bar, or click a stage to open its run and jobs. Parallel jobs remain independent; stages are not a fabricated test/build/deploy sequence. The tested SHA is shown explicitly, with a warning when it differs from the current commit. Overlay and panel share job requests; switching tabs stops offscreen job polling.
+
+Runs show the workflow, branch/tag, event, exact commit, time, duration, status and attempt. Expand a run to see jobs and available steps; failures are highlighted. **Open on GitHub** opens the run or job logs in your browser. The graph associates results only with the chosen remote repository and exact `head_sha`; it never substitutes a previous run on the same branch. Multiple workflows and cached attempts for a commit stay inspectable. Jobs are fetched for the selected attempt only.
+
+After a successful Briar push, Actions watches the destination repository, ref and SHA for up to two minutes, because a push may not trigger a workflow. **Waiting for a run**, **No runs found** and **Status unavailable** are separate states. Pending runs continue to update after switching tabs, and success/failure produces a quiet in-app notice. Turn notices off per local repository in the panel. Existing completed runs on the initial load do not notify. Closing a repository cancels its monitoring; watches and run data are session-only, while remote and notice preferences persist.
+
+The feature uses the official [workflow runs](https://docs.github.com/en/rest/actions/workflow-runs) and [attempt-specific jobs](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt) APIs, with Briar's connected GitHub account for private repositories. Fine-grained tokens need repository access and **Actions: read**; organization restrictions may require authorization. Tokens remain in the local backend. Public repositories can be queried without signing in, subject to GitHub's lower unauthenticated limits. Authentication, permission and repository-access errors appear in the panel.
+
+Monitoring queries GitHub about every 15 seconds while the panel is visible or runs/pushes are being followed, then stops. Requests share a bounded ETag cache, deduplicate concurrent reads, cancel obsolete work, and back off for network errors and rate limits. Cached results remain visible as outdated on failure. Lists and jobs use 50 items per page (up to 100 pages); the session retains up to 300 run attempts, 30 push watches and 64 API cache entries per open repository. Runs are followed for up to 24 hours. Only loaded recent runs appear on the graph, so an empty result is not proof that no historical workflow ever ran. Duration uses the run's start/update timestamps. This version is read-only: dispatching, approving, cancelling, rerunning and editing workflows are outside its scope. GitHub Enterprise hosts and Actions logs inside Briar are not supported.
+
+To verify the UI without pushing anything or using a GitHub account:
+
+```bash
+npm run build
+node tests/fixtures/actions-app.mjs
+# Optional: BRIAR_FIXTURE_PHASE=running (or success) to preview stage states.
+# Open http://127.0.0.1:4317 (BRIAR_FIXTURE_PORT overrides the port).
+```
+
+The fixture creates disposable repositories with two GitHub remotes, multiple workflows, a PR SHA outside the graph and a failed job in attempt 2. Follow graph indicator → CI → failed `npm test` step. All Actions responses are simulated. `npm test` also checks delayed discovery, attempt separation, access failures, rate limits, caching, cancellation, preferences and repository isolation.
+
 ## Download
 
 | System | Download | Notes |
@@ -162,7 +187,9 @@ Pass `npm run dev -- --repo /path/to/clone` to open a clone directly. The dev se
 - `electron/` — the desktop window and auto-updates.
 - `tests/` — tests for the Git layer.
 
-Every push to `main` publishes a new release automatically. The release process is documented (in Portuguese) in [README.pt-BR.md](README.pt-BR.md#publicar-uma-versão), and Windows code signing in [docs/assinatura-windows.md](docs/assinatura-windows.md) and the [code signing policy](CODE_SIGNING_POLICY.md).
+The **CI** workflow runs tests on Linux and Windows, then builds the app, for pushes to `main` and pull requests targeting `main`. It uses read-only repository permissions and publishes no artifacts or releases.
+
+By default, a push to `main` also publishes a new release automatically. Include `[skip release]` in the head commit message to run CI without creating a release or changing the version. `[skip ci]` skips all push-triggered workflows. The release process is documented (in Portuguese) in [README.pt-BR.md](README.pt-BR.md#publicar-uma-versão), and Windows code signing in [docs/assinatura-windows.md](docs/assinatura-windows.md) and the [code signing policy](CODE_SIGNING_POLICY.md).
 
 ## License
 

@@ -1,0 +1,226 @@
+{
+  "Na fila": [
+    "Queued",
+    "En cola"
+  ],
+  "Em execução": [
+    "In progress",
+    "En ejecución"
+  ],
+  "Sucesso": [
+    "Success",
+    "Éxito"
+  ],
+  "Falha": [
+    "Failure",
+    "Fallo"
+  ],
+  "Cancelada": [
+    "Cancelled",
+    "Cancelada"
+  ],
+  "Ignorada": [
+    "Skipped",
+    "Omitida"
+  ],
+  "Ação necessária": [
+    "Action required",
+    "Acción necesaria"
+  ],
+  "Aguardando aprovação": [
+    "Waiting for approval",
+    "Esperando aprobación"
+  ],
+  "Pendente": [
+    "Pending",
+    "Pendiente"
+  ],
+  "Solicitada": [
+    "Requested",
+    "Solicitada"
+  ],
+  "Tempo esgotado": [
+    "Timed out",
+    "Tiempo agotado"
+  ],
+  "Neutra": [
+    "Neutral",
+    "Neutral"
+  ],
+  "Expirada": [
+    "Stale",
+    "Caducada"
+  ],
+  "Status indisponível": [
+    "Status unavailable",
+    "Estado no disponible"
+  ],
+  "Aguardando execução": [
+    "Waiting for a run",
+    "Esperando ejecución"
+  ],
+  "GitHub Actions: {n} execuções": [
+    "GitHub Actions: {n} runs",
+    "GitHub Actions: {n} ejecuciones"
+  ],
+  "Nenhuma execução encontrada": [
+    "No runs found",
+    "No se encontraron ejecuciones"
+  ],
+  "Jobs e passos": [
+    "Jobs and steps",
+    "Jobs y pasos"
+  ],
+  "Tentativa {n}": [
+    "Attempt {n}",
+    "Intento {n}"
+  ],
+  "Tentar novamente": [
+    "Try again",
+    "Reintentar"
+  ],
+  "Nenhum job disponível nesta tentativa.": [
+    "No jobs available for this attempt.",
+    "No hay jobs disponibles para este intento."
+  ],
+  "Abrir no GitHub": [
+    "Open on GitHub",
+    "Abrir en GitHub"
+  ],
+  "Página anterior": [
+    "Previous page",
+    "Página anterior"
+  ],
+  "Próxima página": [
+    "Next page",
+    "Página siguiente"
+  ],
+  "Atualizar": [
+    "Refresh",
+    "Actualizar"
+  ],
+  "Acompanhamento somente leitura. Consulte os logs no GitHub.": [
+    "Read-only monitoring. View logs on GitHub.",
+    "Seguimiento de solo lectura. Consulta los registros en GitHub."
+  ],
+  "Repositório remoto": [
+    "Remote repository",
+    "Repositorio remoto"
+  ],
+  "Branch ou tag": [
+    "Branch or tag",
+    "Rama o etiqueta"
+  ],
+  "Todas as execuções recentes": [
+    "All recent runs",
+    "Todas las ejecuciones recientes"
+  ],
+  "Filtrar": [
+    "Filter",
+    "Filtrar"
+  ],
+  "Avisar quando uma execução acompanhada terminar": [
+    "Notify when a monitored run finishes",
+    "Avisar cuando termine una ejecución seguida"
+  ],
+  "Resultados desatualizados": [
+    "Outdated results",
+    "Resultados desactualizados"
+  ],
+  "Nova consulta após {date}": [
+    "Next query after {date}",
+    "Próxima consulta después de {date}"
+  ],
+  "Este clone não tem um remoto do GitHub compatível.": [
+    "This clone has no supported GitHub remote.",
+    "Este clon no tiene un remoto de GitHub compatible."
+  ],
+  "O push pode não disparar um workflow. A espera termina em até dois minutos.": [
+    "A push may not trigger a workflow. Waiting ends within two minutes.",
+    "Un push puede no iniciar un workflow. La espera termina en un máximo de dos minutos."
+  ],
+  "Duração: {duration}": [
+    "Duration: {duration}",
+    "Duración: {duration}"
+  ],
+  "Remoto GitHub inválido.": [
+    "Invalid GitHub remote.",
+    "Remoto de GitHub no válido."
+  ],
+  "Execução fora do cache. Atualize o painel.": [
+    "Run outside the cache. Refresh the panel.",
+    "Ejecución fuera de la caché. Actualiza el panel."
+  ],
+  "Sem permissão para consultar o GitHub Actions. Confira o acesso de leitura a Actions da conta conectada.": [
+    "Permission denied for GitHub Actions. Check the connected account’s Actions read access.",
+    "Sin permiso para consultar GitHub Actions. Comprueba el acceso de lectura a Actions de la cuenta conectada."
+  ],
+  "Repositório ou execução inacessível. Conecte o GitHub e confira o acesso ao repositório privado.": [
+    "Repository or run inaccessible. Connect GitHub and check access to the private repository.",
+    "Repositorio o ejecución inaccesible. Conecta GitHub y comprueba el acceso al repositorio privado."
+  ],
+  "Progresso do GitHub Actions": [
+    "GitHub Actions progress",
+    "Progreso de GitHub Actions"
+  ],
+  "Workflow acompanhado": [
+    "Monitored workflow",
+    "Workflow seguido"
+  ],
+  "Expandir estágios": [
+    "Expand stages",
+    "Expandir etapas"
+  ],
+  "Recolher estágios": [
+    "Collapse stages",
+    "Contraer etapas"
+  ],
+  "Commit testado: {sha}": [
+    "Tested commit: {sha}",
+    "Commit probado: {sha}"
+  ],
+  "O commit atual ainda não tem execução.": [
+    "The current commit has no run yet.",
+    "El commit actual aún no tiene ejecución."
+  ],
+  "Ver execução": [
+    "View run",
+    "Ver ejecución"
+  ],
+  "Jobs concluídos": [
+    "Completed jobs",
+    "Jobs completados"
+  ],
+  "{done} de {total} jobs concluídos": [
+    "{done} of {total} jobs completed",
+    "{done} de {total} jobs completados"
+  ],
+  "Estágios do workflow": [
+    "Workflow stages",
+    "Etapas del workflow"
+  ],
+  "Jobs podem executar em paralelo.": [
+    "Jobs can run in parallel.",
+    "Los jobs pueden ejecutarse en paralelo."
+  ],
+  "Ver todos os jobs": [
+    "View all jobs",
+    "Ver todos los jobs"
+  ],
+  "Carregando estágios…": [
+    "Loading stages…",
+    "Cargando etapas…"
+  ],
+  "Os estágios aparecem quando o GitHub disponibilizar os jobs.": [
+    "Stages appear when GitHub makes the jobs available.",
+    "Las etapas aparecen cuando GitHub proporciona los jobs."
+  ],
+  "Os estágios serão exibidos quando houver uma execução para acompanhar.": [
+    "Stages will appear when there is a run to monitor.",
+    "Las etapas aparecerán cuando haya una ejecución que seguir."
+  ],
+  "Commit acompanhado: {sha}": [
+    "Monitored commit: {sha}",
+    "Commit seguido: {sha}"
+  ]
+}
