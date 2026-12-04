@@ -187,7 +187,9 @@ Pass `npm run dev -- --repo /path/to/clone` to open a clone directly. The dev se
 - `electron/` — the desktop window and auto-updates.
 - `tests/` — tests for the Git layer.
 
-Every push to `main` publishes a new release automatically. The release process is documented (in Portuguese) in [README.pt-BR.md](README.pt-BR.md#publicar-uma-versão), and Windows code signing in [docs/assinatura-windows.md](docs/assinatura-windows.md) and the [code signing policy](CODE_SIGNING_POLICY.md).
+The **CI** workflow runs tests on Linux and Windows, then builds the app, for pushes to `main` and pull requests targeting `main`. It uses read-only repository permissions and publishes no artifacts or releases.
+
+By default, a push to `main` also publishes a new release automatically. Include `[skip release]` in the head commit message to run CI without creating a release or changing the version. `[skip ci]` skips all push-triggered workflows. The release process is documented (in Portuguese) in [README.pt-BR.md](README.pt-BR.md#publicar-uma-versão), and Windows code signing in [docs/assinatura-windows.md](docs/assinatura-windows.md) and the [code signing policy](CODE_SIGNING_POLICY.md).
 
 ## License
 

@@ -169,14 +169,16 @@ O login pelo navegador usa o OAuth App do Briar, cujo Client ID fica em `OAUTH_C
 
 Os links de download e a atualização automática usam sempre a Release mais recente do repositório `JoaoManieri/projeto-briar`.
 
-**É automático: todo push na `main` publica uma versão nova.** O workflow **Instaladores** (`.github/workflows/build.yml`) faz o seguinte:
+O workflow **CI** executa os testes no Linux e no Windows e depois compila a interface, em pushes na `main` e pull requests com destino à `main`. Ele usa apenas permissão de leitura do repositório e não publica artefatos nem releases.
+
+**Por padrão, um push na `main` também publica uma versão nova.** O workflow **Instaladores** (`.github/workflows/build.yml`) faz o seguinte:
 
 1. Calcula a versão com `scripts/next-version.mjs`. Normalmente é a última tag mais 1 no patch (`v0.6.2` → `0.6.3`).
 2. Gera os instaladores de Windows e Linux com essa versão.
 3. Publica a Release `vX.Y.Z` com os instaladores e os arquivos da atualização automática. A tag é criada nesse momento.
 
 - **Subir minor ou major:** mude a versão no `package.json` (ex.: `0.7.0`) e faça o push. Se ela for maior que a última tag, vale ela. Depois disso o patch volta a subir sozinho.
-- **Push sem Release:** ponha `[skip ci]` na mensagem do commit. Pushes que só mexem em arquivos `.md`, `LICENSE` ou `.gitignore` também não geram Release.
+- **Push com CI, sem Release:** ponha `[skip release]` na mensagem do commit enviado (o commit de merge, quando houver). Assim, os testes e o build rodam sem criar release, tag ou alterar a versão. `[skip ci]` pula todos os workflows disparados pelo push. Pushes que só mexem em arquivos `.md`, `LICENSE` ou `.gitignore` também não geram Release.
 - **Não crie tags `v*` à mão.** O próprio workflow cria.
 - Se o build falhar, a Release fica como rascunho e nada chega aos usuários. O próximo push tenta de novo com o mesmo número.
 - **Assinatura do Windows:** quando a SignPath estiver configurada, o workflow assina o `Briar.exe`, o instalador e o portátil e espera aprovação no site da SignPath. Veja [docs/assinatura-windows.md](docs/assinatura-windows.md).
