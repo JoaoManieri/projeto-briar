@@ -538,7 +538,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onClose,onMeta}:RepoPr
   </div>;
 
   const commitPanel=shownCommit&&<div className="panel-body">
-    <div className="panel-head commit-head"><div className="commit-sha"><span>{shownCommit.parents.length>1?'Merge':'Commit'}</span><button title={t('Copiar hash')} onClick={()=>copy(shownCommit.sha)}><code>{short(shownCommit.sha)}</code><Copy size={11}/></button>{shownCommit.sha===s.head&&<span className="head-chip">HEAD</span>}</div><h2>{subject(shownCommit.message)}</h2>{shownCommit.message.includes('\n')&&<p className="commit-body">{shownCommit.message.split('\n').slice(1).join('\n').trim()}</p>}
+    <div className="panel-head commit-head"><div className="commit-sha"><span>{shownCommit.parents.length>1?'Merge':'Commit'}</span><button title={t('Copiar hash')} onClick={()=>copy(shownCommit.sha)}><code>{short(shownCommit.sha)}</code><Copy size={11}/></button>{shownCommit.sha===s.head&&<span className="head-chip">HEAD</span>}</div><h2>{subject(shownCommit.message)}</h2>{shownCommit.message.includes('\n')&&<p key={shownCommit.sha} className="commit-body">{shownCommit.message.split('\n').slice(1).join('\n').trim()}</p>}
       {(()=>{const a=avatarOf(shownCommit),where=a?.profile?.startsWith('https://github.com/')?'GitHub':'Gravatar',face=<span className="avatar" style={{'--lane':color(layout.cols.get(shownCommit.sha)||0)} as CSSProperties}>{a?<img src={a.img} alt=""/>:initials(shownCommit.author)}</span>;
         // Com foto: a foto e o nome levam ao perfil no GitHub ou no Gravatar (abre no navegador).
         return <div className="author-line">{a?.profile?<a className="avatar-link" href={a.profile} target="_blank" rel="noreferrer" title={t('Abrir o perfil de {name} no {site}',{name:shownCommit.author,site:where})}>{face}</a>:face}<div><b>{a?.profile?<a className="author-profile" href={a.profile} target="_blank" rel="noreferrer" title={t('Abrir o perfil de {name} no {site}',{name:shownCommit.author,site:where})}>{shownCommit.author}<ExternalLink size={11}/></a>:shownCommit.author}</b><span>{fmt(shownCommit.date,true)}</span></div></div>;})()}
@@ -902,7 +902,7 @@ export default function App(){
       {error&&<div className="inline-error" role="alert">{error}<button aria-label={t('Dispensar')} onClick={()=>setError('')}><X size={13}/></button></div>}
       <p className="welcome-note"><LockKeyhole size={13}/>{t('Servidor local em 127.0.0.1. Nada é enviado para hospedagem.')}{ws.tabs.length>0&&<> · {tx('<kbd>Esc</kbd> volta para a aba')}</>}<span className="grow"/><button className="linkish setup-link" disabled={cloning} onClick={openSetup} title={cloning?t('Espere o clone terminar.'):t('Instalar o Git, conectar o GitHub, nome e e-mail dos commits')}><Settings2 size={12}/>{t('Configurar Git e GitHub')}</button></p>
     </div></div>}
-    {settings&&<SettingsScreen prefs={prefs} onPrefs={changePrefs} repo={ws.tabs.find(t=>t.root===ws.active)||null} onClose={()=>setSettings(false)}/>}
+    {settings&&<SettingsScreen prefs={prefs} onPrefs={changePrefs} repo={ws.tabs.find(t=>t.root===ws.active)||null} version={update?.current} onClose={()=>setSettings(false)}/>}
     {(!showHome||settings)&&error&&<div className="error-toast" role="alert"><CircleAlert size={15}/><span>{error}</span><button aria-label={t('Dispensar erro')} onClick={()=>setError('')}><X size={14}/></button></div>}
     {toast&&<div className="toast" role="status"><Check size={15}/>{toast}</div>}
   </div>;

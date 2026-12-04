@@ -1,13 +1,14 @@
 import {useEffect,useState,type ReactNode} from 'react';
-import {Check,CircleAlert,FileCog,GitGraph,Languages,LoaderCircle,Lock,LogOut,Pencil,Plus,Search,Settings,Trash2,UserRound,X} from 'lucide-react';
+import {Check,CircleAlert,FileCog,GitGraph,Languages,LoaderCircle,Lock,LogOut,Pencil,Plus,Search,Settings,Sparkles,Trash2,UserRound,X} from 'lucide-react';
 import {api} from './api';
 import {GitHubConnect,GitHubMark,sourceLabel,type GitHubStatus} from './GitHub';
 import type {Prefs} from './prefs';
-import {LANGS,detectLang,msg,t,tx} from './i18n';
+import {LANGS,dateFormat,detectLang,msg,t,tx} from './i18n';
+import {CHANGELOG} from './changelog';
 
 type Entry={key:string;value:string;multi:boolean};
 type Scope='global'|'local';
-type Section='graph'|'identity'|'remote'|'git'|'language';
+type Section='graph'|'identity'|'remote'|'git'|'language'|'news';
 type Identity={name:string;email:string};
 type Suggest={name:string|null;emails:{email:string;noreply?:boolean;primary?:boolean}[]};
 
@@ -17,6 +18,7 @@ const SECTIONS:[Section,string,ReactNode][]=[
   ['remote',msg('GitHub e remoto'),<GitHubMark size={14}/>],
   ['git','Git',<FileCog size={15}/>],
   ['language',msg('Idioma'),<Languages size={15}/>],
+  ['news',msg('Novidades'),<Sparkles size={15}/>],
 ];
 const COLUMNS:[keyof Prefs['columns']|null,string][]=[['refs',msg('Branch / Tag')],[null,msg('Grafo')],[null,msg('Mensagem')],['author',msg('Autor')],['date',msg('Data')],['sha','SHA']];
 const value=(list:Entry[]|null,key:string)=>list?.find(e=>e.key===key.toLowerCase())?.value??'';
@@ -109,7 +111,8 @@ function ConfigEditor({entries,onSet,onUnset}:{entries:Entry[]|null;onSet:(key:s
 
 // Tela de configurações: aberta pela engrenagem da barra superior (ou Ctrl+,) e fechada com Esc.
 // As preferências da interface valem na hora para todas as abas; as do Git são gravadas pelo próprio Git.
-export function SettingsScreen({prefs,onPrefs,repo,onClose}:{prefs:Prefs;onPrefs:(patch:Partial<Prefs>)=>void;repo:{root:string;name:string}|null;onClose:()=>void}){
+// version: a do app instalado (undefined no modo navegador), para marcar a versão em uso nas Novidades.
+export function SettingsScreen({prefs,onPrefs,repo,version,onClose}:{prefs:Prefs;onPrefs:(patch:Partial<Prefs>)=>void;repo:{root:string;name:string}|null;version?:string;onClose:()=>void}){
   const [section,setSection]=useState<Section>('graph');
   const [global,setGlobal]=useState<Entry[]|null>(null);
   const [local,setLocal]=useState<Entry[]|null>(null);
@@ -240,6 +243,17 @@ export function SettingsScreen({prefs,onPrefs,repo,onClose}:{prefs:Prefs;onPrefs
     </div>
   </>;
 
+  // Data da versão (AAAA-MM-DD) como dia local, sem passar por UTC, que voltaria um dia no Brasil.
+  const day=(iso:string)=>{const [y,m,d]=iso.split('-').map(Number);return dateFormat({day:'numeric',month:'long',year:'numeric'}).format(new Date(y,m-1,d));};
+  const news=<>
+    <h2>{t('Novidades')}</h2>
+    <p className="set-lead">{t('O que mudou em cada versão do Briar, da mais nova para a mais antiga.')}{version&&<> {t('Você está usando o Briar {version}.',{version})}</>}</p>
+    <div className="changelog">{CHANGELOG.map(r=><section key={r.version} className={`cl-release ${r.version===version?'current':''}`} aria-labelledby={`cl-${r.version}`}>
+      <div className="cl-head"><h3 id={`cl-${r.version}`}>{r.version}</h3>{r.version===version&&<span className="cl-badge">{t('esta versão')}</span>}<time dateTime={r.date}>{day(r.date)}</time></div>
+      <ul>{r.items.map(item=><li key={item}>{tx(item)}</li>)}</ul>
+    </section>)}</div>
+  </>;
+
   return <div className="settings-wrap">
     <section className="settings-card" aria-labelledby="settings-title">
       <nav className="settings-nav" aria-label={t('Seções das configurações')}>
@@ -248,7 +262,7 @@ export function SettingsScreen({prefs,onPrefs,repo,onClose}:{prefs:Prefs;onPrefs
       </nav>
       <div className="settings-main">
         <button className="icon-btn settings-close" aria-label={t('Fechar configurações')} title={t('Fechar (Esc)')} onClick={onClose}><X size={16}/></button>
-        {section==='graph'?graph:section==='identity'?identity:section==='remote'?remote:section==='git'?git:language}
+        {section==='graph'?graph:section==='identity'?identity:section==='remote'?remote:section==='git'?git:section==='news'?news:language}
       </div>
     </section>
     {error&&<div className="error-toast" role="alert"><CircleAlert size={15}/><span>{error}</span><button aria-label={t('Dispensar erro')} onClick={()=>setError('')}><X size={14}/></button></div>}

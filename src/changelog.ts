@@ -1,0 +1,63 @@
+// Novidades de cada versão, em Configurações → Novidades (a mais nova primeiro).
+// Como acrescentar uma versão:
+// - Cada push na main vira uma Release com o número de scripts/next-version.mjs (última tag + 1 no
+//   patch, ou o package.json se for maior). Use esse número e a data do push.
+// - Escreva em português, dentro de msg(), só o que a pessoa nota no app (nada de CI, docs ou refatoração).
+//   Pode usar <b> e <kbd>. Cada item precisa de inglês e espanhol em locales/changelog.json: o teste
+//   de i18n (npm test) acusa o que faltar.
+// - Versões sem nada visível (só CI, por exemplo) ficam de fora.
+import {msg} from './i18n';
+
+export type Release={version:string;date:string;items:string[]};
+
+export const CHANGELOG:Release[]=[
+  {version:'0.7.1',date:'2026-12-04',items:[
+    msg('Novidades de cada versão nas Configurações.'),
+    msg('Mensagens longas de commit rolam dentro de uma caixa própria: o autor, as branches e os arquivos continuam à vista.'),
+    msg('Links compridos na mensagem do commit quebram a linha em vez de empurrar o painel para o lado.'),
+  ]},
+  {version:'0.7.0',date:'2026-12-03',items:[
+    msg('Tela de Configurações (engrenagem ou <kbd>Ctrl+,</kbd>): colunas do grafo, formato da data, nome e e-mail, conta do GitHub e opções do Git.'),
+    msg('Interface em português, inglês e espanhol, com troca na hora.'),
+    msg('Foto dos autores pelo GitHub ou pelo Gravatar, com link para o perfil no painel do commit.'),
+    msg('Raias do grafo com espaçamento fixo: as que não cabem se recolhem na borda.'),
+  ]},
+  {version:'0.6.10',date:'2026-12-02',items:[
+    msg('Visual novo: painéis translúcidos, abas em pílula e a fonte Geist embutida no app.'),
+    msg('Grafo em linhas retas com cantos arredondados e as iniciais do autor em cada commit.'),
+    msg('Colunas com largura ajustável: arraste a divisa; duplo clique restaura.'),
+    msg('Alterações numa lista só, agrupada por pasta, com as linhas somadas e removidas de cada arquivo e <kbd>Ctrl+Enter</kbd> para commitar.'),
+  ]},
+  {version:'0.6.9',date:'2026-11-23',items:[
+    msg('Login no GitHub pelo navegador, sem precisar criar um token.'),
+  ]},
+  {version:'0.6.8',date:'2026-11-23',items:[
+    msg('Assistente de primeiro uso: instala o Git, conecta o GitHub e configura o nome e o e-mail dos commits.'),
+  ]},
+  {version:'0.6.7',date:'2026-11-11',items:[
+    msg('Clonar um repositório por URL ou escolhendo na lista da sua conta do GitHub, inclusive os privados.'),
+    msg('Tela inicial com <b>Abrir</b> e <b>Clonar</b>.'),
+    msg('O token do GitHub fica guardado no cofre do sistema.'),
+    msg('Caixa de commit fixa no rodapé do painel e bloco de conflito que não fica espremido em arquivo longo.'),
+  ]},
+  {version:'0.6.6',date:'2026-11-05',items:[
+    msg('Fast-forward de branch atrasada: a lateral mostra ↓N e um botão para avançar, e o merge por arrastar só avança a branch quando ela está atrás.'),
+  ]},
+  {version:'0.6.5',date:'2026-11-05',items:[
+    msg('Arrastar para merge funciona quando várias branches apontam para o mesmo commit.'),
+  ]},
+  {version:'0.6.4',date:'2026-11-05',items:[
+    msg('Stash: guardar, aplicar, pop, apagar e criar uma branch a partir de um stash.'),
+  ]},
+  {version:'0.6.1',date:'2026-11-05',items:[
+    msg('Fetch automático em segundo plano.'),
+  ]},
+  {version:'0.6.0',date:'2026-11-04',items:[
+    msg('Criar tags, com push opcional.'),
+    msg('Atualização automática pelo próprio app.'),
+  ]},
+  {version:'0.3.0',date:'2026-11-04',items:[
+    msg('Primeira versão: grafo de commits, checkout, merge arrastando uma branch sobre a outra, com prévia dos conflitos, e resolução de conflitos por trecho.'),
+    msg('Instaladores para Windows e Linux.'),
+  ]},
+];

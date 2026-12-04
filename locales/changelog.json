@@ -1,0 +1,38 @@
+{
+  "Novidades de cada versão nas Configurações.": ["What's new in each version, in Settings.", "Las novedades de cada versión, en la Configuración."],
+  "Mensagens longas de commit rolam dentro de uma caixa própria: o autor, as branches e os arquivos continuam à vista.": ["Long commit messages scroll inside their own box: the author, branches and files stay in view.", "Los mensajes de commit largos se desplazan dentro de su propio cuadro: el autor, las ramas y los archivos siguen a la vista."],
+  "Links compridos na mensagem do commit quebram a linha em vez de empurrar o painel para o lado.": ["Long links in the commit message wrap instead of pushing the panel sideways.", "Los enlaces largos del mensaje de commit saltan de línea en vez de empujar el panel hacia un lado."],
+
+  "Tela de Configurações (engrenagem ou <kbd>Ctrl+,</kbd>): colunas do grafo, formato da data, nome e e-mail, conta do GitHub e opções do Git.": ["Settings screen (gear icon or <kbd>Ctrl+,</kbd>): graph columns, date format, name and email, GitHub account and Git options.", "Pantalla de Configuración (engranaje o <kbd>Ctrl+,</kbd>): columnas del grafo, formato de la fecha, nombre y correo, cuenta de GitHub y opciones de Git."],
+  "Interface em português, inglês e espanhol, com troca na hora.": ["Interface in Portuguese, English and Spanish, switching instantly.", "Interfaz en portugués, inglés y español, con cambio al instante."],
+  "Foto dos autores pelo GitHub ou pelo Gravatar, com link para o perfil no painel do commit.": ["Author photos from GitHub or Gravatar, with a link to the profile in the commit panel.", "Foto de los autores desde GitHub o Gravatar, con enlace al perfil en el panel del commit."],
+  "Raias do grafo com espaçamento fixo: as que não cabem se recolhem na borda.": ["Graph lanes with fixed spacing: the ones that don't fit fold into the edge.", "Carriles del grafo con espaciado fijo: los que no caben se recogen en el borde."],
+
+  "Visual novo: painéis translúcidos, abas em pílula e a fonte Geist embutida no app.": ["New look: translucent panels, pill-shaped tabs and the Geist font bundled with the app.", "Nuevo aspecto: paneles translúcidos, pestañas en forma de píldora y la fuente Geist incluida en la app."],
+  "Grafo em linhas retas com cantos arredondados e as iniciais do autor em cada commit.": ["Graph drawn with straight lines and rounded corners, with the author's initials on each commit.", "Grafo con líneas rectas y esquinas redondeadas, con las iniciales del autor en cada commit."],
+  "Colunas com largura ajustável: arraste a divisa; duplo clique restaura.": ["Resizable columns: drag the divider; double-click to reset.", "Columnas con ancho ajustable: arrastra el divisor; doble clic para restaurar."],
+  "Alterações numa lista só, agrupada por pasta, com as linhas somadas e removidas de cada arquivo e <kbd>Ctrl+Enter</kbd> para commitar.": ["Changes in a single list grouped by folder, with the lines added and removed in each file, and <kbd>Ctrl+Enter</kbd> to commit.", "Cambios en una sola lista agrupada por carpeta, con las líneas añadidas y eliminadas de cada archivo, y <kbd>Ctrl+Enter</kbd> para hacer commit."],
+
+  "Login no GitHub pelo navegador, sem precisar criar um token.": ["Sign in to GitHub through the browser, without creating a token.", "Inicio de sesión en GitHub por el navegador, sin tener que crear un token."],
+
+  "Assistente de primeiro uso: instala o Git, conecta o GitHub e configura o nome e o e-mail dos commits.": ["First-run assistant: installs Git, connects GitHub and sets the name and email for your commits.", "Asistente de primer uso: instala Git, conecta GitHub y configura el nombre y el correo de los commits."],
+
+  "Clonar um repositório por URL ou escolhendo na lista da sua conta do GitHub, inclusive os privados.": ["Clone a repository by URL or by picking it from your GitHub account's list, private ones included.", "Clonar un repositorio por URL o eligiéndolo en la lista de tu cuenta de GitHub, incluidos los privados."],
+  "Tela inicial com <b>Abrir</b> e <b>Clonar</b>.": ["Home screen with <b>Open</b> and <b>Clone</b>.", "Pantalla de inicio con <b>Abrir</b> y <b>Clonar</b>."],
+  "O token do GitHub fica guardado no cofre do sistema.": ["The GitHub token is kept in the system keychain.", "El token de GitHub se guarda en el almacén de credenciales del sistema."],
+  "Caixa de commit fixa no rodapé do painel e bloco de conflito que não fica espremido em arquivo longo.": ["Commit box pinned to the bottom of the panel, and conflict blocks no longer get squeezed in long files.", "Cuadro de commit fijo al pie del panel, y los bloques de conflicto ya no quedan apretados en archivos largos."],
+
+  "Fast-forward de branch atrasada: a lateral mostra ↓N e um botão para avançar, e o merge por arrastar só avança a branch quando ela está atrás.": ["Fast-forward for branches that are behind: the sidebar shows ↓N and a button to catch up, and drag-to-merge just moves the branch forward when it's behind.", "Fast-forward de ramas atrasadas: la barra lateral muestra ↓N y un botón para avanzar, y el merge al arrastrar solo avanza la rama cuando está atrás."],
+  "Arrastar para merge funciona quando várias branches apontam para o mesmo commit.": ["Drag-to-merge works when several branches point to the same commit.", "Arrastrar para hacer merge funciona cuando varias ramas apuntan al mismo commit."],
+  "Stash: guardar, aplicar, pop, apagar e criar uma branch a partir de um stash.": ["Stash: save, apply, pop, delete and create a branch from a stash.", "Stash: guardar, aplicar, pop, eliminar y crear una rama a partir de un stash."],
+  "Fetch automático em segundo plano.": ["Automatic fetch in the background.", "Fetch automático en segundo plano."],
+  "Criar tags, com push opcional.": ["Create tags, with optional push.", "Crear tags, con push opcional."],
+  "Atualização automática pelo próprio app.": ["Automatic updates from within the app.", "Actualización automática desde la propia app."],
+  "Primeira versão: grafo de commits, checkout, merge arrastando uma branch sobre a outra, com prévia dos conflitos, e resolução de conflitos por trecho.": ["First version: commit graph, checkout, merge by dragging one branch onto another with a conflict preview, and conflict resolution hunk by hunk.", "Primera versión: grafo de commits, checkout, merge arrastrando una rama sobre otra con vista previa de los conflictos, y resolución de conflictos por fragmento."],
+  "Instaladores para Windows e Linux.": ["Installers for Windows and Linux.", "Instaladores para Windows y Linux."],
+
+  "Novidades": ["What's new", "Novedades"],
+  "O que mudou em cada versão do Briar, da mais nova para a mais antiga.": ["What changed in each version of Briar, newest first.", "Qué cambió en cada versión de Briar, de la más nueva a la más antigua."],
+  "Você está usando o Briar {version}.": ["You're using Briar {version}.", "Estás usando Briar {version}."],
+  "esta versão": ["this version", "esta versión"]
+}
