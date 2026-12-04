@@ -9,6 +9,12 @@ on:
     branches: [main]
     paths-ignore: ['**/*.md', 'LICENSE', '.gitignore']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag existente a publicar (ex.: v1.0.1); vazio calcula a próxima versão'
+        required: false
+        default: ''
+        type: string
 
 # contents: criar a Release (e a tag dela) com o GITHUB_TOKEN
 # actions: a SignPath baixa os executáveis a assinar dos artefatos deste workflow
@@ -31,19 +37,29 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.next.outputs.version }}
+      sha: ${{ steps.next.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0 # precisa das tags
       - id: next
-        run: echo "version=$(node scripts/next-version.mjs)" >> "$GITHUB_OUTPUT"
+        env:
+          BRIAR_RELEASE_TAG: ${{ inputs.tag }}
+        run: node scripts/release-target.mjs
       # A Release nasce como rascunho e só é publicada (criando a tag) quando todos os instaladores
       # subirem: assim o app nunca vê uma "Latest" sem os arquivos de atualização.
       - env:
           V: ${{ steps.next.outputs.version }}
+          SOURCE_SHA: ${{ steps.next.outputs.sha }}
         run: |
-          gh release delete "v$V" --yes 2>/dev/null || true # rascunho que sobrou de um build que falhou
-          gh release create "v$V" --draft --target "$GITHUB_SHA" --title "Briar $V" --generate-notes
+          if existing=$(gh release view "v$V" --json isDraft --jq '.isDraft' 2>/dev/null); then
+            if [ "$existing" != true ]; then
+              echo "::error::Release v$V is already published."
+              exit 1
+            fi
+            gh release delete "v$V" --yes # só substitui um rascunho de build anterior
+          fi
+          gh release create "v$V" --draft --target "$SOURCE_SHA" --title "Briar $V" --generate-notes
 
   build:
     needs: version
@@ -71,6 +87,8 @@ jobs:
       V: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22

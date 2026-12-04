@@ -179,7 +179,8 @@ O workflow **CI** executa os testes no Linux e no Windows e depois compila a int
 
 - **Subir minor ou major:** mude a versão no `package.json` (ex.: `0.7.0`) e faça o push. Se ela for maior que a última tag, vale ela. Depois disso o patch volta a subir sozinho.
 - **Push com CI, sem Release:** ponha `[skip release]` na mensagem do commit enviado (o commit de merge, quando houver). Assim, os testes e o build rodam sem criar release, tag ou alterar a versão. `[skip ci]` pula todos os workflows disparados pelo push. Pushes que só mexem em arquivos `.md`, `LICENSE` ou `.gitignore` também não geram Release.
-- **Não crie tags `v*` à mão.** O próprio workflow cria.
+- **Versão automática:** o workflow cria a tag ao publicar; normalmente não é preciso criar tags `v*` à mão.
+- **Publicar uma tag existente:** execute **Instaladores** manualmente a partir da `main` e preencha `tag` (por exemplo, `v1.0.1`). Os instaladores usam o commit exato e a versão dessa tag, sem avançá-la nem movê-la. Deixe o campo vazio para calcular a próxima versão. Uma release já publicada não é substituída.
 - Se o build falhar, a Release fica como rascunho e nada chega aos usuários. O próximo push tenta de novo com o mesmo número.
 - **Assinatura do Windows:** quando a SignPath estiver configurada, o workflow assina o `Briar.exe`, o instalador e o portátil e espera aprovação no site da SignPath. Veja [docs/assinatura-windows.md](docs/assinatura-windows.md).
 
