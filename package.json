@@ -1,6 +1,6 @@
 {
   "name": "briar",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "productName": "Briar",
   "private": true,
   "type": "module",
@@ -52,6 +52,7 @@
     "files": [
       "electron/**/*",
       "server/**/*",
+      "locales/**/*",
       "dist/**/*",
       "build/icon.png",
       "package.json"

@@ -6,11 +6,15 @@ import {app,ipcMain,net,shell} from 'electron';
 import {readFileSync} from 'node:fs';
 import path from 'node:path';
 import updater from 'electron-updater';
+import {msg} from '../server/i18n.mjs';
 
 const {autoUpdater}=updater;
 const REPO='JoaoManieri/projeto-briar';
 const RELEASE_PAGE=`https://github.com/${REPO}/releases/latest`;
 const EVERY=4*60*60*1000;
+
+// Erro com texto fixo do Briar (marcado com msg()) e um complemento sem tradução, como o código HTTP.
+class UpdateError extends Error{constructor(text,detail){super(text);this.detail=detail;}}
 
 function installKind(){
   if(!app.isPackaged)return 'dev';
@@ -36,19 +40,22 @@ export function setupUpdates(getWindow){
   let state={current:app.getVersion(),kind,auto,status:kind==='dev'?'disabled':'idle'};
   let busy=false;
   const set=patch=>{state={...state,...patch};getWindow()?.webContents.send('briar:update',state);};
-  const fail=e=>set({status:'error',error:String(e?.message||e).split('\n')[0]});
+  // error vai para a interface, que não está neste processo e mostra com t(error): texto fixo do Briar
+  // (marcado com msg(), está no dicionário) ou, se o erro vem de fora (rede, electron-updater), a primeira
+  // linha dele como veio. detail: complemento sem tradução (ex.: "HTTP 403"), quando houver.
+  const fail=e=>set({status:'error',error:String(e?.message||e).split('\n')[0],detail:e?.detail});
 
   if(auto){
     autoUpdater.autoDownload=true;
     // O .deb pede senha; instalar só quando a pessoa clicar, nunca de surpresa ao fechar o app.
     autoUpdater.autoInstallOnAppQuit=kind!=='deb';
     autoUpdater.logger={info:()=>{},warn:m=>console.warn('[atualização]',m),error:m=>console.error('[atualização]',m)};
-    autoUpdater.on('checking-for-update',()=>set({status:'checking',error:undefined}));
+    autoUpdater.on('checking-for-update',()=>set({status:'checking',error:undefined,detail:undefined}));
     autoUpdater.on('update-not-available',()=>set({status:'none',checkedAt:Date.now()}));
     autoUpdater.on('update-available',info=>set({status:'downloading',version:info.version,percent:0,checkedAt:Date.now()}));
     autoUpdater.on('download-progress',p=>set({status:'downloading',percent:Math.round(p.percent)}));
     autoUpdater.on('update-downloaded',info=>set({status:'ready',version:info.version,percent:100}));
-    autoUpdater.on('error',e=>state.status==='installing'?set({status:'ready',error:'A instalação foi cancelada ou falhou. Tente de novo.'}):fail(e));
+    autoUpdater.on('error',e=>state.status==='installing'?set({status:'ready',error:msg('A instalação foi cancelada ou falhou. Tente de novo.'),detail:undefined}):fail(e));
   }
 
   async function check(){
@@ -57,9 +64,9 @@ export function setupUpdates(getWindow){
     try{
       if(auto){await autoUpdater.checkForUpdates();}
       else{
-        set({status:'checking',error:undefined});
+        set({status:'checking',error:undefined,detail:undefined});
         const res=await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`,{headers:{Accept:'application/vnd.github+json'}});
-        if(!res.ok)throw new Error(`GitHub respondeu ${res.status}`);
+        if(!res.ok)throw new UpdateError(msg('O GitHub respondeu com erro.'),`HTTP ${res.status}`);
         const latest=String((await res.json()).tag_name||'').replace(/^v/,'');
         set(newer(latest,state.current)?{status:'available',version:latest,checkedAt:Date.now()}:{status:'none',checkedAt:Date.now()});
       }

@@ -40,6 +40,7 @@ The nicest Git GUIs tend to put the essentials behind a sign-in screen and a mon
 
 - Every line of development gets its own colored lane, drawn with straight lines and rounded corners, and each commit shows its author's initials. Your current branch always sits in the first column; commits it doesn't contain are dimmed.
 - Drag the dividers between column titles to resize them (double-click to reset). On a narrow window the hash column steps aside so the message keeps its room.
+- Lanes never get squeezed: the ones that don't fit in the graph column fold into a thin strip at its right edge and open up again as you widen it.
 - Local and remote branches pointing at the same commit share one label (laptop and cloud icons), so the graph stays clean.
 - Several branches on one commit collapse into **+N**; hover to see them all, click to check out, drag to merge.
 - Search by message, author or hash (<kbd>/</kbd>), highlight one branch's history, filter by author, zoom, and move with <kbd>↑</kbd> <kbd>↓</kbd>.
@@ -83,6 +84,7 @@ The nicest Git GUIs tend to put the essentials behind a sign-in screen and a mon
 - **Right-click menus** on branches, tags and commits.
 - **Operation log** with every Git command Briar ran during the session.
 - **Automatic updates** on Windows and Linux.
+- **Settings** (gear icon, <kbd>Ctrl</kbd>+<kbd>,</kbd>): the interface language (English, Spanish or Brazilian Portuguese), the graph columns, author photos (from GitHub or Gravatar, linked to their profile in the commit panel) or initials, absolute or relative dates, your commit name and email globally or just for one repository, the auto-fetch interval, your GitHub account, the most common Git options in plain words, and an editor for every key in `~/.gitconfig` or the repository's `.git/config`.
 
 > The screenshots show the real history of *Pindorama*, an indie game whose team uses Briar every day — busy branches, weekly merges, real conflicts.
 
@@ -97,19 +99,19 @@ The nicest Git GUIs tend to put the essentials behind a sign-in screen and a mon
 
 Every version is on the [Releases page](https://github.com/JoaoManieri/projeto-briar/releases).
 
-On first launch, Briar gets you ready in three steps:
+On first launch, Briar gets you ready in three steps, in your system language (switch it at the top of that screen):
 
 1. **Git.** If it's missing, Briar installs it: through winget or the official Git for Windows installer on Windows, through your package manager on Linux.
 2. **GitHub (optional).** Sign in through your browser, with your GitHub CLI login, or with a token.
 3. **Your name and email** for commits, suggested from your GitHub account (including the private `noreply` address).
 
-You can redo any of it later from **Configurar Git e GitHub** on the start screen. Push and pull use the same authentication as your terminal; with GitHub connected, `https://github.com` remotes use that account.
+You can redo any of it later from **Set up Git and GitHub** on the start screen, or change it in **Settings** (gear icon). Push and pull use the same authentication as your terminal; with GitHub connected, `https://github.com` remotes use that account.
 
 - **Windows:** run `Briar-Setup.exe`. The executables aren't code-signed yet, so SmartScreen may warn you: click **More info → Run anyway**. Signing will come through the SignPath Foundation; see the [code signing policy](CODE_SIGNING_POLICY.md).
 - **Linux (AppImage):** `chmod +x Briar-x86_64.AppImage` and open it.
 - **Linux (.deb):** `sudo apt install ./Briar-amd64.deb`.
 
-Then click **Escolher pasta…** (choose folder) to open a repository you already have, or **Clonar** (clone) to download one. Briar checks for updates on launch and every 4 hours; on the installer, AppImage and .deb builds the update downloads in the background and asks you to restart.
+Then click **Choose folder…** to open a repository you already have, or **Clone** to download one. Briar checks for updates on launch and every 4 hours; on the installer, AppImage and .deb builds the update downloads in the background and asks you to restart.
 
 ## FAQ
 
@@ -123,7 +125,7 @@ Yes — anything `git` can talk to. GitHub additionally gets the repository list
 No. Push, pull and fetch go through your existing Git credential helper or SSH keys. If you connect GitHub, Briar keeps a GitHub token instead — never your password — encrypted by your OS (or in memory only, if no keychain is available), and uses it for `https://github.com` remotes.
 
 **What language is the interface in?**
-Brazilian Portuguese 🇧🇷, for now. The buttons are the Git words you already know — *Pull*, *Push*, *Fetch*, *Stage*, *Merge*, *Stash* — and every dialog shows the Git command it will run.
+English, Spanish or Brazilian Portuguese. Briar follows your system language; pick another one on the first-run screen or in **Settings → Language**, and it switches right away. The buttons keep the Git words you already know — *Pull*, *Push*, *Fetch*, *Stage*, *Merge*, *Stash* — and every dialog shows the Git command it will run. Output that comes straight from Git appears as Git writes it.
 
 **macOS?**
 There are no published macOS builds yet. Briar is plain Electron + Node, so running it from source should work, but it hasn't been tested there.
@@ -142,7 +144,7 @@ npm test        # tests run against throwaway repositories
 ```
 
 - `src/` — the interface (React + TypeScript).
-- `server/` — Git operations, calling your system's `git`; cloning, the GitHub account and the first-run setup.
+- `server/` — Git operations, calling your system's `git`; cloning, the GitHub account, the first-run setup, Git config and settings.
 - `electron/` — the desktop window and auto-updates.
 - `tests/` — tests for the Git layer.
 

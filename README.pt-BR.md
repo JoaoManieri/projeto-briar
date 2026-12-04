@@ -19,13 +19,13 @@ Todas as versões: [página de Releases](https://github.com/JoaoManieri/projeto-
 
 ### Antes de instalar
 
-Não precisa instalar nada antes. Na primeira vez que abre, o Briar mostra **Vamos deixar tudo pronto**:
+Não precisa instalar nada antes. Na primeira vez que abre, o Briar mostra **Vamos deixar tudo pronto**, no idioma do sistema (português, inglês ou espanhol; dá para trocar no alto da tela):
 
 1. **Git:** se faltar, o Briar instala. No Windows usa o winget ou o instalador oficial do Git for Windows; no Linux, o gerenciador de pacotes. O sistema pede a permissão de administrador. O `.deb` já instala o Git junto.
 2. **Conta do GitHub (opcional):** **Entrar com o GitHub** abre o navegador com um código para autorizar o Briar. Também dá para usar o login do GitHub CLI ou um token.
 3. **Nome e e-mail dos commits:** vêm sugeridos da conta do GitHub, inclusive o endereço privado `noreply`.
 
-Para refazer depois: **Configurar Git e GitHub**, no rodapé da tela inicial.
+Para refazer depois: **Configurar Git e GitHub**, no rodapé da tela inicial, ou a engrenagem no canto superior direito (<kbd>Ctrl</kbd>+<kbd>,</kbd>).
 
 ### Instalar
 
@@ -98,10 +98,17 @@ A atualização automática começou na versão 0.4.0. Quem tem uma versão ante
   - **Commit:** criar tag ou branch ali, copiar o hash.
 - **Grafo** colorido, uma faixa por linha de desenvolvimento, em linhas retas com cantos arredondados e as iniciais do autor em cada commit. A branch atual fica sempre na primeira coluna, e os commits que não estão nela aparecem esmaecidos.
   - As colunas têm largura ajustável: arraste a divisa entre os títulos (duplo clique volta ao padrão). Com a janela estreita, a coluna do hash sai para a mensagem caber.
+  - As raias do grafo não se espremem: as que não cabem na coluna se recolhem numa faixa fina na borda direita, e voltam ao alargar a coluna.
   - Quando um commit tem várias branches, aparece **+N**. Ao passar o mouse abre a lista delas: clique numa para fazer checkout, ou arraste para fazer merge.
 - **WIP:** a linha no topo do grafo mostra os arquivos ainda não commitados. No painel **Alterações** eles aparecem agrupados por pasta, com as linhas somadas e removidas. Marque a bolinha de um arquivo para incluí-lo no commit (stage) e clique no nome para ver o diff. Só a lista de arquivos rola: o resumo, a descrição e o botão de commit ficam sempre visíveis, e <kbd>Ctrl</kbd>+<kbd>Enter</kbd> faz o commit.
 - **Pull** (fast-forward ou com merge), **Push** (cria o upstream na primeira vez, nunca faz force push), **Fetch** e **Branch**.
 - Histórico das operações Git da sessão (ícone de terminal).
+- **Configurações** (engrenagem no canto superior direito ou <kbd>Ctrl</kbd>+<kbd>,</kbd>):
+  - **Grafo:** quais colunas aparecem (Branch/Tag, Autor, Data, SHA), foto ou iniciais do autor, data completa ou relativa (há 3 h) e se os commits fora da branch atual ficam esmaecidos. A foto vem da conta do GitHub ligada ao e-mail do commit ou do Gravatar; com ela desligada (o padrão), nada é consultado fora do computador. No painel do commit, a foto e o nome do autor levam ao perfil da pessoa no GitHub ou no Gravatar.
+  - **Nome e e-mail** dos commits para todos os repositórios e, se quiser, outros só para o repositório aberto (o e-mail do trabalho num, o pessoal no outro).
+  - **GitHub e remoto:** conectar ou desconectar a conta e o intervalo da busca automática no remoto (desligada, 3, 10 ou 30 min).
+  - **Git:** as configurações mais usadas com nome em português (branch inicial, fim de linha, pull com rebase ou merge, prune, upstream automático, rerere) e um editor com todas as chaves do `~/.gitconfig` ou do `.git/config` do repositório.
+  - **Idioma:** português, inglês ou espanhol, ou automático (segue o idioma do sistema). Troca na hora, sem reiniciar.
 
 Não há rebase, reset hard nem force push. A troca de branch é bloqueada quando há alterações em arquivos rastreados (arquivos novos não atrapalham). Push, pull e fetch usam a configuração de Git/SSH já existente: o Briar nunca pede senha. O token do GitHub é opcional e só serve para listar e clonar repositórios.
 
@@ -123,9 +130,9 @@ No modo navegador dá para indicar o clone ao iniciar: `npm run dev -- --repo ~/
 Estrutura:
 
 - `src/`: interface (React).
-- `server/`: operações Git, chamando o `git` do sistema (`git.mjs`), clone (`clone.mjs`), conta do GitHub e login pelo navegador (`github.mjs`) e primeiro uso: instalar o Git, nome e e-mail (`setup.mjs`).
+- `server/`: operações Git, chamando o `git` do sistema (`git.mjs`), clone (`clone.mjs`), conta do GitHub e login pelo navegador (`github.mjs`) e primeiro uso: instalar o Git, nome e e-mail (`setup.mjs`); configurações do Git (`config.mjs`), preferências da interface (`prefs.mjs`) e fotos dos autores (`avatars.mjs`).
 - `electron/`: janela do aplicativo.
-- `tests/`: testes da camada Git e do primeiro uso.
+- `tests/`: testes da camada Git, do primeiro uso, das configurações e do grafo.
 
 O login pelo navegador usa o OAuth App do Briar, cujo Client ID fica em `OAUTH_CLIENT_ID` (`server/github.mjs`). Para testar com outro app: `BRIAR_GITHUB_CLIENT_ID=… npm run app`.
 

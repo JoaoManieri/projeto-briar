@@ -1,0 +1,26 @@
+// Preferências da interface, guardadas no settings.json junto com as abas.
+// columns: colunas opcionais do grafo (Grafo e Mensagem estão sempre lá).
+// avatars: 'initials' ou 'photo' (foto do GitHub ou do Gravatar; precisa de internet).
+// dates: 'absolute' (11 nov., 15:02) ou 'relative' (há 3 h).
+// dimOffBranch: esmaecer os commits que não estão na branch atual.
+// autoFetch: minutos entre as buscas automáticas no remoto; 0 desliga.
+// lang: 'auto' (idioma do sistema), 'pt', 'en' ou 'es'.
+// settingsSeen: a pessoa já abriu (ou dispensou) o aviso da tela de Configurações; até lá a engrenagem fica destacada.
+export const PREFS_DEFAULT=Object.freeze({columns:Object.freeze({refs:true,author:true,date:true,sha:true}),avatars:'initials',dates:'absolute',dimOffBranch:true,autoFetch:3,lang:'auto',settingsSeen:false});
+export const AUTO_FETCH_CHOICES=[0,3,10,30];
+
+// Junta `input` sobre `base`, campo a campo; o que vier inválido fica como estava.
+export function cleanPrefs(input,base=PREFS_DEFAULT){
+ const p=input&&typeof input==='object'?input:{};
+ const columns={...base.columns};
+ if(p.columns&&typeof p.columns==='object')for(const k of Object.keys(PREFS_DEFAULT.columns))if(typeof p.columns[k]==='boolean')columns[k]=p.columns[k];
+ return {
+  columns,
+  avatars:['initials','photo'].includes(p.avatars)?p.avatars:base.avatars,
+  dates:['absolute','relative'].includes(p.dates)?p.dates:base.dates,
+  dimOffBranch:typeof p.dimOffBranch==='boolean'?p.dimOffBranch:base.dimOffBranch,
+  autoFetch:AUTO_FETCH_CHOICES.includes(p.autoFetch)?p.autoFetch:base.autoFetch,
+  lang:['auto','pt','en','es'].includes(p.lang)?p.lang:base.lang,
+ settingsSeen:typeof p.settingsSeen==='boolean'?p.settingsSeen:base.settingsSeen,
+ };
+}

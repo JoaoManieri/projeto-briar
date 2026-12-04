@@ -7,6 +7,7 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {randomUUID} from 'node:crypto';
 import {GitError} from './git.mjs';
+import {errorText} from './i18n.mjs';
 const exec=promisify(execFile);
 const API='https://api.github.com';
 const quiet={timeout:10000,windowsHide:true,env:{...process.env,GH_PROMPT_DISABLED:'1',NO_COLOR:'1'}};
@@ -23,7 +24,7 @@ async function call(token,route){
  catch{throw new GitError('Não foi possível falar com o GitHub. Verifique a internet.',502);}
  if(r.status===401)throw new GitError('O GitHub recusou o acesso: o token é inválido ou expirou.',401);
  if((r.status===403||r.status===429)&&r.headers.get('x-ratelimit-remaining')==='0')throw new GitError('Limite de consultas ao GitHub atingido. Tente de novo em alguns minutos.',429);
- if(!r.ok)throw new GitError(`O GitHub respondeu com erro ${r.status}.`,502);
+ if(!r.ok)throw new GitError('O GitHub respondeu com erro {status}.',502,{status:r.status});
  return {data:await r.json(),link:r.headers.get('link')||''};
 }
 
@@ -35,6 +36,24 @@ export async function githubEmails(token,user){
  const out=[];
  if(user?.id&&user.login)out.push({email:`${user.id}+${user.login}@users.noreply.github.com`,noreply:true});
  try{const {data}=await call(token,'/user/emails');if(Array.isArray(data))for(const e of data.filter(e=>e.verified&&e.email&&!/noreply\.github\.com$/i.test(e.email)).sort((a,b)=>b.primary-a.primary))out.push({email:String(e.email),primary:!!e.primary});}catch{}
+ return out;
+}
+
+// Foto e perfil da conta do GitHub ligada a cada commit (pelo e-mail do autor), num só pedido GraphQL
+// por lote. Commit que só existe local, ou e-mail sem conta, fica de fora. Devolve Map sha → {img, profile}.
+export async function githubCommitAvatars(token,owner,name,shas,{api=API}={}){
+ const out=new Map(),list=[...new Set(shas)].filter(s=>/^[0-9a-f]{40,64}$/.test(s));
+ for(let i=0;i<list.length;i+=80){
+  const part=list.slice(i,i+80);
+  const query=`query($owner:String!,$name:String!){repository(owner:$owner,name:$name){${part.map((s,k)=>`c${k}:object(oid:"${s}"){...on Commit{author{user{avatarUrl(size:80) url}}}}`).join(' ')}}}`;
+  let r;
+  try{r=await fetch(api+'/graphql',{method:'POST',headers:{Accept:'application/json','Content-Type':'application/json',Authorization:`Bearer ${token}`,'User-Agent':'Briar-Git-Client'},body:JSON.stringify({query,variables:{owner,name}}),signal:AbortSignal.timeout(20000)});}
+  catch{throw new GitError('Não foi possível falar com o GitHub. Verifique a internet.',502);}
+  if(!r.ok)throw new GitError('O GitHub respondeu com erro {status}.',502,{status:r.status});
+  const repo=(await r.json())?.data?.repository;
+  if(!repo)break; // sem acesso ao repositório: nenhum lote vai dar certo
+  part.forEach((s,k)=>{const u=repo[`c${k}`]?.author?.user,img=u?.avatarUrl,profile=u?.url;if(typeof img==='string'&&img.startsWith('https://'))out.set(s,{img,profile:typeof profile==='string'&&profile.startsWith('https://github.com/')?profile:null});});
+ }
  return out;
 }
 
@@ -59,16 +78,18 @@ export const OAUTH_CLIENT_ID=process.env.BRIAR_GITHUB_CLIENT_ID||'Ov23lifScIlfTw
 // read:org: repositórios das organizações · user:email: sugerir o e-mail dos commits
 export const OAUTH_SCOPES='repo workflow read:org user:email';
 
+// Erro do login pelo navegador explicado para a pessoa (GitError: traduzido ao responder).
 function explainOAuth(d){
- return d.error==='access_denied'?'A autorização foi recusada no GitHub.'
-  :d.error==='expired_token'?'O código expirou. Clique em Entrar com o GitHub de novo.'
-  :d.error==='device_flow_disabled'?'O login pelo navegador está desligado no OAuth App do Briar (opção Enable Device Flow).'
-  :d.error==='incorrect_client_credentials'||d.error==='unauthorized_client'?'O Client ID do Briar não foi aceito pelo GitHub.'
-  :`O GitHub recusou o login: ${d.error_description||d.error}`;
+ return d.error==='access_denied'?new GitError('A autorização foi recusada no GitHub.')
+  :d.error==='expired_token'?new GitError('O código expirou. Clique em Entrar com o GitHub de novo.')
+  :d.error==='device_flow_disabled'?new GitError('O login pelo navegador está desligado no OAuth App do Briar (opção Enable Device Flow).')
+  :d.error==='incorrect_client_credentials'||d.error==='unauthorized_client'?new GitError('O Client ID do Briar não foi aceito pelo GitHub.')
+  :new GitError('O GitHub recusou o login: {reason}',400,{reason:d.error_description||d.error});
 }
 
 export class DeviceLogin{
  // onToken(token): valida e guarda o token; se lançar erro, o login falha com essa mensagem.
+ // O erro do fluxo fica guardado como Error e sai no idioma do pedido em view(lang).
  // base/clientId/unit existem para os testes (unit = milissegundos por segundo de intervalo).
  constructor(onToken,{base='https://github.com',clientId=OAUTH_CLIENT_ID,unit=1000}={}){Object.assign(this,{onToken,base,clientId,unit,flow:null});}
  get available(){return !!this.clientId;}
@@ -77,33 +98,34 @@ export class DeviceLogin{
   try{r=await fetch(this.base+route,{method:'POST',headers:{Accept:'application/json','Content-Type':'application/x-www-form-urlencoded','User-Agent':'Briar-Git-Client'},body:new URLSearchParams(params),signal:AbortSignal.timeout(20000)});}
   catch{throw new GitError('Não foi possível falar com o GitHub. Verifique a internet.',502);}
   let data=null;try{data=await r.json();}catch{}
-  if(!data||(!r.ok&&!data.error))throw new GitError(`O GitHub respondeu com erro ${r.status}.`,502);
+  if(!data||(!r.ok&&!data.error))throw new GitError('O GitHub respondeu com erro {status}.',502,{status:r.status});
   return data;
  }
- async start(){
+ async start(lang){
   if(!this.clientId)throw new GitError('O login pelo navegador não está disponível nesta versão do Briar. Use o GitHub CLI ou um token.');
   this.cancel();
   const d=await this.post('/login/device/code',{client_id:this.clientId,scope:OAUTH_SCOPES});
-  if(d.error||!d.device_code)throw new GitError(explainOAuth(d.error?d:{error:'resposta inválida'}));
+  if(d.error)throw explainOAuth(d);
+  if(!d.device_code)throw new GitError('O GitHub mandou uma resposta inválida para o login.',502);
   const flow={id:randomUUID(),code:String(d.user_code),url:String(d.verification_uri||'https://github.com/login/device'),expiresAt:Date.now()+(Number(d.expires_in)||900)*1000,interval:Math.max(1,Number(d.interval)||5),state:'pending',error:null,timer:null};
   this.flow=flow;
   const next=()=>{flow.timer=setTimeout(poll,flow.interval*this.unit);flow.timer.unref?.();};
-  const fail=message=>{flow.state='error';flow.error=message;};
+  const fail=error=>{flow.state='error';flow.error=error;};
   const poll=async()=>{
    if(this.flow!==flow||flow.state!=='pending')return;
-   if(Date.now()>flow.expiresAt)return fail('O código expirou. Clique em Entrar com o GitHub de novo.');
+   if(Date.now()>flow.expiresAt)return fail(new GitError('O código expirou. Clique em Entrar com o GitHub de novo.'));
    let t;
    try{t=await this.post('/login/oauth/access_token',{client_id:this.clientId,device_code:d.device_code,grant_type:'urn:ietf:params:oauth:grant-type:device_code'});}
    catch{if(this.flow===flow)next();return;} // rede oscilou: tenta de novo no próximo intervalo
    if(this.flow!==flow)return;
-   if(t.access_token){try{await this.onToken(String(t.access_token));if(this.flow===flow)flow.state='done';}catch(e){fail(e.message||String(e));}return;}
+   if(t.access_token){try{await this.onToken(String(t.access_token));if(this.flow===flow)flow.state='done';}catch(e){fail(e instanceof Error?e:new Error(String(e)));}return;}
    if(t.error==='authorization_pending')return next();
    if(t.error==='slow_down'){flow.interval=Math.max(flow.interval+5,Number(t.interval)||0);return next();}
    fail(explainOAuth(t));
   };
   next();
-  return this.view();
+  return this.view(lang);
  }
- view(){const f=this.flow;return f?{state:f.state,code:f.code,url:f.url,expiresAt:f.expiresAt,error:f.error}:{state:'idle'};}
+ view(lang){const f=this.flow;return f?{state:f.state,code:f.code,url:f.url,expiresAt:f.expiresAt,error:f.error?errorText(f.error,lang):null}:{state:'idle'};}
  cancel(){if(this.flow){clearTimeout(this.flow.timer);this.flow=null;}return this.view();}
 }

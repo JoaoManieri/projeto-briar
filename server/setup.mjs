@@ -13,6 +13,7 @@ import {createHash} from 'node:crypto';
 import path from 'node:path';
 import os from 'node:os';
 import {GitError} from './git.mjs';
+import {msg,tr,errorText} from './i18n.mjs';
 const exec=promisify(execFile);
 const isWin=process.platform==='win32';
 const quiet={timeout:15000,windowsHide:true,encoding:'utf8'};
@@ -58,31 +59,39 @@ export async function gitIdentity(){
  const [name,email]=await Promise.all([get('user.name'),get('user.email')]);
  return {name,email};
 }
-export async function setGitIdentity({name,email}={}){
+// Nome e e-mail limpos e conferidos (também usado para o nome/e-mail de um repositório só).
+export function checkIdentity({name,email}={}){
  const n=typeof name==='string'?name.trim():'',m=typeof email==='string'?email.trim():'';
  if(!n||n.length>200||/[\0\r\n<>]/.test(n))throw new GitError('Informe um nome válido.');
  if(m.length>254||!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(m))throw new GitError('Informe um e-mail válido.');
- await exec('git',['config','--global','user.name',n],{...quiet,cwd:os.tmpdir()});
- await exec('git',['config','--global','user.email',m],{...quiet,cwd:os.tmpdir()});
+ return {name:n,email:m};
+}
+export async function setGitIdentity(input){
+ const {name,email}=checkIdentity(input);
+ await exec('git',['config','--global','user.name',name],{...quiet,cwd:os.tmpdir()});
+ await exec('git',['config','--global','user.email',email],{...quiet,cwd:os.tmpdir()});
  return gitIdentity();
 }
 
 // Instalação em segundo plano; a interface acompanha por GET /api/setup.
+// phase: texto em português marcado com msg() (com {variáveis} em vars); error: o Error. Os dois saem no
+// idioma do pedido em view(lang).
 export class GitInstaller{
- constructor(){this.state={running:false,phase:'',percent:null,error:null,done:false};this.wingetFailed=false;}
- view(){return {...this.state};}
- async start(){
-  if(this.state.running)return this.view();
-  if((await findGit()).installed){this.state={running:false,phase:'',percent:null,error:null,done:true};return this.view();}
+ constructor(){this.state={running:false,phase:'',vars:null,percent:null,error:null,done:false};this.wingetFailed=false;}
+ view(lang){const s=this.state;return {running:s.running,phase:tr(s.phase,lang,s.vars),percent:s.percent,error:s.error?errorText(s.error,lang):null,done:s.done};}
+ async start(lang){
+  if(this.state.running)return this.view(lang);
+  if((await findGit()).installed){this.state={running:false,phase:'',vars:null,percent:null,error:null,done:true};return this.view(lang);}
   const base=await installPlan();
   // Se o winget já falhou (sem rede, permissão negada…), o próximo clique usa o instalador oficial.
   const plan=base.method==='winget'&&this.wingetFailed?{...base,method:'download'}:base;
-  if(!plan.method)throw new GitError(plan.command?`Instale pelo terminal: ${plan.command}`:'Instale o Git pelo site git-scm.com/downloads.');
-  this.state={running:true,phase:'Preparando…',percent:null,error:null,done:false};
-  const set=patch=>Object.assign(this.state,patch);
+  if(!plan.method)throw plan.command?new GitError('Instale pelo terminal: {command}',400,{command:plan.command}):new GitError('Instale o Git pelo site git-scm.com/downloads.');
+  this.state={running:true,phase:msg('Preparando…'),vars:null,percent:null,error:null,done:false};
+  // Fase nova sem vars apaga as da fase anterior.
+  const set=patch=>Object.assign(this.state,'phase' in patch?{vars:null}:{},patch);
   (async()=>{
    if(plan.method==='winget'){
-    set({phase:'Instalando pelo winget… confirme a permissão de administrador do Windows.'});
+    set({phase:msg('Instalando pelo winget… confirme a permissão de administrador do Windows.')});
     try{await exec('winget',['install','--id','Git.Git','-e','--source','winget','--silent','--accept-package-agreements','--accept-source-agreements'],{windowsHide:true,timeout:20*60000});}catch{}
     // Não emenda outra tentativa sozinho: se a pessoa negou a permissão, um segundo pedido seria chato.
     if(!(await findGit()).installed){this.wingetFailed=true;throw new GitError('O winget não conseguiu instalar o Git (sem permissão de administrador ou sem acesso à loja). Clique em Instalar o Git de novo para usar o instalador oficial do Git for Windows.');}
@@ -90,22 +99,22 @@ export class GitInstaller{
    else if(plan.method==='download')await officialInstaller(set);
    else{
     const [bin,args]=linuxManager();
-    set({phase:'Instalando… digite a senha do sistema na janela que abrir.'});
+    set({phase:msg('Instalando… digite a senha do sistema na janela que abrir.')});
     try{await exec(PKEXEC,[bin,...args],{timeout:20*60000});}
-    catch(e){throw new GitError(e.code===126||e.code===127?`A instalação foi cancelada. Para instalar pelo terminal: ${plan.command}`:`A instalação falhou. Tente pelo terminal: ${plan.command}`);}
+    catch(e){throw e.code===126||e.code===127?new GitError('A instalação foi cancelada. Para instalar pelo terminal: {command}',400,{command:plan.command}):new GitError('A instalação falhou. Tente pelo terminal: {command}',400,{command:plan.command});}
    }
    const git=await findGit();
    if(!git.installed)throw new GitError('A instalação terminou, mas o Git não foi encontrado. Feche e abra o Briar de novo.');
-   set({running:false,done:true,phase:`Git ${git.version} instalado.`,percent:100});
-  })().catch(e=>set({running:false,error:e.message||String(e),phase:''}));
-  return this.view();
+   set({running:false,done:true,phase:msg('Git {version} instalado.'),vars:{version:git.version},percent:100});
+  })().catch(e=>set({running:false,error:e instanceof Error?e:new Error(String(e)),phase:''}));
+  return this.view(lang);
  }
 }
 
 // Instalador oficial do Git for Windows (Releases de git-for-windows/git). Antes de rodar, confere o
 // SHA-256 publicado pelo GitHub e a assinatura digital do arquivo.
 async function officialInstaller(set){
- set({phase:'Procurando a versão mais nova do Git…',percent:null});
+ set({phase:msg('Procurando a versão mais nova do Git…'),percent:null});
  let rel;
  try{const r=await fetch('https://api.github.com/repos/git-for-windows/git/releases/latest',{headers:{Accept:'application/vnd.github+json','User-Agent':'Briar-Git-Client'},signal:AbortSignal.timeout(20000)});if(!r.ok)throw new Error();rel=await r.json();}
  catch{throw new GitError('Não foi possível consultar a versão do Git. Verifique a internet ou instale pelo site git-scm.com.');}
@@ -116,17 +125,17 @@ async function officialInstaller(set){
  const file=path.join(dir,asset.name);
  try{
   const res=await fetch(asset.browser_download_url,{headers:{'User-Agent':'Briar-Git-Client'},signal:AbortSignal.timeout(30*60000)});
-  if(!res.ok||!res.body)throw new GitError(`O download do Git falhou (erro ${res.status}).`);
+  if(!res.ok||!res.body)throw new GitError('O download do Git falhou (erro {status}).',400,{status:res.status});
   const total=Number(res.headers.get('content-length'))||asset.size||0;
   const hash=createHash('sha256');let got=0;
-  set({phase:`Baixando o Git ${rel.tag_name||''}…`.replace(' …','…'),percent:0});
+  set(rel.tag_name?{phase:msg('Baixando o Git {version}…'),vars:{version:String(rel.tag_name)},percent:0}:{phase:msg('Baixando o Git…'),percent:0});
   await pipeline(Readable.fromWeb(res.body),new Transform({transform(chunk,_e,cb){hash.update(chunk);got+=chunk.length;if(total)set({percent:Math.min(99,Math.floor(got*100/total))});cb(null,chunk);}}),createWriteStream(file));
   const sha=hash.digest('hex');
   if(typeof asset.digest==='string'&&asset.digest.startsWith('sha256:')&&asset.digest.slice(7).toLowerCase()!==sha)throw new GitError('O arquivo baixado não confere com o publicado pelo Git for Windows. Tente de novo.');
-  set({phase:'Instalando… confirme a permissão de administrador do Windows.',percent:null});
+  set({phase:msg('Instalando… confirme a permissão de administrador do Windows.'),percent:null});
   // Caminho pelo ambiente, nunca no texto do script.
   const script="$ErrorActionPreference='Stop';$f=$env:BRIAR_GIT_SETUP;if((Get-AuthenticodeSignature -LiteralPath $f).Status -ne 'Valid'){exit 90};try{$p=Start-Process -FilePath $f -ArgumentList '/VERYSILENT','/NORESTART','/NOCANCEL','/SP-','/SUPPRESSMSGBOXES' -Verb RunAs -Wait -PassThru}catch{exit 91};exit $p.ExitCode";
   try{await exec('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command',script],{windowsHide:true,timeout:20*60000,env:{...process.env,BRIAR_GIT_SETUP:file}});}
-  catch(e){throw new GitError(e.code===90?'A assinatura digital do instalador do Git não é válida. Nada foi instalado.':e.code===91?'O Windows não deu permissão de administrador, então o Git não foi instalado.':`O instalador do Git terminou com erro${typeof e.code==='number'?` (código ${e.code})`:''}.`);}
+  catch(e){throw e.code===90?new GitError('A assinatura digital do instalador do Git não é válida. Nada foi instalado.'):e.code===91?new GitError('O Windows não deu permissão de administrador, então o Git não foi instalado.'):typeof e.code==='number'?new GitError('O instalador do Git terminou com erro (código {code}).',400,{code:e.code}):new GitError('O instalador do Git terminou com erro.');}
  }finally{await rm(dir,{recursive:true,force:true}).catch(()=>{});}
 }

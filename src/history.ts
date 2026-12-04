@@ -1,5 +1,5 @@
 export type HistoryFile = {path:string; additions:number; deletions:number};
-export type Commit = {sha:string; parents:string[]; message:string; author:string; date:string; files?:HistoryFile[]};
+export type Commit = {sha:string; parents:string[]; message:string; author:string; email?:string; date:string; files?:HistoryFile[]};
 export type Branch = {name:string; sha:string};
 export type History = {repository:string; defaultBranch:string; branches:Branch[]; tags:Branch[]; commits:Commit[]};
 export const palette = ["#5BD6B0","#8E8CFF","#FFA94D","#5AA9FF","#F27FB8","#D9C85A","#9FD86B"];
@@ -58,4 +58,25 @@ export function layoutGraph(commits:Commit[], seed?:string|null):GraphLayout {
     ?{fromRow:e.fromRow,fromCol:e.fromCol,toRow:e.fromRow+1,toCol:e.fromCol,via:e.via,dangling:true,dashed:true}
     :{fromRow:e.fromRow,fromCol:e.fromCol,toRow:rowOf.get(e.parent)!,toCol:cols.get(e.parent)!,via:e.via,dangling:false,dashed:e.dashed});
   return {rows,cols,rowOf,edges,width};
+}
+export type LaneGeometry = {xs:number[]; open:number; step:number};
+/**
+ * Posição x de cada raia na coluna do grafo. As raias que cabem ficam com o espaço normal (`lane`);
+ * as que ficariam escondidas à direita se recolhem numa faixa estreita (`packed`) colada à borda,
+ * a `edge` dela, e a última raia aberta guarda `gap` da primeira recolhida. Quanto mais a coluna
+ * estreita, mais raias entram na faixa; se nem a primeira couber aberta, todas ficam recolhidas.
+ * `open` é quantas raias, da esquerda para a direita, continuam abertas; `step`, o espaço das recolhidas.
+ */
+export function laneGeometry(lanes:number, width:number, o:{left:number; lane:number; packed:number; gap:number; edge:number}):LaneGeometry {
+  const {left,lane,packed,gap,edge}=o;
+  const at=(f:(c:number)=>number)=>Array.from({length:lanes},(_,c)=>f(c));
+  if(lanes<=1){const x=Math.min(left,width/2);return {xs:at(()=>x),open:lanes,step:packed};}
+  if(left+(lanes-1)*lane+gap<=width)return {xs:at(c=>left+c*lane),open:lanes,step:packed};
+  for(let open=lanes-1;open>=1;open--){
+    const last=left+(open-1)*lane,first=width-edge-(lanes-1-open)*packed;
+    if(first-last>=gap)return {xs:at(c=>c<open?left+c*lane:width-edge-(lanes-1-c)*packed),open,step:packed};
+  }
+  const step=Math.min(packed,Math.max(0,(width-2*edge)/(lanes-1)));
+  const start=Math.max(edge,Math.min(left,width-edge-(lanes-1)*step));
+  return {xs:at(c=>start+c*step),open:0,step};
 }

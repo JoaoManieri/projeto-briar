@@ -4,8 +4,14 @@ import {realpath,stat,readFile,lstat,readlink,writeFile} from 'node:fs/promises'
 import path from 'node:path';
 import {homedir} from 'node:os';
 import {createHash} from 'node:crypto';
+import {fill,msg,tr} from './i18n.mjs';
 const exec=promisify(execFile);
-export class GitError extends Error {constructor(message,status=400){super(message);this.status=status;}}
+// message é o texto em português (a chave da tradução). Com vars, é um modelo com {nome}: o erro guarda
+// modelo e valores para o servidor traduzir antes de preencher (server/i18n.mjs).
+export class GitError extends Error {constructor(message,status=400,vars){super(vars?fill(message,vars):message);this.status=status;if(vars){this.template=message;this.vars=vars;}}}
+// Resultado de uma ação com mensagem para a interface, no mesmo esquema do GitError: message em português
+// e, com partes variáveis, o modelo e os valores (fora do JSON) para o servidor traduzir ao responder.
+export function reply(text,vars,extra){const out={...extra,message:fill(text,vars)};if(vars)Object.defineProperties(out,{template:{value:text},vars:{value:vars}});return out;}
 // Soma pares de configuração ao ambiente sem apagar os que já existem (GIT_CONFIG_COUNT/KEY/VALUE).
 // Diferente de `git -c`, não aparece na lista de processos e não fica gravado no .git/config.
 export function withConfig(env,pairs){const n=Number(env.GIT_CONFIG_COUNT)||0;const next={...env,GIT_CONFIG_COUNT:String(n+pairs.length)};pairs.forEach(([k,v],i)=>{next[`GIT_CONFIG_KEY_${n+i}`]=k;next[`GIT_CONFIG_VALUE_${n+i}`]=v;});return next;}
@@ -26,7 +32,7 @@ export class GitRepository {
  async git(args,{allow=[0],timeout=30000,audit=false,env={},literal=true}={}){
   const command='git '+args.map(s=>/^[\w@{}.:/=-]+$/.test(s)?s:JSON.stringify(s)).join(' ');
   try{const r=await exec('git',[...(literal?['--literal-pathspecs']:[]),'-C',this.root,'--no-pager',...args],{encoding:'utf8',maxBuffer:16*1024*1024,timeout,env:await this.envFor(args,env)});if(audit)this.record(command,r.stdout||r.stderr,true);return r.stdout;
-  }catch(e){if(allow.includes(e.code))return e.stdout||'';const output=(e.stderr||e.stdout||e.message||'Git falhou.').slice(0,12000);if(audit)this.record(command,output,false);throw new GitError(e.killed?'O Git excedeu o tempo limite. Verifique a autenticação no terminal.':output,409);}
+  }catch(e){if(allow.includes(e.code))return e.stdout||'';const output=(e.stderr||e.stdout||e.message||msg('O Git falhou.')).slice(0,12000);if(audit)this.record(command,output,false);throw e.killed?new GitError('O Git excedeu o tempo limite. Verifique a autenticação no terminal.',409):new GitError(output,409);}
  }
  async envFor(args,extra={}){
   const env={...process.env,GIT_TERMINAL_PROMPT:'0',GIT_PAGER:'cat',LC_ALL:'C',...extra};
@@ -47,20 +53,22 @@ export class GitRepository {
   read(worktree);read(index);return out;
  }
  async indexFingerprint(){return createHash('sha256').update(await this.git(['ls-files','--stage','-z'])).digest('hex');}
- async status(){
+ // lang: idioma dos textos do Briar no meio dos dados (stash sem mensagem, erro do fetch automático).
+ async status(lang){
   const [files,branch,head,refs,indexFingerprint,remotes]=await Promise.all([this.files(),this.git(['branch','--show-current']),this.head(),this.refs(),this.indexFingerprint(),this.git(['remote'])]);
   let upstream=null,ahead=0,behind=0,remote=null;
   if(head){try{upstream=(await this.git(['rev-parse','--abbrev-ref','--symbolic-full-name','@{upstream}'])).trim();const values=(await this.git(['rev-list','--left-right','--count',`HEAD...${upstream}`])).trim().split(/\s+/);ahead=Number(values[0]);behind=Number(values[1]);remote=(await this.git(['config','--get',`branch.${branch.trim()}.remote`],{allow:[0,1]})).trim()||null;}catch{upstream=null;}}
   const stats=await this.lineStats(files);for(const f of files){const n=stats.get(f.path);if(n)Object.assign(f,n);}
   const fetchDate=await this.fetchDate();
-  const [merging,stashes]=await Promise.all([this.mergeState(),this.stashes()]);
+  const [merging,stashes]=await Promise.all([this.mergeState(),this.stashes(lang)]);
   const lastTag=(await this.git(['for-each-ref','--sort=-creatordate','--count=1','--format=%(refname:strip=2)','refs/tags/'])).trim()||null;
-  return {root:this.root,lastTag,branch:branch.trim()||null,head,files,merging,branches:refs.branches,tags:refs.tags,upstream,ahead,behind,remote,remotes:remotes.trim().split('\n').filter(Boolean),lastFetch:fetchDate,autoFetchError:this.auto.error,stashes,indexFingerprint,conflicted:files.some(f=>f.conflicted),audit:this.audit};
+  return {root:this.root,lastTag,branch:branch.trim()||null,head,files,merging,branches:refs.branches,tags:refs.tags,upstream,ahead,behind,remote,remotes:remotes.trim().split('\n').filter(Boolean),lastFetch:fetchDate,autoFetchError:tr(this.auto.error,lang),stashes,indexFingerprint,conflicted:files.some(f=>f.conflicted),audit:this.audit};
  }
- async history(){
-  const format='%H%x00%P%x00%an%x00%aI%x00%B%x00';const head=await this.head();if(!head)return {repository:path.basename(this.root),defaultBranch:(await this.git(['branch','--show-current'])).trim()||'main',branches:[],tags:[],commits:[],truncated:false};
+ // lang: idioma dos textos que o Briar põe no lugar de autor ou mensagem vazios.
+ async history(lang){
+  const format='%H%x00%P%x00%an%x00%ae%x00%aI%x00%B%x00';const head=await this.head();if(!head)return {repository:path.basename(this.root),defaultBranch:(await this.git(['branch','--show-current'])).trim()||'main',branches:[],tags:[],commits:[],truncated:false};
   const [all,current,refs,branch]=await Promise.all([this.git(['log','--exclude=refs/stash','--all','--topo-order','-n','300',`--format=${format}`]),this.git(['log','HEAD','--topo-order','-n','300',`--format=${format}`]),this.refs(),this.git(['branch','--show-current'])]);
-  const commits=new Map();for(const raw of [all,current]){const parts=raw.split('\0');for(let i=0;i<parts.length-5;i+=5){const [id,parents,author,date,message]=parts.slice(i,i+5);const sha=id.trim();if(sha)commits.set(sha,{sha,parents:parents.split(' ').filter(Boolean),author:author||'Autor desconhecido',date,message:message.trim()||'(sem mensagem)'});}}
+  const unknown=tr(msg('Autor desconhecido'),lang),empty=tr(msg('(sem mensagem)'),lang);const commits=new Map();for(const raw of [all,current]){const parts=raw.split('\0');for(let i=0;i<parts.length-6;i+=6){const [id,parents,author,email,date,message]=parts.slice(i,i+6);const sha=id.trim();if(sha)commits.set(sha,{sha,parents:parents.split(' ').filter(Boolean),author:author||unknown,email:email.trim().toLowerCase(),date,message:message.trim()||empty});}}
   const list=[...commits.values()];return {repository:path.basename(this.root),defaultBranch:branch.trim()||'HEAD',branches:refs.branches.filter(b=>commits.has(b.sha)),tags:refs.tags.filter(t=>commits.has(t.sha)),commits:list,truncated:list.some(c=>c.parents.some(p=>!commits.has(p)))};
  }
  async verifyFiles(paths,staged=false){if(!Array.isArray(paths)||!paths.length||paths.length>2000||paths.some(p=>typeof p!=='string'||!p||p.includes('\0')))throw new GitError('Selecione arquivos válidos.');const files=await this.files();for(const p of paths){if(!files.some(f=>f.path===p&&(staged?f.staged:f.unstaged)))throw new GitError('O estado dos arquivos mudou. Atualize e tente novamente.',409);}return files;}
@@ -83,15 +91,15 @@ export class GitRepository {
   await this.git(['stash','push','--include-untracked','-m',label,'--',...targets],{audit:true});
   const stash=await this.stashTop();
   if(!stash||stash===before)throw new GitError('O Git não encontrou alterações para descartar nesses arquivos.',409);
-  return {stash,count:names.length,message:`${names.length===1?names[0]+' descartado':names.length+' arquivos descartados'}. Dá para desfazer.`};
+  return names.length===1?reply(msg('{name} descartado. Dá para desfazer.'),{name:names[0]},{stash,count:1}):reply(msg('{n} arquivos descartados. Dá para desfazer.'),{n:names.length},{stash,count:names.length});
  });}
  // ---- Stashes ----
  // Lista na ordem do Git (stash@{0} é o mais recente). As ações recebem o hash, não o índice: se outro
  // stash for criado entre a tela e o clique, o índice muda, o hash não.
- async stashes(){
+ async stashes(lang){
   const raw=await this.git(['stash','list','--format=%H%x00%P%x00%aI%x00%gs%x00'],{allow:[0,128]});const parts=raw.split('\0');const list=[];
   for(let i=0;i+3<parts.length;i+=4){const sha=parts[i].trim();if(!sha)continue;const parents=parts[i+1].trim().split(' ').filter(Boolean);const subject=parts[i+3];const m=/^(?:WIP on|On) ([^:]*): (.*)$/s.exec(subject);
-   list.push({sha,index:list.length,base:parents[0]||null,untracked:parents.length>2,date:parts[i+2],branch:m?m[1]:null,message:(m?m[2]:subject).trim()||'(sem mensagem)'});}
+   list.push({sha,index:list.length,base:parents[0]||null,untracked:parents.length>2,date:parts[i+2],branch:m?m[1]:null,message:(m?m[2]:subject).trim()||tr(msg('(sem mensagem)'),lang)});}
   return list;
  }
  async stashRef(sha){if(typeof sha!=='string'||!/^[a-f0-9]{40,64}$/.test(sha))throw new GitError('Stash inválido.');const st=(await this.stashes()).find(x=>x.sha===sha);if(!st)throw new GitError('Esse stash não existe mais. Atualize a tela.',409);return {...st,ref:`stash@{${st.index}}`};}
@@ -102,11 +110,11 @@ export class GitRepository {
   const files=await this.files();
   if(files.some(f=>f.conflicted))throw new GitError('Resolva os conflitos antes de fazer stash.',409);
   if(staged&&!files.some(f=>f.staged))throw new GitError('Não há nada em Staged para guardar.');
-  if(!files.some(f=>untracked||!f.untracked))throw new GitError(files.length?'Só há arquivos novos (não rastreados): marque "Incluir arquivos novos".':'Não há alterações para guardar.');
+  if(!files.some(f=>untracked||!f.untracked))throw files.length?new GitError('Só há arquivos novos (não rastreados): marque "Incluir arquivos novos".'):new GitError('Não há alterações para guardar.');
   const before=await this.stashTop();
   await this.git(['stash','push',...(staged?['--staged']:untracked?['--include-untracked']:[]),...(message.trim()?['-m',message.trim()]:[])],{audit:true,literal:false}); // sem caminhos; com --literal-pathspecs o -u ignora os arquivos novos
   if(await this.stashTop()===before)throw new GitError('O Git não encontrou alterações para guardar.',409);
-  return {message:'Alterações guardadas no stash.'};
+  return {message:msg('Alterações guardadas no stash.')};
  });}
  // Aplica o stash (com o que estava em Staged de volta em Staged, quando dá). Com pop, apaga o stash
  // só se tudo voltou sem conflito; havendo conflito ele fica guardado, como no git stash pop.
@@ -120,30 +128,30 @@ export class GitRepository {
    let list=await conflicted();
    if(!list.length&&/--index|conflicts in index/i.test(e.message)){try{output=await this.git(['stash','apply',st.ref],{audit:true});}catch(e2){list=await conflicted();if(!list.length)throw e2;e=e2;}}
    else if(!list.length)throw e;
-   if(list.length)return {conflicts:list,message:`O stash entrou com conflito em ${list.length} ${list.length===1?'arquivo':'arquivos'}.${pop?' Ele continua guardado.':''}`};
+   if(list.length){const n=list.length;const text=n===1?(pop?msg('O stash entrou com conflito em {n} arquivo. Ele continua guardado.'):msg('O stash entrou com conflito em {n} arquivo.')):(pop?msg('O stash entrou com conflito em {n} arquivos. Ele continua guardado.'):msg('O stash entrou com conflito em {n} arquivos.'));return reply(text,{n},{conflicts:list});}
   }
   if(pop){st=await this.stashRef(sha);await this.git(['stash','drop',st.ref],{audit:true});}
-  return {conflicts:[],message:pop?'Stash aplicado e removido.':'Stash aplicado. Ele continua guardado.',output};
+  return {conflicts:[],message:pop?msg('Stash aplicado e removido.'):msg('Stash aplicado. Ele continua guardado.'),output};
  });}
- async stashDrop({sha}={}){return this.mutate(async()=>{const st=await this.stashRef(sha);await this.git(['stash','drop',st.ref],{audit:true});return {message:'Stash apagado.'};});}
+ async stashDrop({sha}={}){return this.mutate(async()=>{const st=await this.stashRef(sha);await this.git(['stash','drop',st.ref],{audit:true});return {message:msg('Stash apagado.')};});}
  // Desfaz o "apagar stash": o commit do stash continua no repositório por um tempo e volta à lista.
  async stashRestore({sha,message}={}){return this.mutate(async()=>{
   if(typeof sha!=='string'||!/^[a-f0-9]{40,64}$/.test(sha))throw new GitError('Stash inválido.');
-  if((await this.stashes()).some(x=>x.sha===sha))return {message:'O stash já está na lista.'};
+  if((await this.stashes()).some(x=>x.sha===sha))return {message:msg('O stash já está na lista.')};
   if((await this.git(['cat-file','-t',sha],{allow:[0,128]})).trim()!=='commit')throw new GitError('Esse stash não pode mais ser recuperado.',409);
   await this.git(['stash','store','-m',typeof message==='string'&&message.trim()?message.trim().slice(0,500):'Stash recuperado',sha],{audit:true});
-  return {message:'Stash recuperado.'};
+  return {message:msg('Stash recuperado.')};
  });}
  // Cria uma branch no commit em que o stash foi feito, troca para ela e aplica o stash ali (sem conflito).
  async stashBranch({sha,name}={}){return this.mutate(async()=>{
   const clean=typeof name==='string'?name.trim():'';
   if(!clean||clean.startsWith('-'))throw new GitError('Informe um nome de branch.');
   await this.git(['check-ref-format','--branch',clean]).catch(()=>{throw new GitError('Nome de branch inválido.');});
-  if((await this.refs()).branches.some(b=>!b.remote&&b.name===clean))throw new GitError(`Já existe uma branch ${clean}.`);
+  if((await this.refs()).branches.some(b=>!b.remote&&b.name===clean))throw new GitError('Já existe uma branch {name}.',400,{name:clean});
   if((await this.files()).some(f=>!f.untracked))throw new GitError('Guarde ou faça commit das alterações atuais antes: a branch nova começa limpa.',409);
   const st=await this.stashRef(sha);
   await this.git(['stash','branch',clean,st.ref],{audit:true});
-  return {message:`Branch ${clean} criada com as alterações do stash.`};
+  return reply(msg('Branch {name} criada com as alterações do stash.'),{name:clean});
  });}
  async stashFiles(sha){
   const st=await this.stashRef(sha);const files=new Map();
@@ -152,11 +160,11 @@ export class GitRepository {
   if(st.untracked)read(await this.git(['show','--format=','--numstat','-z',`${st.sha}^3`]),true);
   return {files:[...files.values()]};
  }
- async stashDiff(sha,filename){
+ async stashDiff(sha,filename,lang){
   const st=await this.stashRef(sha);
   let out=st.base?await this.git(['diff','--no-ext-diff','--no-textconv',st.base,st.sha,'--',filename]):'';
   if(!out&&st.untracked)out=await this.git(['show','--format=','--no-ext-diff','--no-textconv',`${st.sha}^3`,'--',filename]);
-  return out.length>250000?out.slice(0,250000)+'\n[diff truncado em 250 KB]':out||'Nenhuma diferença textual neste arquivo.';
+  return out.length>250000?out.slice(0,250000)+'\n'+tr(msg('[diff truncado em 250 KB]'),lang):out||tr(msg('Nenhuma diferença textual neste arquivo.'),lang);
  }
  async stashTop(){return (await this.git(['rev-parse','--verify','--quiet','refs/stash'],{allow:[0,1]})).trim()||null;}
  async undoDiscard(stash){return this.mutate(async()=>{
@@ -165,9 +173,9 @@ export class GitRepository {
   const n=list.indexOf(stash);
   if(n<0)throw new GitError('Esse descarte não está mais no stash.',409);
   try{await this.git(['stash','apply','--index',`stash@{${n}}`],{audit:true});}
-  catch(e){throw new GitError('Não deu para restaurar automaticamente: os arquivos mudaram depois do descarte. As alterações continuam guardadas no stash ("Briar: descartado …"); use git stash apply quando quiser.\n\n'+e.message,409);}
+  catch(e){throw new GitError('Não deu para restaurar automaticamente: os arquivos mudaram depois do descarte. As alterações continuam guardadas no stash ("Briar: descartado …"); use git stash apply quando quiser.\n\n{output}',409,{output:e.message});}
   await this.git(['stash','drop',`stash@{${n}}`],{audit:true});
-  return {message:'Descarte desfeito: as alterações voltaram.'};
+  return {message:msg('Descarte desfeito: as alterações voltaram.')};
  });}
  async commit({message,expectedHead,expectedIndex}){return this.mutate(async()=>{
   if(typeof message!=='string'||!message.trim()||message.length>10000||message.includes('\0'))throw new GitError('Escreva uma mensagem de commit (até 10.000 caracteres).');
@@ -184,8 +192,8 @@ export class GitRepository {
   if(s.merging)throw new GitError('Conclua ou aborte o merge em andamento antes de trocar de branch.',409);
   if(s.files.some(f=>!f.untracked))throw new GitError('Há alterações locais. Faça commit ou organize os arquivos antes de trocar de branch.',409);
   if(!target.remote){
-   if(target.name===s.branch)return {branch:name,message:`Você já está em ${name}.`};
-   await this.git(['switch','--',name],{audit:true});return {branch:name,message:`Agora em ${name}.`};
+   if(target.name===s.branch)return reply(msg('Você já está em {name}.'),{name},{branch:name});
+   await this.git(['switch','--',name],{audit:true});return reply(msg('Agora em {name}.'),{name},{branch:name});
   }
   const local=this.localNameOf(name,s.remotes);
   if(!local)throw new GitError('Referência remota inválida.');
@@ -193,16 +201,16 @@ export class GitRepository {
   if(!s.branches.some(b=>!b.remote&&b.name===local)){
    await this.git(['check-ref-format','--branch',local]);
    await this.git(['switch','--track','-c',local,remoteRef],{audit:true});
-   return {branch:local,message:`Branch ${local} criada a partir de ${name}.`};
+   return reply(msg('Branch {branch} criada a partir de {name}.'),{branch:local,name},{branch:local});
   }
   if(s.branch!==local)await this.git(['switch','--',local],{audit:true});
   const behind=Number((await this.git(['rev-list','--count',`HEAD..${remoteRef}`])).trim());
-  if(!behind)return {branch:local,message:`Agora em ${local}, em dia com ${name}.`};
+  if(!behind)return reply(msg('Agora em {branch}, em dia com {name}.'),{branch:local,name},{branch:local});
   if(await this.isAncestor('HEAD',remoteRef)){
    await this.git(['merge','--ff-only',remoteRef],{audit:true});
-   return {branch:local,message:`Agora em ${local}, atualizada com ${behind} ${behind===1?'commit':'commits'} de ${name}.`};
+   return reply(behind===1?msg('Agora em {branch}, atualizada com {n} commit de {name}.'):msg('Agora em {branch}, atualizada com {n} commits de {name}.'),{branch:local,n:behind,name},{branch:local});
   }
-  return {branch:local,warning:true,message:`Agora em ${local}. Ela e ${name} divergiram (${behind} ${behind===1?'commit':'commits'} só no remoto): arraste ${name} sobre ${local} para fazer o merge.`};
+  return reply(behind===1?msg('Agora em {branch}. Ela e {name} divergiram ({n} commit só no remoto): arraste {name} sobre {branch} para fazer o merge.'):msg('Agora em {branch}. Ela e {name} divergiram ({n} commits só no remoto): arraste {name} sobre {branch} para fazer o merge.'),{branch:local,n:behind,name},{branch:local,warning:true});
  }
  localNameOf(name,remotes){const r=[...remotes].sort((a,b)=>b.length-a.length).find(r=>name.startsWith(r+'/'));return r?name.slice(r.length+1):'';}
  async isAncestor(a,b){try{await this.git(['merge-base','--is-ancestor',a,b]);return true;}catch{return false;}}
@@ -221,7 +229,7 @@ export class GitRepository {
    const remote=await this.fetchRemote();if(!remote)return {skipped:'no-remote'};
    const before=await this.git(['for-each-ref','--format=%(refname) %(objectname)','refs/remotes/','refs/tags/']);
    try{await this.git(['fetch','--prune','--',remote],{timeout:30000,env:{SSH_ASKPASS_REQUIRE:'never',GCM_INTERACTIVE:'never',GIT_ASKPASS:'',SSH_ASKPASS:''}});}
-   catch(e){this.auto.failedAt=Date.now();this.auto.error=e.message.trim().split('\n').filter(Boolean).pop()||'Falha no fetch automático.';return {error:this.auto.error};}
+   catch(e){this.auto.failedAt=Date.now();this.auto.error=e.message.trim().split('\n').filter(Boolean).pop()||msg('Falha no fetch automático.');return {error:this.auto.error};}
    this.lastFetch=new Date().toISOString();this.auto.failedAt=0;this.auto.error=null;
    const after=await this.git(['for-each-ref','--format=%(refname) %(objectname)','refs/remotes/','refs/tags/']);
    return {fetched:true,changed:before!==after};
@@ -266,7 +274,7 @@ export class GitRepository {
   const clean=await this.validBranchName(name);
   const s=await this.status();
   if(s.merging)throw new GitError('Conclua ou aborte o merge em andamento primeiro.',409);
-  if(s.branches.some(b=>!b.remote&&b.name===clean))throw new GitError(`A branch ${clean} já existe.`);
+  if(s.branches.some(b=>!b.remote&&b.name===clean))throw new GitError('A branch {name} já existe.',400,{name:clean});
   let start=s.head;
   if(from){if(typeof from!=='string'||!/^[a-f0-9]{40,64}$/.test(from))throw new GitError('Commit de origem inválido.');start=from;}
   if(!start)throw new GitError('Crie o primeiro commit antes de criar branches.');
@@ -294,18 +302,19 @@ export class GitRepository {
   if(!local||local.sha===sha)return null;
   return await this.isAncestor(local.sha,sha)?local:null;
  }
+ // Devolve quantos commits a branch andou.
  async moveBranch(local,sha,label){
   const n=Number((await this.git(['rev-list','--count',`${local.sha}..${sha}`])).trim());
   // update-ref com o valor antigo: se a branch mudou nesse meio-tempo, o Git recusa em vez de perder commits.
   await this.git(['update-ref','-m',`Briar: fast-forward até ${label}`,'refs/heads/'+local.name,sha,local.sha],{audit:true});
-  return `${local.name} avançou ${n} ${n===1?'commit':'commits'} até ${label} (fast-forward).`;
+  return n;
  }
  async mergePreview({branch,into}={}){
   const {s,target}=await this.resolveRef(branch);
   if(!s.head)throw new GitError('Não há commits nesta branch.');
   const dest=await this.mergeDestination(s,into);
   if(!dest.name)throw new GitError('Selecione uma branch (não HEAD destacado) como destino.');
-  if(!target.remote&&target.name===dest.name)throw new GitError(`${target.name} já é o destino. Para levar ${target.name} ao remoto, use Push.`);
+  if(!target.remote&&target.name===dest.name)throw new GitError('{name} já é o destino. Para levar {name} ao remoto, use Push.',400,{name:target.name});
   const ff=await this.ffInPlace(s,dest,target.sha);
   if(ff){const n=Number((await this.git(['rev-list','--count',`${ff.sha}..${target.sha}`])).trim());return {branch:target.name,current:s.branch,into:dest.name,needsCheckout:false,intoRemote:dest.remote,incoming:n,fastForward:true,inPlace:true,conflicts:[]};}
   const incoming=(await this.git(['rev-list','--count',`${dest.ref}..${target.sha}`])).trim();
@@ -324,7 +333,7 @@ export class GitRepository {
   if(!dest.name)throw new GitError('Selecione uma branch (não HEAD destacado) antes do merge.');
   if(!target.remote&&target.name===dest.name)throw new GitError('Não é possível fazer merge de uma branch nela mesma.');
   const ff=await this.ffInPlace(s,dest,target.sha);
-  if(ff){const message=await this.moveBranch(ff,target.sha,target.name);return {output:'',conflicts:[],into:dest.name,fastForward:true,message:message+` Você continua em ${s.branch||'HEAD'}.`};}
+  if(ff){const n=await this.moveBranch(ff,target.sha,target.name);return reply(n===1?msg('{branch} avançou {n} commit até {to} (fast-forward). Você continua em {current}.'):msg('{branch} avançou {n} commits até {to} (fast-forward). Você continua em {current}.'),{branch:ff.name,n,to:target.name,current:s.branch||'HEAD'},{output:'',conflicts:[],into:dest.name,fastForward:true});}
   // Branch atual atrás, na mesma linha: --ff-only funciona com WIP (o Git só recusa se for sobrescrever algum arquivo).
   if(dest.name===s.branch&&await this.isAncestor('HEAD',target.sha)){const output=await this.git(['merge','--ff-only',ref],{audit:true,timeout:60000});return {output,conflicts:[],into:dest.name,fastForward:true};}
   if(s.files.some(f=>!f.untracked))throw new GitError('Faça commit das alterações locais antes do merge.',409);
@@ -334,17 +343,18 @@ export class GitRepository {
  });}
  async fastForward({branch,to}={}){return this.mutate(async()=>{
   const s=await this.status();
+  const advanced=n=>reply(n===1?msg('{branch} avançou {n} commit até {to} (fast-forward).'):msg('{branch} avançou {n} commits até {to} (fast-forward).'),{branch,n,to});
   const local=s.branches.find(b=>!b.remote&&b.name===branch);if(!local)throw new GitError('Branch local não encontrada.');
   const target=s.branches.find(b=>b.name===to);if(!target)throw new GitError('Referência de destino não encontrada.');
-  if(local.sha===target.sha)return {message:`${branch} já está em ${to}.`};
-  if(!await this.isAncestor(local.sha,target.sha))throw new GitError(`${branch} e ${to} divergiram: não dá fast-forward. Faça merge.`,409);
+  if(local.sha===target.sha)return reply(msg('{branch} já está em {to}.'),{branch,to});
+  if(!await this.isAncestor(local.sha,target.sha))throw new GitError('{branch} e {to} divergiram: não dá fast-forward. Faça merge.',409,{branch,to});
   if(branch===s.branch){
    if(s.merging)throw new GitError('Conclua ou aborte o merge em andamento primeiro.',409);
    const n=Number((await this.git(['rev-list','--count',`HEAD..${target.sha}`])).trim());
    await this.git(['merge','--ff-only',target.sha],{audit:true,timeout:60000});
-   return {message:`${branch} avançou ${n} ${n===1?'commit':'commits'} até ${to} (fast-forward).`};
+   return advanced(n);
   }
-  return {message:await this.moveBranch(local,target.sha,to)};
+  return advanced(await this.moveBranch(local,target.sha,to));
  });}
  async abortMerge(){return this.mutate(async()=>{
   if(!await this.mergeState())throw new GitError('Não há merge em andamento.');
@@ -385,33 +395,33 @@ export class GitRepository {
  async createTag({name,sha,message,push=false}={}){return this.mutate(async()=>{
   const clean=await this.validTagName(name);
   const s=await this.status();
-  if(s.tags.some(t=>t.name===clean))throw new GitError(`A tag ${clean} já existe. Escolha outro nome (por exemplo, o próximo número).`,409);
+  if(s.tags.some(t=>t.name===clean))throw new GitError('A tag {name} já existe. Escolha outro nome (por exemplo, o próximo número).',409,{name:clean});
   if(typeof sha!=='string'||!/^[a-f0-9]{40,64}$/.test(sha))throw new GitError('Commit da tag inválido.');
   await this.git(['cat-file','-e',sha+'^{commit}']).catch(()=>{throw new GitError('Commit da tag não encontrado.');});
   if(message!==undefined&&(typeof message!=='string'||message.length>10000||message.includes('\0')))throw new GitError('Mensagem da tag inválida.');
   const text=(message||'').trim();
   await this.git(text?['tag','-a','-m',text,'--',clean,sha]:['tag','--',clean,sha],{audit:true});
-  if(!push)return {message:`Tag ${clean} criada (só local).`};
+  if(!push)return reply(msg('Tag {name} criada (só local).'),{name:clean});
   const remote=this.defaultRemote(s);
   try{await this.git(['push','--',remote,`refs/tags/${clean}`],{audit:true,timeout:120000});}
-  catch(e){throw new GitError(`A tag ${clean} foi criada aqui, mas o push para ${remote} falhou. Tente de novo pelo botão direito na tag → Push.\n\n${e.message}`,409);}
-  return {message:`Tag ${clean} criada e enviada para ${remote}.`};
+  catch(e){throw new GitError('A tag {name} foi criada aqui, mas o push para {remote} falhou. Tente de novo pelo botão direito na tag → Push.\n\n{output}',409,{name:clean,remote,output:e.message});}
+  return reply(msg('Tag {name} criada e enviada para {remote}.'),{name:clean,remote});
  });}
  async pushTag(name){return this.mutate(async()=>{
   const s=await this.status();
   if(!s.tags.some(t=>t.name===name))throw new GitError('Tag não encontrada.');
   const remote=this.defaultRemote(s);
   await this.git(['push','--',remote,`refs/tags/${name}`],{audit:true,timeout:120000});
-  return {message:`Tag ${name} enviada para ${remote}.`};
+  return reply(msg('Tag {name} enviada para {remote}.'),{name,remote});
  });}
  async deleteTag({name,local=false,remote=false}={}){return this.mutate(async()=>{
   if(!local&&!remote)throw new GitError('Escolha onde apagar a tag.');
   const s=await this.status();
   if(typeof name!=='string'||!s.tags.some(t=>t.name===name))throw new GitError('Tag não encontrada.');
-  const done=[];
-  if(remote){const r=this.defaultRemote(s);await this.git(['push','--',r,`:refs/tags/${name}`],{audit:true,timeout:120000});done.push(`no ${r}`);}
-  if(local){await this.git(['tag','-d','--',name],{audit:true});done.push('local');}
-  return {message:`Tag ${name} apagada (${done.join(' e ')}).`};
+  let r=null;
+  if(remote){r=this.defaultRemote(s);await this.git(['push','--',r,`:refs/tags/${name}`],{audit:true,timeout:120000});}
+  if(local)await this.git(['tag','-d','--',name],{audit:true});
+  return r&&local?reply(msg('Tag {name} apagada (no {remote} e local).'),{name,remote:r}):r?reply(msg('Tag {name} apagada (no {remote}).'),{name,remote:r}):reply(msg('Tag {name} apagada (local).'),{name});
  });}
  // Apaga a branch local, a remota ou as duas. Se os commits dela não estiverem em nenhuma outra
  // branch (local ou remota), recusa sem "force" para não perder trabalho.
@@ -434,21 +444,20 @@ export class GitRepository {
    if(full){const rr=s.remotes.find(r=>full.startsWith(r+'/'));const rb=s.branches.find(b=>b.remote&&b.name===full);if(rb)remote={remote:rr,name:full.slice(rr.length+1),full,sha:rb.sha};}
   }
   const delLocal=scope!=='remote',delRemote=scope!=='local';
-  if(delLocal&&!local)throw new GitError(`Não existe branch local ${entry.remote?branch.slice(branch.indexOf('/')+1):branch}.`);
-  if(delRemote&&!remote)throw new GitError(`A branch ${branch} não existe no remoto (faça fetch se acabou de ser criada).`);
-  if(delLocal&&local.name===s.branch)throw new GitError(`${local.name} é a branch atual. Faça checkout de outra branch antes de apagá-la.`,409);
+  if(delLocal&&!local)throw new GitError('Não existe branch local {name}.',400,{name:entry.remote?branch.slice(branch.indexOf('/')+1):branch});
+  if(delRemote&&!remote)throw new GitError('A branch {name} não existe no remoto (faça fetch se acabou de ser criada).',400,{name:branch});
+  if(delLocal&&local.name===s.branch)throw new GitError('{name} é a branch atual. Faça checkout de outra branch antes de apagá-la.',409,{name:local.name});
   if(delRemote&&remote.name.startsWith('-'))throw new GitError('Nome de branch inválido.');
   if(!force){
    const gone=new Set([...(delLocal?['refs/heads/'+local.name]:[]),...(delRemote?['refs/remotes/'+remote.full]:[])]);
    for(const sha of new Set([delLocal&&local.sha,delRemote&&remote.sha].filter(Boolean))){
     const holders=(await this.git(['for-each-ref','--contains',sha,'--format=%(refname)','refs/heads/','refs/remotes/'])).split('\n').filter(r=>r&&!r.endsWith('/HEAD')&&!gone.has(r));
-    if(!holders.length&&!(s.head&&await this.isAncestor(sha,'HEAD')))throw new GitError(`Os commits de ${branch} não estão em nenhuma outra branch: apagar faria perder esse trabalho. Faça merge antes, ou marque "Apagar mesmo assim".`,409);
+    if(!holders.length&&!(s.head&&await this.isAncestor(sha,'HEAD')))throw new GitError('Os commits de {name} não estão em nenhuma outra branch: apagar faria perder esse trabalho. Faça merge antes, ou marque "Apagar mesmo assim".',409,{name:branch});
    }
   }
-  const done=[];
-  if(delRemote){await this.git(['push','--',remote.remote,`:refs/heads/${remote.name}`],{audit:true,timeout:120000});done.push(remote.full);}
-  if(delLocal){await this.git(['branch','-D','--',local.name],{audit:true});done.push(`${local.name} (local)`);}
-  return {message:`Apagada: ${done.join(' e ')}.`};
+  if(delRemote)await this.git(['push','--',remote.remote,`:refs/heads/${remote.name}`],{audit:true,timeout:120000});
+  if(delLocal)await this.git(['branch','-D','--',local.name],{audit:true});
+  return delRemote&&delLocal?reply(msg('Apagada: {remote} e {local} (local).'),{remote:remote.full,local:local.name}):delRemote?reply(msg('Apagada: {remote}.'),{remote:remote.full}):reply(msg('Apagada: {local} (local).'),{local:local.name});
  });}
  async push(){return this.mutate(async()=>{
   const s=await this.status();
@@ -465,14 +474,16 @@ export class GitRepository {
   if(!remote||remote.startsWith('-'))throw new GitError('Este clone não tem remoto configurado.');
   return this.git(['push','--set-upstream','--',remote,`refs/heads/${s.branch}:refs/heads/${s.branch}`],{audit:true,timeout:120000});
  });}
- async diff({path:filename,staged=false,sha,stash=false}){
+ // lang: idioma dos avisos que vão no lugar do diff (arquivo binário, grande demais…). O nome do arquivo
+ // entra com fill(), sem passar pelo dicionário.
+ async diff({path:filename,staged=false,sha,stash=false},lang){
   if(typeof filename!=='string'||filename.length>2000||filename.includes('\0'))throw new GitError('Caminho inválido.');
-  if(stash)return this.stashDiff(sha,filename);
+  if(stash)return this.stashDiff(sha,filename,lang);
   if(sha){if(!/^[a-f0-9]{40,64}$/.test(sha))throw new GitError('Hash inválido.');const h=await this.history();if(!h.commits.some(c=>c.sha===sha))throw new GitError('Commit fora do histórico carregado.');const result=await this.git(['show','--format=','--no-ext-diff','--no-textconv',sha,'--',filename]);return result.slice(0,250000);}
   const files=await this.files(),f=files.find(f=>f.path===filename);if(!f)throw new GitError('Arquivo não está mais na lista de alterações.');
-  if(f.conflicted){const target=path.resolve(this.root,filename);if(!target.startsWith(this.root+path.sep))throw new GitError('Arquivo fora do repositório.');let b;try{const actual=await realpath(target);if(!actual.startsWith(this.root+path.sep))throw new Error();b=await readFile(actual);}catch{return 'O arquivo foi removido em um dos lados do merge. Escolha a sua versão ou a versão deles.';}if(b.length>250000)return 'Arquivo maior que 250 KB. Resolva o conflito no seu editor.';return b.includes(0)?'Arquivo binário em conflito. Escolha a sua versão ou a versão deles.':b.toString('utf8');}
-  if(f.untracked){const target=path.resolve(this.root,filename);if(!target.startsWith(this.root+path.sep))throw new GitError('Arquivo fora do repositório.');const info=await lstat(target);if(info.isSymbolicLink())return `Novo link simbólico: ${filename}\n→ ${await readlink(target)}`;const actual=await realpath(target);if(!actual.startsWith(this.root+path.sep))throw new GitError('Arquivo aponta para fora do repositório.');if(info.size>250000)return 'Arquivo novo maior que 250 KB. Abra-o no seu editor para revisar.';const b=await readFile(target);return b.includes(0)?'Arquivo binário novo. Revise no aplicativo apropriado.':`Arquivo novo: ${filename}\n\n${b.toString('utf8')}`;}
-  const out=await this.git(['diff','--no-ext-diff','--no-textconv',...(staged?['--cached']:[]),'--',filename]);return out.length>250000?out.slice(0,250000)+'\n[diff truncado em 250 KB]':out||'Nenhuma diferença textual nesta seleção.';
+  if(f.conflicted){const target=path.resolve(this.root,filename);if(!target.startsWith(this.root+path.sep))throw new GitError('Arquivo fora do repositório.');let b;try{const actual=await realpath(target);if(!actual.startsWith(this.root+path.sep))throw new Error();b=await readFile(actual);}catch{return tr(msg('O arquivo foi removido em um dos lados do merge. Escolha a sua versão ou a versão deles.'),lang);}if(b.length>250000)return tr(msg('Arquivo maior que 250 KB. Resolva o conflito no seu editor.'),lang);return b.includes(0)?tr(msg('Arquivo binário em conflito. Escolha a sua versão ou a versão deles.'),lang):b.toString('utf8');}
+  if(f.untracked){const target=path.resolve(this.root,filename);if(!target.startsWith(this.root+path.sep))throw new GitError('Arquivo fora do repositório.');const info=await lstat(target);if(info.isSymbolicLink())return fill(tr(msg('Novo link simbólico: {name}'),lang),{name:filename})+`\n→ ${await readlink(target)}`;const actual=await realpath(target);if(!actual.startsWith(this.root+path.sep))throw new GitError('Arquivo aponta para fora do repositório.');if(info.size>250000)return tr(msg('Arquivo novo maior que 250 KB. Abra-o no seu editor para revisar.'),lang);const b=await readFile(target);return b.includes(0)?tr(msg('Arquivo binário novo. Revise no aplicativo apropriado.'),lang):fill(tr(msg('Arquivo novo: {name}'),lang),{name:filename})+`\n\n${b.toString('utf8')}`;}
+  const out=await this.git(['diff','--no-ext-diff','--no-textconv',...(staged?['--cached']:[]),'--',filename]);return out.length>250000?out.slice(0,250000)+'\n'+tr(msg('[diff truncado em 250 KB]'),lang):out||tr(msg('Nenhuma diferença textual nesta seleção.'),lang);
  }
  async commitFiles(sha){if(!/^[a-f0-9]{40,64}$/.test(sha))throw new GitError('Hash inválido.');const h=await this.history();const commit=h.commits.find(c=>c.sha===sha);if(!commit)throw new GitError('Commit fora do histórico carregado.');if(commit.parents.length>1)return {files:[],merge:true};const raw=await this.git(['diff-tree','--root','--no-commit-id','--numstat','-r','-z',sha]);const files=[];const parts=raw.split('\0');for(let i=0;i<parts.length;i++){const row=parts[i].split('\t');if(row.length<3)continue;let filename=row.slice(2).join('\t');if(!filename){i++;filename=parts[++i];}files.push({path:filename,additions:Number(row[0])||0,deletions:Number(row[1])||0,binary:row[0]==='-'});}return {files,merge:false};}
 }

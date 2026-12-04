@@ -1,0 +1,257 @@
+import {useEffect,useState,type ReactNode} from 'react';
+import {Check,CircleAlert,FileCog,GitGraph,Languages,LoaderCircle,Lock,LogOut,Pencil,Plus,Search,Settings,Trash2,UserRound,X} from 'lucide-react';
+import {api} from './api';
+import {GitHubConnect,GitHubMark,sourceLabel,type GitHubStatus} from './GitHub';
+import type {Prefs} from './prefs';
+import {LANGS,detectLang,msg,t,tx} from './i18n';
+
+type Entry={key:string;value:string;multi:boolean};
+type Scope='global'|'local';
+type Section='graph'|'identity'|'remote'|'git'|'language';
+type Identity={name:string;email:string};
+type Suggest={name:string|null;emails:{email:string;noreply?:boolean;primary?:boolean}[]};
+
+const SECTIONS:[Section,string,ReactNode][]=[
+  ['graph',msg('Grafo'),<GitGraph size={15}/>],
+  ['identity',msg('Nome e e-mail'),<UserRound size={15}/>],
+  ['remote',msg('GitHub e remoto'),<GitHubMark size={14}/>],
+  ['git','Git',<FileCog size={15}/>],
+  ['language',msg('Idioma'),<Languages size={15}/>],
+];
+const COLUMNS:[keyof Prefs['columns']|null,string][]=[['refs',msg('Branch / Tag')],[null,msg('Grafo')],[null,msg('Mensagem')],['author',msg('Autor')],['date',msg('Data')],['sha','SHA']];
+const value=(list:Entry[]|null,key:string)=>list?.find(e=>e.key===key.toLowerCase())?.value??'';
+const isTrue=(v:string)=>/^(true|yes|on|1)$/i.test(v);
+const SECRET=/token|password|passwd|secret|extraheader|authorization/i;
+const isWindows=navigator.userAgent.includes('Windows');
+
+// Configurações gerais do Git com nome em português. '' = padrão do Git (a chave sai do arquivo).
+type Curated={key:string;title:string;desc:string;kind:'text'|'bool'|'select';options?:[string,string][];placeholder?:string};
+const CURATED:Curated[]=[
+  {key:'init.defaultBranch',title:msg('Branch inicial de repositórios novos'),desc:msg('Nome da primeira branch quando um repositório é criado com git init.'),kind:'text',placeholder:msg('master (padrão do Git)')},
+  {key:'core.autocrlf',title:msg('Fim de linha'),desc:msg('Conversão entre CRLF (Windows) e LF ao tirar arquivos do repositório e ao commitar.'),kind:'select',options:[['true',msg('Converter (comum no Windows)')],['input',msg('Só ao commitar (CRLF → LF)')],['false',msg('Nunca converter')]]},
+  {key:'pull.rebase',title:msg('git pull com branches divergentes'),desc:msg('Vale para o git pull no terminal. No Briar, o Pull só avança a branch e, se ela divergiu, oferece o Pull com merge.'),kind:'select',options:[['false','Merge'],['true','Rebase']]},
+  {key:'fetch.prune',title:msg('Limpar branches remotas apagadas'),desc:msg('No fetch do terminal, tira as origin/… que não existem mais no remoto. O fetch do Briar já faz isso.'),kind:'bool'},
+  {key:'push.autoSetupRemote',title:msg('Criar a branch no remoto no primeiro push'),desc:msg('No terminal, git push de uma branch nova já cria a branch no remoto e passa a acompanhá-la, como o Push do Briar.'),kind:'bool'},
+  {key:'rerere.enabled',title:msg('Lembrar resoluções de conflito'),desc:msg('Se o mesmo conflito aparecer de novo, o Git reaplica a resolução que você já fez (rerere).'),kind:'bool'},
+  ...(isWindows?[{key:'core.longpaths',title:msg('Caminhos longos no Windows'),desc:msg('Permite arquivos com caminho de mais de 260 caracteres.'),kind:'bool'} as Curated]:[]),
+];
+
+function Switch({on,onChange,label,disabled}:{on:boolean;onChange:(v:boolean)=>void;label:string;disabled?:boolean}){
+  return <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} className={`switch ${on?'on':''}`} onClick={()=>onChange(!on)}><span/></button>;
+}
+function Row({title,desc,children}:{title:ReactNode;desc?:ReactNode;children?:ReactNode}){
+  return <div className="set-row"><div className="set-text"><b>{title}</b>{desc&&<span>{desc}</span>}</div>{children&&<div className="set-control">{children}</div>}</div>;
+}
+function Seg<T extends string|number>({value,options,onChange,label}:{value:T;options:[T,ReactNode][];onChange:(v:T)=>void;label:string}){
+  return <div className="seg" role="radiogroup" aria-label={label}>{options.map(([v,text])=><button key={String(v)} type="button" role="radio" aria-checked={value===v} className={value===v?'on':''} onClick={()=>{if(value!==v)onChange(v);}}>{text}</button>)}</div>;
+}
+
+// Nome e e-mail com sugestões da conta do GitHub. Remonta (key) quando o valor gravado muda.
+function IdentityForm({initial,suggest,onSave}:{initial:Identity;suggest:Suggest|null;onSave:(id:Identity)=>Promise<boolean>}){
+  const [name,setName]=useState(initial.name),[email,setEmail]=useState(initial.email),[busy,setBusy]=useState(false);
+  const changed=name.trim()!==initial.name||email.trim()!==initial.email;
+  async function submit(e:React.FormEvent){e.preventDefault();setBusy(true);try{await onSave({name:name.trim(),email:email.trim()});}finally{setBusy(false);}}
+  return <form className="identity-form" onSubmit={submit}>
+    <div className="clone-grid identity-grid">
+      <label className="field"><span>{t('Nome')}</span><input value={name} onChange={e=>setName(e.target.value)} placeholder={t('Seu nome')} autoComplete="name" spellCheck={false}/></label>
+      <label className="field"><span>{t('E-mail')}</span><input value={email} onChange={e=>setEmail(e.target.value)} placeholder={t('voce@exemplo.com')} autoComplete="email" spellCheck={false}/></label>
+    </div>
+    {!!suggest?.emails.length&&<div className="chips" aria-label={t('E-mails da sua conta do GitHub')}>{suggest.emails.map(e=><button type="button" key={e.email} className={`chip ${email.trim()===e.email?'on':''}`} onClick={()=>setEmail(e.email)} title={e.email}>{e.noreply?t('Privado (noreply do GitHub)'):e.email}{e.primary&&<span className="muted"> · {t('principal')}</span>}</button>)}</div>}
+    <div className="connect-actions"><button className="btn primary sm" type="submit" disabled={busy||!changed||!name.trim()||!email.trim()}><Check size={13}/>{busy?t('Salvando…'):t('Salvar')}</button>{changed&&<button type="button" className="btn ghost sm" onClick={()=>{setName(initial.name);setEmail(initial.email);}}>{t('Desfazer')}</button>}</div>
+  </form>;
+}
+
+// Campo de texto que grava ao sair dele ou com Enter; Esc volta ao valor gravado. Vazio = padrão do Git.
+function TextSetting({saved,placeholder,label,onSave}:{saved:string;placeholder?:string;label:string;onSave:(v:string)=>Promise<boolean>}){
+  const [text,setText]=useState(saved);
+  useEffect(()=>setText(saved),[saved]);
+  const commit=()=>{if(text.trim()!==saved)void onSave(text.trim()).then(ok=>{if(!ok)setText(saved);});};
+  return <input className="set-input" aria-label={label} value={text} placeholder={placeholder} spellCheck={false} onChange={e=>setText(e.target.value)} onBlur={commit} onKeyDown={e=>{if(e.key==='Enter')(e.target as HTMLInputElement).blur();if(e.key==='Escape'){setText(saved);e.stopPropagation();}}}/>;
+}
+
+// Todas as chaves de um arquivo de configuração: filtrar, editar, apagar e criar.
+function ConfigEditor({entries,onSet,onUnset}:{entries:Entry[]|null;onSet:(key:string,value:string)=>Promise<boolean>;onUnset:(key:string)=>Promise<boolean>}){
+  const [filter,setFilter]=useState('');
+  const [editing,setEditing]=useState<Entry|null>(null);
+  const [draft,setDraft]=useState('');
+  const [confirm,setConfirm]=useState<string|null>(null);
+  const [newKey,setNewKey]=useState(''),[newValue,setNewValue]=useState('');
+  const [busy,setBusy]=useState(false);
+  const q=filter.trim().toLowerCase();
+  const shown=(entries||[]).filter(e=>!q||e.key.includes(q)||(!SECRET.test(e.key)&&e.value.toLowerCase().includes(q)));
+  async function run(fn:()=>Promise<boolean>,after:()=>void){setBusy(true);try{if(await fn())after();}finally{setBusy(false);}}
+  if(!entries)return <p className="set-note"><LoaderCircle size={12} className="spinning"/> {t('Lendo a configuração…')}</p>;
+  return <div className="cfg">
+    <label className="cfg-filter"><Search size={13}/><input value={filter} onChange={e=>setFilter(e.target.value)} placeholder={t('Filtrar chaves e valores')} spellCheck={false}/></label>
+    <div className="cfg-list">
+      {!shown.length&&<p className="cfg-empty">{entries.length?t('Nada com esse filtro.'):t('Nenhuma chave neste arquivo ainda.')}</p>}
+      {shown.map((e,i)=>{const secret=SECRET.test(e.key),isEditing=editing?.key===e.key&&!e.multi;return <div key={e.key+'\0'+i} className={`cfg-row ${isEditing?'editing':''}`}>
+        <code className="cfg-key" title={e.key}>{e.key}</code>
+        {isEditing?<form className="cfg-edit" onSubmit={ev=>{ev.preventDefault();void run(()=>onSet(e.key,draft),()=>setEditing(null));}}>
+          <input autoFocus value={draft} onChange={ev=>setDraft(ev.target.value)} spellCheck={false} aria-label={t('Valor de {key}',{key:e.key})} onKeyDown={ev=>{if(ev.key==='Escape'){setEditing(null);ev.stopPropagation();}}}/>
+          <button className="btn primary xs" type="submit" disabled={busy||draft===e.value}>{t('Salvar')}</button><button className="btn ghost xs" type="button" onClick={()=>setEditing(null)}>{t('Cancelar')}</button>
+        </form>
+        :<code className="cfg-value" title={secret?t('Valor escondido: clique no lápis para ver e editar'):e.value}>{secret?'••••••••':e.value||<span className="muted">{t('(vazio)')}</span>}</code>}
+        {!isEditing&&<span className="cfg-actions">
+          <button className="icon-btn" disabled={e.multi||busy} title={e.multi?t('Chave com vários valores: apague e crie de novo'):t('Editar')} aria-label={t('Editar {key}',{key:e.key})} onClick={()=>{setEditing(e);setDraft(e.value);setConfirm(null);}}><Pencil size={13}/></button>
+          {confirm===e.key?<button className="btn danger xs" disabled={busy} onClick={()=>void run(()=>onUnset(e.key),()=>setConfirm(null))}>{e.multi?t('Apagar todos'):t('Apagar')}</button>
+          :<button className="icon-btn" disabled={busy} title={t('Apagar')} aria-label={t('Apagar {key}',{key:e.key})} onClick={()=>setConfirm(e.key)}><Trash2 size={13}/></button>}
+        </span>}
+      </div>;})}
+    </div>
+    <form className="cfg-add" onSubmit={e=>{e.preventDefault();void run(()=>onSet(newKey.trim(),newValue),()=>{setNewKey('');setNewValue('');});}}>
+      <input value={newKey} onChange={e=>setNewKey(e.target.value)} placeholder={t('seção.nome (ex.: core.editor)')} aria-label={t('Nova chave')} spellCheck={false}/>
+      <input value={newValue} onChange={e=>setNewValue(e.target.value)} placeholder={t('valor')} aria-label={t('Valor da nova chave')} spellCheck={false}/>
+      <button className="btn ghost sm" type="submit" disabled={busy||!newKey.trim()}><Plus size={13}/>{t('Adicionar')}</button>
+    </form>
+  </div>;
+}
+
+// Tela de configurações: aberta pela engrenagem da barra superior (ou Ctrl+,) e fechada com Esc.
+// As preferências da interface valem na hora para todas as abas; as do Git são gravadas pelo próprio Git.
+export function SettingsScreen({prefs,onPrefs,repo,onClose}:{prefs:Prefs;onPrefs:(patch:Partial<Prefs>)=>void;repo:{root:string;name:string}|null;onClose:()=>void}){
+  const [section,setSection]=useState<Section>('graph');
+  const [global,setGlobal]=useState<Entry[]|null>(null);
+  const [local,setLocal]=useState<Entry[]|null>(null);
+  const [gh,setGh]=useState<GitHubStatus|null>(null);
+  const [suggest,setSuggest]=useState<Suggest|null>(null);
+  const [localMode,setLocalMode]=useState<'global'|'custom'|null>(null);
+  const [advanced,setAdvanced]=useState<Scope>('global');
+  const [error,setError]=useState('');
+  const [toast,setToast]=useState('');
+  const root=repo?.root;
+
+  useEffect(()=>{
+    api('git-config?scope=global').then(r=>setGlobal(r.entries)).catch(e=>setError((e as Error).message));
+    api('github').then(setGh).catch(()=>{});
+  },[]);
+  useEffect(()=>{setLocal(null);setLocalMode(null);if(root)api('git-config?scope=local',undefined,undefined,root).then(r=>setLocal(r.entries)).catch(()=>{});},[root]);
+  useEffect(()=>{if(!gh?.connected){setSuggest(null);return;}api('github/identity').then(setSuggest).catch(()=>{});},[gh?.connected]);
+  useEffect(()=>{if(toast){const timer=setTimeout(()=>setToast(''),2500);return()=>clearTimeout(timer);}},[toast]);
+
+  // Grava pelo servidor e troca a lista do escopo pela que ele devolve. false = deu erro (aparece embaixo).
+  async function config(op:'set'|'unset'|'identity',scope:Scope,body:object,done=t('Salvo.')){
+    setError('');
+    try{const r=await api('git-config/'+op,{scope,...body},undefined,scope==='local'?root:undefined);(scope==='local'?setLocal:setGlobal)(r.entries);setToast(done);return true;}
+    catch(e){setError((e as Error).message);return false;}
+  }
+  const setKey=(scope:Scope,key:string,v:string)=>v===''?config('unset',scope,{key}):config('set',scope,{key,value:v});
+  async function disconnect(){setError('');try{setGh(await api('github/disconnect',{}));}catch(e){setError((e as Error).message);}}
+
+  const g={name:value(global,'user.name'),email:value(global,'user.email')};
+  const l={name:value(local,'user.name'),email:value(local,'user.email')};
+  const custom=!!(l.name||l.email),mode=localMode??(custom?'custom':'global');
+  const avatar=gh?.user?.avatar?gh.user.avatar+(gh.user.avatar.includes('?')?'&':'?')+'s=64':null;
+
+  const graph=<>
+    <h2>{t('Grafo')}</h2>
+    <p className="set-lead">{t('Como o histórico aparece, em todas as abas.')}</p>
+    <h3>{t('Colunas')}</h3>
+    <div className="col-chips" role="group" aria-label={t('Colunas do grafo')}>{COLUMNS.map(([k,label])=>k
+      ?<button key={label} type="button" aria-pressed={prefs.columns[k]} className={`col-chip ${prefs.columns[k]?'on':''}`} onClick={()=>onPrefs({columns:{...prefs.columns,[k]:!prefs.columns[k]}})}>{prefs.columns[k]?<Check size={12}/>:<span className="col-chip-box"/>}{t(label)}</button>
+      :<span key={label} className="col-chip fixed" title={t('Sempre visível')}><Lock size={11}/>{t(label)}</span>)}</div>
+    <p className="set-note">{t('Grafo e Mensagem ficam sempre. Com a janela estreita, a coluna SHA sai para a mensagem caber; o hash continua no painel do commit.')}</p>
+    <div className="set-group">
+      <Row title={t('Autor dos commits')} desc={prefs.avatars==='photo'
+        ?t('A foto da conta do GitHub ligada ao e-mail do commit ou, sem ela, a do Gravatar. Para isso o Briar consulta esses serviços pela internet; ao Gravatar vai só um código gerado a partir do e-mail. Quem não tem foto fica com as iniciais.')
+        :t('As iniciais do nome, sem consultar nada fora do computador.')}>
+        <Seg label={t('Autor dos commits')} value={prefs.avatars} options={[['initials',t('Iniciais')],['photo',t('Foto')]]} onChange={v=>onPrefs({avatars:v})}/>
+      </Row>
+      <Row title={t('Data')} desc={t('Na coluna Data; passe o mouse para ver a data completa.')}>
+        <Seg label={t('Formato da data')} value={prefs.dates} options={[['absolute',t('11 nov., 15:02')],['relative',t('há 3 h')]]} onChange={v=>onPrefs({dates:v})}/>
+      </Row>
+      <Row title={t('Esmaecer commits fora da branch atual')} desc={t('Os commits que a branch atual não contém ficam mais apagados, e os ícones deles, um pouco menos.')}>
+        <Switch label={t('Esmaecer commits fora da branch atual')} on={prefs.dimOffBranch} onChange={v=>onPrefs({dimOffBranch:v})}/>
+      </Row>
+    </div>
+  </>;
+
+  const identity=<>
+    <h2>{t('Nome e e-mail')}</h2>
+    <p className="set-lead">{t('Vão em cada commit que você fizer. O GitHub usa o e-mail para ligar o commit à sua conta.')}</p>
+    <h3>{t('Em todos os repositórios')}</h3>
+    <div className="set-group pad">
+      {!global?<p className="set-note"><LoaderCircle size={12} className="spinning"/> {t('Lendo a configuração…')}</p>
+      :<IdentityForm key={g.name+'\n'+g.email} initial={g} suggest={suggest} onSave={id=>config('identity','global',id,t('Nome e e-mail salvos.'))}/>}
+    </div>
+    {repo&&<>
+      <h3>{t('Neste repositório')} <span className="set-h3-sub">· {repo.name}</span></h3>
+      <div className="set-group pad">
+        <Seg label={t('Nome e e-mail neste repositório')} value={mode} options={[['global',t('Os mesmos de todos')],['custom',t('Outros só aqui')]]}
+          onChange={async v=>{if(v==='global'&&custom){if(await config('identity','local',{clear:true},t('O repositório voltou a usar o nome e o e-mail de todos.')))setLocalMode(null);}else setLocalMode(v);}}/>
+        {mode==='global'
+          ?<p className="set-note">{tx('Os commits de {repo} saem como <b>{name}</b> <{email}>.',{repo:repo.name,name:g.name||t('(sem nome)'),email:g.email||t('sem e-mail')})}</p>
+          :<><p className="set-note">{t('Útil para separar o e-mail do trabalho do pessoal. Fica gravado só em {repo} (.git/config).',{repo:repo.name})}</p>
+            <IdentityForm key={l.name+'\n'+l.email} initial={custom?l:g} suggest={suggest} onSave={async id=>{const ok=await config('identity','local',id,t('Nome e e-mail de {repo} salvos.',{repo:repo.name}));if(ok)setLocalMode(null);return ok;}}/></>}
+      </div>
+    </>}
+  </>;
+
+  const remote=<>
+    <h2>{t('GitHub e remoto')}</h2>
+    <p className="set-lead">{prefs.avatars==='photo'?t('Conta usada para clonar, fazer fetch, pull e push em https://github.com e achar as fotos dos autores.'):t('Conta usada para clonar, fazer fetch, pull e push em https://github.com.')}</p>
+    <div className="set-group">
+      <Row title={t('Buscar novidades no remoto')} desc={t('Fetch em segundo plano na aba aberta, para mostrar o que chegou no remoto. Desligado, só busca quando você clica em Fetch ou Pull.')}>
+        <Seg label={t('Intervalo da busca automática')} value={prefs.autoFetch} options={[[0,t('Desligado')],[3,'3 min'],[10,'10 min'],[30,'30 min']]} onChange={v=>onPrefs({autoFetch:v})}/>
+      </Row>
+    </div>
+    <h3>{t('Conta do GitHub')}</h3>
+    <div className="set-group pad">
+      {!gh?<p className="set-note"><LoaderCircle size={12} className="spinning"/> {t('Verificando…')}</p>
+      :gh.connected&&gh.user?<div className="set-account">
+          {avatar?<img src={avatar} alt="" width={36} height={36}/>:<span className="set-account-icon"><GitHubMark size={18}/></span>}
+          <div className="set-text"><b>{gh.user.name||gh.user.login}</b><span>@{gh.user.login} · {t('conectado via {source}',{source:sourceLabel(gh.source)})}</span></div>
+          <button className="btn ghost sm" onClick={disconnect}><LogOut size={13}/>{t('Desconectar')}</button>
+        </div>
+      :<GitHubConnect status={gh} onConnected={setGh} onForget={disconnect} intro={t('Conecte para escolher entre os seus repositórios ao clonar, inclusive os privados, e fazer fetch, pull e push sem configurar mais nada.')}/>}
+    </div>
+  </>;
+
+  const git=<>
+    <h2>Git</h2>
+    <p className="set-lead">{t('Configurações do Git para todos os repositórios deste computador (arquivo global, ~/.gitconfig). Valem no Briar e no terminal.')}</p>
+    <div className="set-group">
+      {CURATED.map(c=>{const v=value(global,c.key);return <Row key={c.key} title={t(c.title)} desc={<>{t(c.desc)} <code className="set-key">{c.key}</code></>}>
+        {!global?<LoaderCircle size={13} className="spinning muted"/>
+        :c.kind==='bool'?<Switch label={t(c.title)} on={isTrue(v)} onChange={on=>void setKey('global',c.key,on?'true':'')}/>
+        :c.kind==='select'?<select className="set-input" aria-label={t(c.title)} value={c.options!.some(([o])=>o===v.toLowerCase())?v.toLowerCase():v} onChange={e=>void setKey('global',c.key,e.target.value)}>
+            <option value="">{t('Padrão do Git')}</option>
+            {c.options!.map(([o,label])=><option key={o} value={o}>{t(label)}</option>)}
+            {v&&!c.options!.some(([o])=>o===v.toLowerCase())&&<option value={v}>{v}</option>}
+          </select>
+        :<TextSetting label={t(c.title)} saved={v} placeholder={c.placeholder&&t(c.placeholder)} onSave={text=>setKey('global',c.key,text)}/>}
+      </Row>;})}
+    </div>
+    <h3>{t('Avançado')}</h3>
+    <p className="set-note">{t('Todas as chaves do arquivo, para o que não está acima. As mudanças valem na hora: mexa só no que você conhece.')}</p>
+    {repo&&<Seg label={t('Arquivo de configuração')} value={advanced} options={[['global','Global (~/.gitconfig)'],['local',`${repo.name} (.git/config)`]]} onChange={setAdvanced}/>}
+    <ConfigEditor key={advanced==='local'&&repo?root:'global'} entries={advanced==='local'&&repo?local:global} onSet={(k,v)=>config('set',advanced==='local'&&repo?'local':'global',{key:k,value:v})} onUnset={k=>config('unset',advanced==='local'&&repo?'local':'global',{key:k},t('Chave apagada.'))}/>
+  </>;
+
+  const system=LANGS.find(x=>x.id===detectLang())!;
+  const language=<>
+    <h2>{t('Idioma')}</h2>
+    <p className="set-lead">{t('Idioma das telas e das mensagens do Briar. O que vem direto do Git, como a saída dos comandos, aparece como o Git escreve.')}</p>
+    <div className="lang-list" role="radiogroup" aria-label={t('Idioma')}>
+      {([['auto',t('Automático'),t('Segue o idioma do sistema (agora: {name}).',{name:system.name})],...LANGS.map(x=>[x.id,x.name,null])] as [Prefs['lang'],string,string|null][]).map(([id,name,note])=>
+        <button key={id} type="button" role="radio" aria-checked={prefs.lang===id} className={`lang-option ${prefs.lang===id?'on':''}`} onClick={()=>{if(prefs.lang!==id)onPrefs({lang:id});}}>
+          <span className="lang-radio">{prefs.lang===id&&<Check size={12}/>}</span><span className="set-text"><b>{name}</b>{note&&<span>{note}</span>}</span>
+        </button>)}
+    </div>
+  </>;
+
+  return <div className="settings-wrap">
+    <section className="settings-card" aria-labelledby="settings-title">
+      <nav className="settings-nav" aria-label={t('Seções das configurações')}>
+        <h1 id="settings-title"><Settings size={18}/>{t('Configurações')}</h1>
+        {SECTIONS.map(([id,label,icon])=><button key={id} className={section===id?'on':''} aria-current={section===id?'page':undefined} onClick={()=>setSection(id)}>{icon}{t(label)}</button>)}
+      </nav>
+      <div className="settings-main">
+        <button className="icon-btn settings-close" aria-label={t('Fechar configurações')} title={t('Fechar (Esc)')} onClick={onClose}><X size={16}/></button>
+        {section==='graph'?graph:section==='identity'?identity:section==='remote'?remote:section==='git'?git:language}
+      </div>
+    </section>
+    {error&&<div className="error-toast" role="alert"><CircleAlert size={15}/><span>{error}</span><button aria-label={t('Dispensar erro')} onClick={()=>setError('')}><X size={14}/></button></div>}
+    {toast&&<div className="toast" role="status"><Check size={15}/>{toast}</div>}
+  </div>;
+}

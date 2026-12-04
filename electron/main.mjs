@@ -7,9 +7,12 @@ import {writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {createApp} from '../server/index.mjs';
 import {setupUpdates} from './updater.mjs';
+import {msg,tr,errorText} from '../server/i18n.mjs';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const screenshot=process.env.BRIAR_SCREENSHOT;
+// Idioma do sistema (pt, es, senão en) para o que o processo principal mostra sem passar pela interface.
+const systemLang=()=>{const l=app.getLocale().toLowerCase();return l.startsWith('pt')?'pt':l.startsWith('es')?'es':'en';};
 
 function freePort(preferred){
   return new Promise(resolve=>{
@@ -67,7 +70,7 @@ async function devScreenshot(){
 }
 
 ipcMain.handle('briar:pick-folder',async(_event,options)=>{
-  const title=typeof options?.title==='string'?options.title.slice(0,200):'Escolher o clone Git';
+  const title=typeof options?.title==='string'?options.title.slice(0,200):tr(msg('Escolher o clone Git'),systemLang());
   const defaultPath=typeof options?.defaultPath==='string'?options.defaultPath:undefined;
   const r=await dialog.showOpenDialog(win,{title,defaultPath,properties:['openDirectory','createDirectory']});
   return r.canceled?null:r.filePaths[0]||null;
@@ -77,6 +80,6 @@ if(!screenshot&&!app.requestSingleInstanceLock()){
   app.quit();
 }else{
   app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.focus();}});
-  app.whenReady().then(start).catch(e=>{dialog.showErrorBox('Briar não pôde iniciar',String(e?.message||e));app.quit();});
+  app.whenReady().then(start).catch(e=>{const lang=systemLang();dialog.showErrorBox(tr(msg('Briar não pôde iniciar'),lang),e instanceof Error?errorText(e,lang):String(e));app.quit();});
   app.on('window-all-closed',()=>app.quit());
 }
