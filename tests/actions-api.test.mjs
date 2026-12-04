@@ -59,5 +59,5 @@ test('local Actions API: shared backend auth, repo header isolation, read-only r
  try{
   const restored=JSON.parse(await readFile(configPath,'utf8'));assert.equal(restored.githubActions[roots[0]].notifications,false);
   await post(roots[1],'workspace/open',{path:roots[0]});assert.equal((await get(roots[0],'actions')).settings.notifications,false);
- }finally{await new Promise(resolve=>again.server.close(resolve));await rm(dir,{recursive:true,force:true});}
+ }finally{await new Promise(resolve=>again.server.close(resolve));await rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100});}
 });
