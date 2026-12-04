@@ -6,7 +6,7 @@ import {progressContext,runKey} from './actions-state';
 import {t} from './i18n';
 
 export default function GitHubActionsProgress({root,actions,head,branch,active,onOpen}:{root:string;actions:Actions;head:string|null;branch:string|null;active:boolean;onOpen:(sha:string|null,run?:string|null)=>void}){
- const [selected,setSelected]=useState(''),[collapsed,setCollapsed]=useState(false),uid=useId();
+ const [selected,setSelected]=useState(''),[collapsed,setCollapsed]=useState(true),uid=useId();
  const view=actions.view;
  const context=progressContext(view?.runs||[],view?.repository||null,head,view?.branch||branch,view?.watches||[]);
  const run=context.runs.find(r=>runKey(r)===selected)||context.runs.find(r=>r.status!=='completed')||context.runs[0]||null;

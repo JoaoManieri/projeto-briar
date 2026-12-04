@@ -11,6 +11,17 @@ import {msg} from './i18n';
 export type Release={version:string;date:string;items:string[]};
 
 export const CHANGELOG:Release[]=[
+  {version:'1.0.2',date:'2026-12-04',items:[
+    msg("A barra do GitHub Actions começa recolhida, com o workflow e o estado à vista. Expanda para ver os jobs e o progresso."),
+  ]},
+  {version:'1.0.1',date:'2026-12-04',items:[
+    msg("GitHub Actions na lateral do repositório: acompanhe workflows, veja jobs e passos com falha e abra a execução no GitHub."),
+    msg("Indicadores no grafo mostram as execuções do commit exato, com escolha de remoto para separar o fork do repositório de origem."),
+    msg("Barra flutuante com os jobs reais do workflow como estágios, seus estados e o progresso, incluindo jobs paralelos."),
+    msg("Depois de um push, o Briar acompanha a execução e avisa sobre sucesso ou falha mesmo depois de trocar de aba. Os avisos podem ser desativados por repositório."),
+    msg("Conflict Radar: previsão de conflitos entre branches, com indicadores no grafo e detalhes de arquivos, commits e diferenças, sem alterar o trabalho local."),
+    msg("Botão direito nos arquivos para copiar nomes e caminhos ou localizar o arquivo no explorador."),
+  ]},
   {version:'0.7.1',date:'2026-12-04',items:[
     msg('Novidades de cada versão nas Configurações.'),
     msg('Mensagens longas de commit rolam dentro de uma caixa própria: o autor, as branches e os arquivos continuam à vista.'),
