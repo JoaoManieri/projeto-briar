@@ -662,3 +662,71 @@ select.set-input{appearance:auto;cursor:pointer}
 .news-actions{display:flex;justify-content:flex-end;gap:8px}
 @keyframes news-in{from{opacity:0;transform:translateY(-6px) scale(.97)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.icon-btn.news::after,.news-callout{animation:none}}
+
+/* Conflict Radar */
+.show-radar .center{grid-column:2/-1}
+.radar-nav{display:flex;align-items:center;gap:9px;min-height:34px;margin:0 10px 6px;padding:0 10px;border-radius:9px;color:var(--muted);text-align:left;font-size:13px;flex-shrink:0}
+.radar-nav:hover,.radar-nav.on{color:var(--accent);background:rgba(91,214,176,.12)}
+.radar-indicator{position:relative;display:inline-grid;place-items:center;width:22px;height:22px;flex:none;border-radius:6px;color:var(--danger);z-index:1}
+.radar-indicator:hover,.radar-indicator:focus-visible{background:rgba(255,105,97,.18)}
+.radar-node-warning{stroke:var(--danger);stroke-width:1.6;stroke-dasharray:3 2}
+.side-branch>.radar-indicator{margin-right:4px}
+.row .msg>.radar-indicator{margin-left:4px}
+.radar-panel{display:flex;flex-direction:column;flex:1;min-height:0}
+.radar-header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 16px;border-bottom:1px solid var(--line)}
+.radar-header h1{display:flex;align-items:center;gap:8px;margin:0;font-size:18px;font-weight:650}
+.radar-header h1 svg,.radar-toast>svg{color:var(--accent)}
+.radar-scroll{overflow:auto;flex:1;padding:16px}
+.radar-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 12px}
+.radar-metrics>div,.radar-settings,.radar-result{padding:11px 13px;border:1px solid var(--line-2);border-radius:12px;background:var(--surface)}
+.radar-metrics dt{color:var(--muted);font-size:12px}
+.radar-metrics dd{margin:4px 0 0;font:600 20px var(--mono)}
+.radar-meta,.radar-actions,.radar-fields{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.radar-meta,.radar-note{color:var(--muted);font-size:12px}
+.radar-meta>span,.radar-progress{display:flex;align-items:center;gap:6px}
+.radar-note{margin:12px 0;line-height:1.5}
+.radar-results{display:grid;gap:7px}
+.radar-result{padding:0;min-width:0}
+.radar-summary{display:grid;grid-template-columns:minmax(140px,1.35fr) minmax(135px,.9fr) minmax(120px,1fr) auto 14px;align-items:center;gap:8px 12px;width:100%;padding:11px 13px;text-align:left;border-radius:12px}
+.radar-summary:hover{background:var(--surface)}
+.radar-summary>.expanded{transform:rotate(180deg)}
+.radar-pair,.radar-state,.radar-base{display:flex;align-items:center;gap:7px;min-width:0}
+.radar-pair code{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.radar-pair svg,.radar-state svg{flex:none}
+.radar-state{font-size:12px;color:var(--warn-text)}
+.radar-state.conflict{color:var(--danger)}.radar-state.clean{color:var(--accent)}
+.radar-state.integrated{color:var(--muted)}.radar-state.fast-forward{color:var(--blue)}
+.radar-counts,.radar-summary time,.radar-base,.radar-progress{font-size:12px;color:var(--muted)}
+.radar-details{padding:12px 14px;border-top:1px solid var(--line);min-width:0}
+.radar-base{flex-wrap:wrap;margin:12px 0}
+.radar-base code,.radar-selected code,.radar-files code{overflow-wrap:anywhere;word-break:break-word}
+.radar-settings{margin-bottom:14px}
+.radar-settings h3,.radar-commit-groups h4{margin:0 0 10px;font-size:13px}
+.radar-settings .check{margin:10px 0}
+.radar-fields{align-items:end;margin-bottom:10px}
+.radar-fields .radar-field{flex:1 1 180px;min-width:0;margin:0}
+.radar-field select{width:100%;text-overflow:ellipsis}
+.radar-selected,.radar-files,.radar-commits{list-style:none;padding:0;margin:8px 0}
+.radar-selected li,.radar-files li,.radar-commits li{display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid var(--line);min-width:0}
+.radar-selected li button{margin-left:auto}
+.radar-files li>button{display:flex;align-items:center;gap:8px;flex:1;min-width:0;padding:5px 6px;text-align:left;border-radius:6px}
+.radar-files li>button:hover,.radar-files li>button.on{color:var(--accent);background:rgba(91,214,176,.10)}
+.radar-files li>button>svg{flex:none}
+.radar-files li>span{font-size:12px;color:var(--muted)}
+.radar-commit-groups{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))}
+.radar-commit-groups section{min-width:0}
+.radar-commits{font-size:12px}
+.radar-commits li{align-items:start;overflow-wrap:anywhere}
+.radar-commits small{display:block;color:var(--muted);margin-top:2px}
+.radar-diff .diff-code{max-height:420px;margin-top:9px;border:1px solid var(--line);border-radius:9px;background:rgba(0,0,0,.23)}
+.radar-toast{bottom:65px;max-width:calc(100% - 28px)}
+.radar-toast button:first-of-type{text-align:left}
+@container (max-width:650px){
+  .radar-summary{grid-template-columns:minmax(125px,1fr) minmax(115px,1fr) 14px}
+  .radar-summary .radar-counts{grid-column:1;grid-row:2}
+  .radar-summary time{grid-column:2;grid-row:2}
+  .radar-summary>svg:last-child{grid-column:3;grid-row:1}
+}
+@container (max-width:410px){
+  .radar-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

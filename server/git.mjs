@@ -5,6 +5,7 @@ import path from 'node:path';
 import {homedir} from 'node:os';
 import {createHash} from 'node:crypto';
 import {fill,msg,tr} from './i18n.mjs';
+import {simulateMerge} from './merge-tree.mjs';
 const exec=promisify(execFile);
 // message é o texto em português (a chave da tradução). Com vars, é um modelo com {nome}: o erro guarda
 // modelo e valores para o servidor traduzir antes de preencher (server/i18n.mjs).
@@ -29,10 +30,10 @@ export class GitRepository {
   try{const top=(await repo.git(['rev-parse','--show-toplevel'])).trim();repo.root=await realpath(top);}catch{throw new GitError('Essa pasta não pertence a um repositório Git de trabalho.');}
   return repo;
  }
- async git(args,{allow=[0],timeout=30000,audit=false,env={},literal=true}={}){
+ async git(args,{allow=[0],timeout=30000,audit=false,env={},literal=true,signal,result=false,maxBuffer=16*1024*1024}={}){
   const command='git '+args.map(s=>/^[\w@{}.:/=-]+$/.test(s)?s:JSON.stringify(s)).join(' ');
-  try{const r=await exec('git',[...(literal?['--literal-pathspecs']:[]),'-C',this.root,'--no-pager',...args],{encoding:'utf8',maxBuffer:16*1024*1024,timeout,env:await this.envFor(args,env)});if(audit)this.record(command,r.stdout||r.stderr,true);return r.stdout;
-  }catch(e){if(allow.includes(e.code))return e.stdout||'';const output=(e.stderr||e.stdout||e.message||msg('O Git falhou.')).slice(0,12000);if(audit)this.record(command,output,false);throw e.killed?new GitError('O Git excedeu o tempo limite. Verifique a autenticação no terminal.',409):new GitError(output,409);}
+  try{signal?.throwIfAborted();const r=await exec('git',[...(literal?['--literal-pathspecs']:[]),'-C',this.root,'--no-pager',...args],{encoding:'utf8',maxBuffer,timeout,signal,env:await this.envFor(args,env)});if(audit)this.record(command,r.stdout||r.stderr,true);return result?{...r,code:0}:r.stdout;
+  }catch(e){signal?.throwIfAborted();if(allow.includes(e.code))return result?{code:e.code,stdout:e.stdout||'',stderr:e.stderr||''}:e.stdout||'';const output=(e.stderr||e.stdout||e.message||msg('O Git falhou.')).slice(0,12000);if(audit)this.record(command,output,false);throw e.killed?new GitError('O Git excedeu o tempo limite. Verifique a autenticação no terminal.',409):new GitError(output,409);}
  }
  async envFor(args,extra={}){
   const env={...process.env,GIT_TERMINAL_PROMPT:'0',GIT_PAGER:'cat',LC_ALL:'C',...extra};
@@ -43,7 +44,7 @@ export class GitRepository {
  mutate(fn){const result=this.tail.then(fn);this.tail=result.catch(()=>{});return result;}
  async head(){return (await this.git(['rev-parse','--verify','HEAD'],{allow:[0,128]})).trim()||null;}
  async files(){const raw=await this.git(['status','--porcelain=v1','-z','--untracked-files=all']);const parts=raw.split('\0');const files=[];for(let i=0;i<parts.length;i++){const v=parts[i];if(!v)continue;const index=v[0],worktree=v[1],name=v.slice(3);let oldPath;if(index==='R'||index==='C'||worktree==='R'||worktree==='C')oldPath=parts[++i];files.push({path:name,oldPath,index,worktree,untracked:index==='?'&&worktree==='?',conflicted:['DD','AU','UD','UA','DU','AA','UU'].includes(index+worktree),staged:index!==' '&&index!=='?',unstaged:worktree!==' '||index==='?'});}return files;}
- async refs(){const raw=await this.git(['for-each-ref','--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream:short)%00%(upstream:track,nobracket)','refs/heads/','refs/remotes/','refs/tags/']);const branches=[],tags=[];for(const row of raw.split('\n')){if(!row)continue;const [ref,sha,peeled,upstream,track='']=row.split('\0');if(ref.endsWith('/HEAD'))continue;if(ref.startsWith('refs/tags/'))tags.push({name:ref.slice(10),sha:peeled||sha});else if(ref.startsWith('refs/remotes/'))branches.push({name:ref.slice(13),sha,remote:true});else branches.push({name:ref.slice(11),sha,remote:false,upstream:upstream&&track!=='gone'?upstream:null,ahead:Number(/ahead (\d+)/.exec(track)?.[1]||0),behind:Number(/behind (\d+)/.exec(track)?.[1]||0)});}return {branches,tags};}
+ async refs(){const raw=await this.git(['for-each-ref','--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream:short)%00%(upstream:track,nobracket)%00%(symref)','refs/heads/','refs/remotes/','refs/tags/']);const branches=[],tags=[];for(const row of raw.split('\n')){if(!row)continue;const [ref,sha,peeled,upstream,track='',symbolic]=row.split('\0');if(symbolic&&ref.startsWith('refs/remotes/'))continue;if(ref.startsWith('refs/tags/'))tags.push({name:ref.slice(10),sha:peeled||sha});else if(ref.startsWith('refs/remotes/'))branches.push({name:ref.slice(13),sha,remote:true});else branches.push({name:ref.slice(11),sha,remote:false,upstream:upstream&&track!=='gone'?upstream:null,ahead:Number(/ahead (\d+)/.exec(track)?.[1]||0),behind:Number(/behind (\d+)/.exec(track)?.[1]||0)});}return {branches,tags};}
  // Linhas somadas e removidas por arquivo do WIP (preparado + não preparado), para o painel de alterações.
  // Arquivos novos não rastreados ficam sem contagem; com muitos arquivos a contagem é pulada.
  async lineStats(files){
@@ -317,14 +318,10 @@ export class GitRepository {
   if(!target.remote&&target.name===dest.name)throw new GitError('{name} já é o destino. Para levar {name} ao remoto, use Push.',400,{name:target.name});
   const ff=await this.ffInPlace(s,dest,target.sha);
   if(ff){const n=Number((await this.git(['rev-list','--count',`${ff.sha}..${target.sha}`])).trim());return {branch:target.name,current:s.branch,into:dest.name,needsCheckout:false,intoRemote:dest.remote,incoming:n,fastForward:true,inPlace:true,conflicts:[]};}
-  const incoming=(await this.git(['rev-list','--count',`${dest.ref}..${target.sha}`])).trim();
-  const fastForward=await this.isAncestor(dest.ref,target.sha);
-  let conflicts=[];
-  if(!fastForward&&Number(incoming)>0){
-   const out=await this.git(['merge-tree','--write-tree','--name-only','--no-messages',dest.ref,target.sha],{allow:[0,1]});
-   conflicts=[...new Set(out.split('\n').slice(1).map(l=>l.trim()).filter(Boolean))];
-  }
-  return {branch:target.name,current:s.branch,into:dest.name,needsCheckout:dest.needsCheckout,intoRemote:dest.remote,incoming:Number(incoming),fastForward,conflicts};
+  const destination=(await this.git(['rev-parse','--verify',dest.ref])).trim();
+  const analysis=await simulateMerge(this,target.sha,destination);
+  if(analysis.state==='unrelated')throw new GitError('As branches não têm ancestral comum neste clone.',409);
+  return {branch:target.name,current:s.branch,into:dest.name,needsCheckout:dest.needsCheckout,intoRemote:dest.remote,incoming:analysis.incoming,fastForward:analysis.state==='fast-forward',hasConflicts:analysis.state==='conflict',conflicts:analysis.files.map(f=>f.path)};
  }
  async merge({branch,into}={}){return this.mutate(async()=>{
   let {s,target,ref}=await this.resolveRef(branch);

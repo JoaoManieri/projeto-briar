@@ -55,6 +55,18 @@ The nicest Git GUIs tend to put the essentials behind a sign-in screen and a mon
 - Target branch simply behind on the same line? Briar fast-forwards it — even when it isn't the branch you're on, without a checkout.
 - Double-click any branch to check it out. Double-click a remote branch and Briar switches to your local copy and catches it up.
 
+### Conflict Radar
+
+Open **Conflict Radar** in the repository sidebar. By default, Briar checks what would happen if local and remote-tracking branches were merged into the branch you have checked out, prioritizing local branches. In **Settings**, you can instead compare the current branch, all local branches, or selected remote-tracking branches against a fixed target, or set up custom source → target pairs. Briar suggests a fixed target from the locally known remote default or common branch names. Automatic monitoring and notifications are configurable per repository.
+
+Briar checks committed tips when a repository opens, after a successful fetch or a ref change, and on manual refresh. It reuses results when the compared commits and relevant Git settings match. The radar uses Git's local [merge preview](https://git-scm.com/docs/git-merge-tree) without changing HEAD, the index, the working tree, or branch refs. Remote branches reflect the last fetch. A notification appears when a previously checked pair develops a new or changed conflict.
+
+- Green means Git detected no merge conflicts. Blue means fast-forward is possible. Gray means the destination already contains the source.
+- Red marks a detected conflict in the sidebar and graph. A dashed ring marks the source branch’s tip. Click the triangle to open the analysis and inspect full paths, conflict types, commit authors, common bases, and file diffs.
+- Yellow marks an outdated or unavailable result, an error, or no common ancestor in the local history. A spinner shows a check in progress.
+
+Each check covers at most 40 pairs. Details show up to 200 conflicting files and 50 exclusive commits per side, and large patches may be shortened or unavailable. Shallow or partial clones can lack history or objects needed for a preview. Divergent tips need a Git version that supports modern `merge-tree`. Briar skips simulations that may run external merge drivers or filters. A clean result only covers Git merge conflicts. Review and test the combined code separately. The radar never performs a merge. **Open merge preview** leads to the normal confirmation for an eligible local target.
+
 ### Merge conflicts, side by side
 
 ![Conflict editor showing your version and the incoming version next to each other, with one-click choices](docs/images/conflict-editor.png)
@@ -142,6 +154,8 @@ npm run app     # build the interface and open Briar in a window
 npm run dev     # browser mode with hot reload at http://127.0.0.1:5173
 npm test        # tests run against throwaway repositories
 ```
+
+Pass `npm run dev -- --repo /path/to/clone` to open a clone directly. The dev server reloads Git server code on changes and uses a separate API port so it can run alongside the desktop app.
 
 - `src/` — the interface (React + TypeScript).
 - `server/` — Git operations, calling your system's `git`; cloning, the GitHub account, the first-run setup, Git config and settings.

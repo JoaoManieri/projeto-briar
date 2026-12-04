@@ -8,6 +8,7 @@ import app from '../locales/app.json';
 import screens from '../locales/screens.json';
 import server from '../locales/server.json';
 import changelog from '../locales/changelog.json';
+import radar from '../locales/radar.json';
 
 export type Lang='pt'|'en'|'es';
 export const LANGS:{id:Lang;name:string;locale:string}[]=[
@@ -15,7 +16,7 @@ export const LANGS:{id:Lang;name:string;locale:string}[]=[
   {id:'en',name:'English',locale:'en-US'},
   {id:'es',name:'Español',locale:'es-ES'},
 ];
-const dict=Object.assign({},changelog,server,screens,app,common) as Record<string,string[]>;
+const dict=Object.assign({},changelog,server,screens,app,common,radar) as Record<string,string[]>;
 
 let lang:Lang='pt';
 export const getLang=()=>lang;
