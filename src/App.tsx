@@ -1,9 +1,9 @@
-import {useCallback,useEffect,useId,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
+import {lazy,Suspense,useCallback,useEffect,useId,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import {
   Archive,ArchiveRestore,CloudDownload,FastForward,ArrowDown,ArrowDownToLine,Download,LoaderCircle,RotateCw,ArrowLeft,ArrowUp,ArrowUpToLine,Check,ChevronDown,ChevronRight,ChevronsUpDown,CircleAlert,CircleHelp,Cloud,Copy,ExternalLink,
   FileCode2,Folder,FolderGit2,GitBranch,GitBranchPlus,GitCommitHorizontal,GitMerge,Laptop,LockKeyhole,Maximize2,Minus,Pencil,Plus,
-  RefreshCw,Search,Send,Settings,Settings2,Sparkles,Sprout,Tag,Terminal,Trash2,TriangleAlert,Undo2,X
+  Radar,RefreshCw,Search,Send,Settings,Settings2,Sparkles,Sprout,Tag,Terminal,Trash2,TriangleAlert,Undo2,X
 } from 'lucide-react';
 import {ancestors,laneGeometry,layoutGraph,palette,type History,type Commit} from './history';
 import {api} from './api';
@@ -14,6 +14,10 @@ import {PREFS_DEFAULT,type Prefs} from './prefs';
 import {useAvatars} from './avatars';
 import {dateFormat,detectLang,getLang,locale,msg,relativeFormat,setLang,t,tx,type Lang} from './i18n';
 import {Brand} from './Brand';
+import {RadarIndicator,RadarToast,radarName,radarRef,useConflictRadar} from './ConflictRadar';
+import {DiffCode} from './DiffCode';
+
+const ConflictRadarPanel=lazy(()=>import('./ConflictRadarPanel'));
 
 type FileState={path:string;oldPath?:string;index:string;worktree:string;staged:boolean;unstaged:boolean;untracked:boolean;conflicted:boolean;additions?:number;deletions?:number;binary?:boolean};
 type BranchRef={name:string;sha:string;remote:boolean;upstream?:string|null;ahead?:number;behind?:number};
@@ -31,7 +35,7 @@ function nextTag(last:string|null,existing:string[]){
 type Workspace={tabs:{root:string;name:string}[];active:string|null;recent:{root:string;name:string;open:boolean}[];cloneDir:string;initialError:string};
 type Choice={path:string;staged:boolean;sha?:string;conflicted?:boolean;stash?:boolean};
 type Label={key:string;text:string;local?:string;remote?:string;tag?:boolean;current:boolean;sha:string};
-type Preview={branch:string;current:string|null;into:string;needsCheckout:boolean;intoRemote:boolean;incoming:number;fastForward:boolean;inPlace?:boolean;conflicts:string[]};
+type Preview={branch:string;current:string|null;into:string;needsCheckout:boolean;intoRemote:boolean;incoming:number;fastForward:boolean;inPlace?:boolean;hasConflicts?:boolean;conflicts:string[]};
 type Segment={type:'text';lines:string[]}|{type:'conflict';ours:string[];theirs:string[]};
 type Pick='ours'|'theirs'|'both'|'both-rev';
 type Update={current:string;kind:string;auto:boolean;status:'disabled'|'idle'|'checking'|'none'|'available'|'downloading'|'ready'|'installing'|'error';version?:string;percent?:number;error?:string;detail?:string;checkedAt?:number};
@@ -208,6 +212,9 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onClose,onMeta}:RepoPr
   const search=useRef<HTMLInputElement>(null),scroll=useRef<HTMLDivElement>(null),modal=useRef<HTMLDivElement>(null),busyRef=useRef(false),seq=useRef(0),autoRef=useRef(false),statusRef=useRef<Status|null>(null);
 
   const h=state?.history,s=state?.status;
+  const radar=useConflictRadar(root,active,s?.branches);
+  const [radarOpen,setRadarOpen]=useState(false),[radarSelection,setRadarSelection]=useState<string|null>(null);
+  function openRadar(id:string|null=null){setRadarSelection(id);setRadarOpen(true);}
   const hasWip=!!s&&(s.files.length>0||!!s.merging);
   const graphCommits=useMemo<Commit[]>(()=>{
     const list=h?.commits||[];
@@ -322,7 +329,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onClose,onMeta}:RepoPr
   useEffect(()=>{if(!choice){setDiff('');return;}setDiff(t('Carregando diferenças…'));const c=new AbortController();call('diff',{path:choice.path,staged:choice.staged,sha:choice.sha,stash:choice.stash},c.signal).then(r=>setDiff(r.diff)).catch(e=>{if(e.name!=='AbortError')setDiff(e.message);});return()=>c.abort();},[choice,s?.indexFingerprint]);
   useEffect(()=>{if(choice&&!choice.sha&&s&&!s.files.some(f=>f.path===choice.path))setChoice(null);},[s?.files]);
   useEffect(()=>{if(s?.merging&&!message)setMessage(subject(s.merging.message));},[s?.merging?.message]);
-  useEffect(()=>{if(dialog!=='merge'||!target){setPreview(null);setPreviewError('');return;}setPreview(null);setPreviewError('');const c=new AbortController();call('merge-preview',{branch:target,into:into||undefined},c.signal).then(setPreview).catch(e=>{if(e.name!=='AbortError')setPreviewError(e.message);});return()=>c.abort();},[dialog,target,into,s?.head]);
+  useEffect(()=>{if(dialog!=='merge'||!target){setPreview(null);setPreviewError('');return;}setPreview(null);setPreviewError('');const c=new AbortController();call('merge-preview',{branch:target,into:into||undefined},c.signal).then(setPreview).catch(e=>{if(e.name!=='AbortError')setPreviewError(e.message);});return()=>c.abort();},[dialog,target,into,s?.head,s?.branches.find(b=>b.name===target)?.sha,s?.branches.find(b=>b.name===into)?.sha]);
   // Merge com conflito: abre o primeiro arquivo em conflito ao entrar (inclusive ao reabrir o app).
   useEffect(()=>{const list=s?.files.filter(f=>f.conflicted)||[];if(!s?.merging){autoOpened.current=false;return;}if(list.length&&!autoOpened.current){autoOpened.current=true;setSelected(WIP);setChoice({path:list[0].path,staged:false,conflicted:true});}},[s?.merging,s?.files]);
   useEffect(()=>{setRawConflict(false);},[choice?.path]);
@@ -330,7 +337,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onClose,onMeta}:RepoPr
   function select(id:string,ensure=false){setSelected(id);setStashSel(null);setChoice(null);if(ensure)requestAnimationFrame(()=>scroll.current?.querySelector(`[data-sha="${id}"]`)?.scrollIntoView({block:'nearest',behavior:'smooth'}));}
   function reset(){setHighlight('all');setQuery('');setAuthor('all');}
   function jump(delta:number){const list=rows.filter(c=>matches.has(c.sha));const cur=showWip?WIP:shownCommit?.sha;const i=list.findIndex(c=>c.sha===cur);const next=list[Math.max(0,Math.min(list.length-1,i+delta))];if(next)select(next.sha,true);}
-  useEffect(()=>{function key(e:KeyboardEvent){if(menu&&e.key==='Escape'){setMenu(null);return;}if(!activeRef.current||dialog||(e.target as HTMLElement).closest('input,textarea,select'))return;if(e.key==='/'){e.preventDefault();search.current?.focus();}if(e.key==='Escape'&&choice)setChoice(null);if(e.key==='ArrowDown'){e.preventDefault();jump(1);}if(e.key==='ArrowUp'){e.preventDefault();jump(-1);}}window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);});
+  useEffect(()=>{function key(e:KeyboardEvent){if(menu&&e.key==='Escape'){setMenu(null);return;}if(!activeRef.current||dialog||radarOpen||(e.target as HTMLElement).closest('input,textarea,select'))return;if(e.key==='/'){e.preventDefault();search.current?.focus();}if(e.key==='Escape'&&choice)setChoice(null);if(e.key==='ArrowDown'){e.preventDefault();jump(1);}if(e.key==='ArrowUp'){e.preventDefault();jump(-1);}}window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);});
   useEffect(()=>{if(!dialog)return;const prev=document.activeElement as HTMLElement;const controls=()=>[...(modal.current?.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],input,textarea,select')||[])];(modal.current?.querySelector<HTMLElement>('[data-autofocus]')||controls()[1]||controls()[0])?.focus();const key=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!busyRef.current)setDialog(null);if(e.key==='Tab'){const list=controls(),first=list[0],last=list[list.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}}};window.addEventListener('keydown',key);return()=>{window.removeEventListener('keydown',key);prev?.focus?.();};},[dialog]);
 
   async function action(name:string,body:unknown={},success=t('Operação concluída.')):Promise<any>{
@@ -341,7 +348,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onClose,onMeta}:RepoPr
   }
   function afterMerge(r:any,ok:string){
     const list:string[]=r?.output?.conflicts||[];
-    if(list.length){setToast('');setStashSel(null);setError(list.length===1?t('Conflitos em {n} arquivo. Resolva no painel à direita.',{n:list.length}):t('Conflitos em {n} arquivos. Resolva no painel à direita.',{n:list.length}));setSelected(WIP);setChoice({path:list[0],staged:false,conflicted:true});}
+    if(list.length){setRadarOpen(false);setToast('');setStashSel(null);setError(list.length===1?t('Conflitos em {n} arquivo. Resolva no painel à direita.',{n:list.length}):t('Conflitos em {n} arquivos. Resolva no painel à direita.',{n:list.length}));setSelected(WIP);setChoice({path:list[0],staged:false,conflicted:true});}
     else setToast(ok);
   }
   async function commit(){if(!s)return;const text=message.trim()+(description.trim()?'\n\n'+description.trim():'');if(await action('commit',{message:text,expectedHead:s.head,expectedIndex:s.indexFingerprint},s.merging?t('Merge concluído.'):t('Commit criado.'))){setMessage('');setDescription('');setChoice(null);setSelected('');}}
@@ -452,7 +459,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onClose,onMeta}:RepoPr
   const laneColor=(sha:string)=>{const l=layout.cols.get(sha);return l===undefined?OFF_GRAPH:color(l);};
 
   const branchItem=(b:BranchRef)=>{const cur=!b.remote&&b.name===s.branch;const text=b.remote?b.name.slice(remoteOf(b.name).length+1):b.name;return <div key={b.name} {...dnd(b.name)} onContextMenu={e=>branchMenu(e,b.name)} className={`side-branch ${cur?'current':''} ${highlight===b.name?'highlighted':''} ${dropOn===b.name?'drop':''} ${drag===b.name?'dragging':''}`} style={{'--lane':laneColor(b.sha)} as CSSProperties}>
-    <button className="side-branch-main" title={`${b.name}\n${t('Clique: localizar no grafo · Duplo clique: checkout · Arraste sobre outra branch: merge')}`} onClick={()=>{if(layout.cols.has(b.sha))select(b.sha,true);}} onDoubleClick={()=>openSwitch(b.name)}>
+    <button className="side-branch-main" title={`${b.name}\n${t('Clique: localizar no grafo · Duplo clique: checkout · Arraste sobre outra branch: merge')}`} onClick={()=>{if(layout.cols.has(b.sha)){setRadarOpen(false);select(b.sha,true);}}} onDoubleClick={()=>openSwitch(b.name)}>
       <span className="lane-dot"/><span className="side-branch-name">{text}</span>
       {dropOn===b.name&&drag&&<span className="drop-hint">{t('soltar: merge de {branch}',{branch:drag})}</span>}
       {cur&&s.merging&&conflicts.length>0&&<span className="conflict-badge">{t('CONFLITO')}</span>}
@@ -460,6 +467,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onClose,onMeta}:RepoPr
         :!b.remote&&b.upstream&&(!!b.ahead||!!b.behind)&&<span className="sync-mini" title={t('{behind} atrás e {ahead} à frente de {upstream}',{behind:b.behind||0,ahead:b.ahead||0,upstream:b.upstream})}>{!!b.behind&&<><ArrowDown size={10}/>{b.behind}</>}{!!b.ahead&&<><ArrowUp size={10}/>{b.ahead}</>}</span>}
       {cur&&<Check size={14} strokeWidth={2.6} className="cur-check"/>}
     </button>
+    <RadarIndicator rows={radar.byBranch.get(radarRef(b))} open={openRadar}/>
     <span className="side-actions">
       <button title={highlight===b.name?t('Remover destaque'):t('Destacar no grafo')} onClick={()=>setHighlight(highlight===b.name?'all':b.name)}><Search size={12}/></button>
       {canFF(b)&&<button title={b.behind===1?t('Fast-forward de {branch} até {upstream} ({n} commit), sem checkout',{branch:b.name,upstream:b.upstream!,n:1}):t('Fast-forward de {branch} até {upstream} ({n} commits), sem checkout',{branch:b.name,upstream:b.upstream!,n:b.behind!})} onClick={()=>fastForward(b)} disabled={!!busy}><FastForward size={12}/></button>}
@@ -491,8 +499,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onClose,onMeta}:RepoPr
     {choice.conflicted&&diff.includes('<<<<<<<')&&!rawConflict&&<><div className="conflict-help"><TriangleAlert size={14}/><span>{tx('Escolha, em cada trecho, a <ours>sua versão</ours> ({branch}), a <theirs>recebida</theirs> ({source}) ou as duas. Depois clique em <b>Salvar e marcar resolvido</b>.',{branch:s.branch,source:s.merging?.source||t('outra branch')},{ours:c=><b className="ours-t">{c}</b>,theirs:c=><b className="theirs-t">{c}</b>})} <button className="linkish" onClick={()=>setRawConflict(true)}>{t('Ver arquivo bruto')}</button></span></div>
       <ConflictEditor key={choice.path+diff.length} text={diff} ours={s.branch||'HEAD'} theirs={s.merging?.source||t('recebida')} busy={!!busy} onSave={content=>resolve(choice.path,'content',content)}/></>}
     {choice.conflicted&&(!diff.includes('<<<<<<<')||rawConflict)&&<div className="conflict-help"><TriangleAlert size={14}/><span>{rawConflict&&<><button className="linkish" onClick={()=>setRawConflict(false)}>{t('Voltar à resolução por trechos')}</button>. </>}{tx('Trechos entre {start} e {middle} são a <ours>sua versão</ours>; entre {middle} e {end}, a <theirs>versão recebida</theirs>. Escolha um lado inteiro acima, ou edite o arquivo no seu editor, apague os marcadores, salve e clique em <b>Marcar resolvido</b>.',{start:<code>&lt;&lt;&lt;&lt;&lt;&lt;&lt;</code>,middle:<code>=======</code>,end:<code>&gt;&gt;&gt;&gt;&gt;&gt;&gt;</code>},{ours:c=><b className="ours-t">{c}</b>,theirs:c=><b className="theirs-t">{c}</b>})}</span></div>}
-    {!(choice.conflicted&&diff.includes('<<<<<<<')&&!rawConflict)&&<pre className="diff-code">{choice.conflicted?(()=>{let zone='';return diff.split('\n').map((line,i)=>{let cls=zone;if(/^<{7}( |$)/.test(line)){zone='ours';cls='marker ours';}else if(/^={7}$/.test(line)&&zone){zone='theirs';cls='marker';}else if(/^>{7}( |$)/.test(line)){zone='';cls='marker theirs';}else if(/^\|{7}( |$)/.test(line)){zone='base';cls='marker';}return <span key={i} className={`dl ${cls}`}><span className="ln">{i+1}</span>{line||' '}</span>;});})()
-      :diff.split('\n').map((line,i)=><span className={`dl ${line.startsWith('+')&&!line.startsWith('+++')?'add':line.startsWith('-')&&!line.startsWith('---')?'del':line.startsWith('@@')?'hunk':/^(diff|index|---|\+\+\+) /.test(line)?'meta':''}`} key={i}>{line||' '}</span>)}</pre>}
+    {!(choice.conflicted&&diff.includes('<<<<<<<')&&!rawConflict)&&<DiffCode text={diff} conflicted={choice.conflicted}/>}
   </div>;
 
   // Painel de alterações: uma lista só, agrupada por pasta. A bolinha de cada arquivo diz se ele
@@ -582,27 +589,30 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onClose,onMeta}:RepoPr
       <button className="icon-btn round" title={t('Ajuda')} onClick={()=>setDialog('help')}><CircleHelp size={17}/></button>
     </>,slot)}
 
-    <div className="body">
+    <div className={`body ${radarOpen?'show-radar':''}`}>
       <aside className="sidebar glass">
         <button className="repo-card" onClick={onHome} title={`${s.root}\n${t('Abrir ou clonar outro repositório numa nova aba (Ctrl+T)')}`}>
           <span className="repo-card-icon"><Folder size={17}/></span>
           <span className="repo-card-text"><b>{h.repository}</b><span>{tilde(s.root)}</span></span>
           <ChevronsUpDown size={14} className="repo-card-chev"/>
         </button>
+        <button className={`radar-nav ${radarOpen?'on':''}`} aria-pressed={radarOpen} onClick={()=>radarOpen?setRadarOpen(false):openRadar()}><Radar size={16}/>{t('Conflict Radar')}</button>
         <label className="side-filter"><Search size={15}/><input placeholder={t('Filtrar branches')} value={sideFilter} onChange={e=>setSideFilter(e.target.value)}/>{sideFilter&&<button aria-label={t('Limpar filtro')} onClick={()=>setSideFilter('')}><X size={12}/></button>}</label>
         <div className="side-scroll">
           {sideSection('local','Local',localBranches.length,localBranches.filter(b=>b.name.toLocaleLowerCase().includes(sf)).map(branchItem))}
           {remotesGrouped.map(g=>sideSection('r:'+g.remote,g.remote,g.total,g.list.map(branchItem)))}
-          {sideSection('tags','Tags',s.tags.length,s.tags.filter(tag=>tag.name.toLocaleLowerCase().includes(sf)).map(tag=><button key={tag.name} className="side-tag" style={{'--lane':laneColor(tag.sha)} as CSSProperties} title={`${tag.name}\n${t('Botão direito: push ou apagar')}`} onContextMenu={e=>tagMenu(e,tag.name,tag.sha)} onClick={()=>{if(layout.cols.has(tag.sha))select(tag.sha,true);}}><span className="lane-dot"/><span className="side-branch-name">{tag.name}</span></button>))}
+          {sideSection('tags','Tags',s.tags.length,s.tags.filter(tag=>tag.name.toLocaleLowerCase().includes(sf)).map(tag=><button key={tag.name} className="side-tag" style={{'--lane':laneColor(tag.sha)} as CSSProperties} title={`${tag.name}\n${t('Botão direito: push ou apagar')}`} onContextMenu={e=>tagMenu(e,tag.name,tag.sha)} onClick={()=>{if(layout.cols.has(tag.sha)){setRadarOpen(false);select(tag.sha,true);}}}><span className="lane-dot"/><span className="side-branch-name">{tag.name}</span></button>))}
           {sideSection('stashes','Stashes',s.stashes.length,s.stashes.length?s.stashes.filter(x=>x.message.toLocaleLowerCase().includes(sf)||(x.branch||'').toLocaleLowerCase().includes(sf)).map(x=><div key={x.sha} className={`side-stash ${stashSel===x.sha?'on':''}`} onContextMenu={e=>stashMenu(e,x)}>
             <button className="side-stash-main" title={`${stashLabel(x)}: ${x.message}${x.branch?'\n'+t('feito em {branch}',{branch:x.branch}):''}\n${fmt(x.date,true)}\n${t('Clique: opções · Botão direito: menu')}`} onClick={e=>{showStash(x);stashMenu(e,x);}}><Archive size={13}/><span className="side-stash-text"><span className="side-stash-msg">{x.message}</span><span className="side-stash-sub">{x.branch||'?'} · {fmtRow(x.date)}</span></span></button>
             <span className="side-actions"><button title={t('Pop: aplicar e remover')} disabled={!!busy||stashBlocked} onClick={()=>applyStash(x,true)}><ArchiveRestore size={12}/></button><button title={t('Apagar')} disabled={!!busy} onClick={()=>dropStash(x)}><Trash2 size={12}/></button></span>
           </div>):<p className="side-empty">{t('Nenhum stash guardado')}</p>)}
         </div>
-        <button className={`work-state ${s.files.length?'dirty':'clean'}`} disabled={!hasWip} onClick={()=>select(WIP,true)} title={hasWip?t('Ver as alterações'):undefined}><span className="work-dot"/>{!s.files.length?t('Área de trabalho limpa'):s.files.length===1?t('{n} alteração não commitada',{n:1}):t('{n} alterações não commitadas',{n:s.files.length})}</button>
+        <button className={`work-state ${s.files.length?'dirty':'clean'}`} disabled={!hasWip} onClick={()=>{setRadarOpen(false);select(WIP,true);}} title={hasWip?t('Ver as alterações'):undefined}><span className="work-dot"/>{!s.files.length?t('Área de trabalho limpa'):s.files.length===1?t('{n} alteração não commitada',{n:1}):t('{n} alterações não commitadas',{n:s.files.length})}</button>
       </aside>
 
       <main className="center" ref={centerRef}>
+        {radarOpen?<Suspense fallback={<div className="empty" role="status">{t('Carregando…')}</div>}><ConflictRadarPanel root={root} radar={radar} branches={s.branches} selection={radarSelection}
+          onSelect={setRadarSelection} onClose={()=>setRadarOpen(false)} onPrepare={row=>dropMerge(radarName(row.source),radarName(row.target))}/></Suspense>:<>
         <div className="main-head">
           <div className={`branch-pill ${s.branch&&dropOn===s.branch?'drop':''}`} {...(s.branch?dnd(s.branch,false):{})} title={t('Trocar de branch · solte uma branch aqui para fazer merge na atual')}>
             <GitBranch size={16}/>
@@ -655,7 +665,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onClose,onMeta}:RepoPr
                     </button>;})}
                   </span>}</>}{(ls.length>0||isWip)&&<span className="ref-line"/>}</span>}
                 <span/>
-                <span className="msg">{isWip?<span className="wip-msg"><b>{s.merging?t('Merge em andamento'):s.files.length===1?t('{n} arquivo alterado',{n:1}):t('{n} arquivos alterados',{n:s.files.length})}</b><span className="wip-sub">· {s.merging?(s.files.length===1?t('{n} arquivo',{n:1}):t('{n} arquivos',{n:s.files.length})):t('{n} no próximo commit',{n:staged.length})}</span>{conflicts.length>0&&<span className="wip-conflict"><TriangleAlert size={11}/>{t('{n} em conflito',{n:conflicts.length})}</span>}</span>:<span className="subject">{subject(c.message)}</span>}</span>
+                <span className="msg">{isWip?<span className="wip-msg"><b>{s.merging?t('Merge em andamento'):s.files.length===1?t('{n} arquivo alterado',{n:1}):t('{n} arquivos alterados',{n:s.files.length})}</b><span className="wip-sub">· {s.merging?(s.files.length===1?t('{n} arquivo',{n:1}):t('{n} arquivos',{n:s.files.length})):t('{n} no próximo commit',{n:staged.length})}</span>{conflicts.length>0&&<span className="wip-conflict"><TriangleAlert size={11}/>{t('{n} em conflito',{n:conflicts.length})}</span>}</span>:<><span className="subject">{subject(c.message)}</span><RadarIndicator rows={radar.byCommit.get(c.sha)} open={openRadar}/></>}</span>
                 {show.au&&<span className="author">{!isWip&&<><span className="mini-avatar">{photoOf(c)?<img src={photoOf(c)} alt=""/>:initials(c.author)}</span><span className="author-name">{c.author}</span></>}</span>}
                 {show.dt&&<span className="date" title={isWip?undefined:fmt(c.date,true)}>{!isWip&&(prefs.dates==='relative'?fmtRel(c.date):fmtRow(c.date))}</span>}
                 {show.sha&&<code className="sha">{!isWip&&short(c.sha)}</code>}
@@ -668,21 +678,24 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onClose,onMeta}:RepoPr
                 {rows.map((c,i)=>{const lane=layout.cols.get(c.sha)||0,cx=gx(lane),cy=gy(i),cl=color(lane),op=fade(c.sha,.72),wip=c.sha===WIP;
                   // Fundo opaco sob cada nó, fora do esmaecimento: a linha que passa por trás não aparece através do ícone.
                   const base=(r:number)=><circle cx={cx} cy={cy} r={r} fill={NODE_BG}/>;
-                  const halo=(r:number,w:number)=>c.sha===s.head&&<circle cx={cx} cy={cy} r={r} fill="none" stroke={cl} strokeWidth={w} opacity=".55"/>;
-                  if(packed(lane))return <g key={c.sha}>{base(dotR+1.25)}<g opacity={op}>{halo(dotR+3,1.2)}<circle cx={cx} cy={cy} r={wip?dotR-.4:dotR} fill={wip?NODE_BG:cl} stroke={wip?cl:undefined} strokeWidth={.9}/></g></g>;
+                  const radarConflict=radar.byCommit.has(c.sha);
+                  const halo=(r:number,w:number)=>!radarConflict&&c.sha===s.head&&<circle cx={cx} cy={cy} r={r} fill="none" stroke={cl} strokeWidth={w} opacity=".55"/>;
+                  const warning=(r:number)=>radarConflict&&<circle className="radar-node-warning" cx={cx} cy={cy} r={Math.min(r,cx-1,graphW-cx-1)} fill="none"/>;
+                  if(packed(lane))return <g key={c.sha}>{base(dotR+1.25)}<g opacity={op}>{halo(dotR+3,1.2)}<circle cx={cx} cy={cy} r={wip?dotR-.4:dotR} fill={wip?NODE_BG:cl} stroke={wip?cl:undefined} strokeWidth={.9}/></g>{warning(dotR+2.5)}</g>;
                   if(wip)return <g key={c.sha}>{base(ar-1)}<circle cx={cx} cy={cy} r={ar-1} fill="none" stroke={cl} strokeWidth="1.8" strokeDasharray="2.5 2.5" opacity={op}/></g>;
-                  if(c.parents.length>1)return <g key={c.sha}>{base(5.75)}<g opacity={op}>{halo(ar+5,1.5)}<circle cx={cx} cy={cy} r={3.25} fill={cl}/></g></g>;
+                  if(c.parents.length>1)return <g key={c.sha}>{base(5.75)}<g opacity={op}>{halo(ar+5,1.5)}<circle cx={cx} cy={cy} r={3.25} fill={cl}/></g>{warning(7)}</g>;
                   const ini=initials(c.author),photo=photoOf(c);
                   return <g key={c.sha}>{base(ar+2)}<g opacity={op}>{halo(ar+5,1.5)}{photo?<><image href={photo} x={cx-ar} y={cy-ar} width={2*ar} height={2*ar} preserveAspectRatio="xMidYMid slice" clipPath={`url(#${clipId})`}/><circle cx={cx} cy={cy} r={ar} fill="none" stroke={cl} strokeWidth="2"/></>
-                    :<><circle cx={cx} cy={cy} r={ar} fill={cl+'38'} stroke={cl} strokeWidth="2"/><text x={cx} y={cy} dy=".35em" textAnchor="middle" fontSize={(ini.length>1?8:9.5)*Math.min(zoom,1.3)} fontWeight="700" fill="#F2F2F7">{ini}</text></>}</g></g>;})}
+                    :<><circle cx={cx} cy={cy} r={ar} fill={cl+'38'} stroke={cl} strokeWidth="2"/><text x={cx} y={cy} dy=".35em" textAnchor="middle" fontSize={(ini.length>1?8:9.5)*Math.min(zoom,1.3)} fontWeight="700" fill="#F2F2F7">{ini}</text></>}</g>{warning(ar+3.5)}</g>;})}
               </svg>
             </div>
           </div>
         </>}
+        </>}
         <footer className="statusbar"><span className="status-path" title={s.root}>{tilde(s.root)}</span><span>{s.upstream?<>↑{s.ahead} ↓{s.behind} · {s.upstream}</>:t('sem upstream')}</span><span>{autoFetching?t('buscando novidades no remoto…'):s.lastFetch?t('último fetch {date}',{date:fmtRow(s.lastFetch)}):t('fetch ainda não executado')}</span>{s.autoFetchError&&<span className="warn" title={t('O fetch automático falhou e tenta de novo em alguns minutos:\n{error}',{error:s.autoFetchError})}><TriangleAlert size={11}/>{t('fetch automático falhou')}</span>}<span className="grow"/><span>{updated?t('atualizado {time}',{time:new Date(updated).toLocaleTimeString(locale(),{hour:'2-digit',minute:'2-digit'})}):''}</span>{versionLabel}<span title={t('Servidor local em 127.0.0.1: nada sai do computador')}><LockKeyhole size={11}/>local</span></footer>
       </main>
 
-      <aside className="panel glass">{stashPanel||(showWip?wipPanel:commitPanel)||<div className="panel-empty"><GitCommitHorizontal size={26}/><p>{t('Selecione um commit.')}</p></div>}</aside>
+      {!radarOpen&&<aside className="panel glass">{stashPanel||(showWip?wipPanel:commitPanel)||<div className="panel-empty"><GitCommitHorizontal size={26}/><p>{t('Selecione um commit.')}</p></div>}</aside>}
     </div>
 
     {dialog&&<div className="backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setDialog(null);}}><div className="modal" ref={modal} role="dialog" aria-modal="true" aria-labelledby="dialog-title">
@@ -698,10 +711,10 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onClose,onMeta}:RepoPr
         {preview?.needsCheckout&&<p className="note"><Laptop size={13}/>{tx('O Briar faz checkout de <b>{into}</b> antes do merge.',{into:preview.into})}</p>}
         {preview?.intoRemote&&<p className="note"><Cloud size={13}/>{tx('{remote} é remota: o merge acontece na branch local <b>{into}</b>. Depois use <b>Push</b> para publicar.',{remote:into,into:preview.into})}</p>}
         <div className="preview">{previewError?<div className="inline-error">{previewError}</div>:!preview?<p className="muted">{t('Analisando…')}</p>:preview.incoming===0?<p className="ok"><Check size={14}/>{t('{into} já contém todos os commits de {branch}. Nada a integrar.',{into:preview.into,branch:preview.branch})}</p>:(()=>{const n=preview.incoming,count=n===1?t('{n} commit',{n}):t('{n} commits',{n}),files=preview.conflicts.length;
-          return preview.fastForward?<p className="ok"><Check size={14}/>{count} · {t('fast-forward, sem conflitos.')}</p>:files?<><p className="warn"><TriangleAlert size={14}/>{count} · <b>{files===1?t('conflitos previstos em {n} arquivo:',{n:files}):t('conflitos previstos em {n} arquivos:',{n:files})}</b></p><ul className="conflict-list">{preview.conflicts.map(f=><li key={f}><code>{f}</code></li>)}</ul><p className="muted small">{t('Você poderá resolvê-los aqui depois do merge, ou abortar.')}</p></>:<p className="ok"><Check size={14}/>{count} · {t('merge automático, sem conflitos previstos.')}</p>;})()}</div>
+          return preview.fastForward?<p className="ok"><Check size={14}/>{count} · {t('fast-forward, sem conflitos.')}</p>:(preview.hasConflicts||files>0)?<><p className="warn"><TriangleAlert size={14}/>{count} · <b>{!files?t('Conflitos detectados'):files===1?t('conflitos previstos em {n} arquivo:',{n:files}):t('conflitos previstos em {n} arquivos:',{n:files})}</b></p><ul className="conflict-list">{preview.conflicts.map(f=><li key={f}><code>{f}</code></li>)}</ul><p className="muted small">{t('Você poderá resolvê-los aqui depois do merge, ou abortar.')}</p></>:<p className="ok"><Check size={14}/>{count} · {t('merge automático, sem conflitos previstos.')}</p>;})()}</div>
         {s.files.some(f=>!f.untracked)&&!ffOk&&<div className="inline-error">{t('Faça commit das alterações locais antes do merge.')}</div>}
         <pre className="cmd">{preview?.inPlace?`git update-ref refs/heads/${preview.into} ${target}`:ffOk?`git merge --ff-only ${target}`:`${preview?.needsCheckout?`git switch ${preview.into}\n`:''}git merge --no-edit ${target}`}</pre>
-        <div className="modal-actions"><button className="btn ghost" onClick={()=>setDialog(null)} disabled={!!busy}>{t('Cancelar')}</button><button className="btn primary" disabled={!!busy||!target||!!previewError||(s.files.some(f=>!f.untracked)&&!ffOk)||preview?.incoming===0} onClick={runMerge}>{busy==='merge'?t('Integrando…'):ffOk?<><FastForward size={13}/>Fast-forward</>:preview?.conflicts.length?t('Fazer merge e resolver conflitos'):t('Fazer merge')}</button></div></>}
+        <div className="modal-actions"><button className="btn ghost" onClick={()=>setDialog(null)} disabled={!!busy}>{t('Cancelar')}</button><button className="btn primary" disabled={!!busy||!target||!preview||!!previewError||(s.files.some(f=>!f.untracked)&&!ffOk)||preview.incoming===0} onClick={runMerge}>{busy==='merge'?t('Integrando…'):ffOk?<><FastForward size={13}/>Fast-forward</>:(preview?.hasConflicts||preview?.conflicts.length)?t('Fazer merge e resolver conflitos'):t('Fazer merge')}</button></div></>}
       {dialog==='push'&&<><h2 id="dialog-title"><ArrowUpToLine size={17}/>{tx('Push de <hl>{branch}</hl>',{branch:s.branch},{hl:c=><span className="hl">{c}</span>})}</h2><p className="modal-text">{!s.upstream?t('A branch ainda não existe no remoto. Ela será criada e passará a ser acompanhada (upstream).'):s.ahead?(s.ahead===1?t('{n} commit será enviado para {upstream}.',{n:1,upstream:s.upstream}):t('{n} commits serão enviados para {upstream}.',{n:s.ahead,upstream:s.upstream})):t('Nenhum commit local novo em relação a {upstream} (desde o último fetch).',{upstream:s.upstream})}</p>{s.behind>0&&<div className="inline-error">{s.behind===1?t('O remoto tem {n} commit que você não tem. Faça pull primeiro.',{n:1}):t('O remoto tem {n} commits que você não tem. Faça pull primeiro.',{n:s.behind})}</div>}<pre className="cmd">{pushCmd}</pre><p className="muted small">{t('Usa a autenticação Git/SSH já configurada no computador. Nunca faz force push.')}</p><div className="modal-actions"><button className="btn ghost" onClick={()=>setDialog(null)} disabled={!!busy}>{t('Cancelar')}</button><button className="btn primary" data-autofocus disabled={!!busy||s.behind>0} onClick={runPush}>{busy==='push'?t('Enviando…'):'Push'}</button></div></>}
       {dialog==='pull'&&<><h2 id="dialog-title"><ArrowDownToLine size={17}/>{tx('Pull em <hl>{branch}</hl>',{branch:s.branch},{hl:c=><span className="hl">{c}</span>})}</h2><p className="modal-text">{!s.upstream?t('Esta branch não acompanha um remoto. Faça push primeiro.'):s.ahead&&s.behind?t('Históricos divergentes: {ahead} commits locais e {behind} remotos. É preciso um merge.',{ahead:s.ahead,behind:s.behind}):s.behind?(s.behind===1?t('{n} commit remoto para trazer de {upstream}.',{n:1,upstream:s.upstream}):t('{n} commits remotos para trazer de {upstream}.',{n:s.behind,upstream:s.upstream})):t('Nada novo conhecido em {upstream}. O pull também consulta o remoto.',{upstream:s.upstream})}</p>
         <label className="radio"><input type="radio" checked={pullMode==='ff'} onChange={()=>setPullMode('ff')}/><span><b>{t('Somente fast-forward')}</b> <span className="muted">{t('— seguro, falha se houver divergência')}</span></span></label>
@@ -759,6 +772,11 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onClose,onMeta}:RepoPr
       <div className="ctx-title">{menu.title}</div>
       {menu.items.map((it,i)=>it==='sep'?<div key={i} className="ctx-sep"/>:<button key={i} role="menuitem" className={`ctx-item ${it.danger?'danger':''}`} disabled={it.disabled} title={it.title} onClick={()=>{setMenu(null);it.run();}}>{it.icon}<span>{it.label}</span></button>)}
     </div></div>}
+    {active&&radar.notice&&<RadarToast notice={radar.notice} onClose={radar.dismissNotice} onOpen={()=>{
+      const notice=radar.notice;
+      openRadar(radar.analyses.find(row=>row.source===notice?.source&&row.target===notice.target)?.id??null);
+      radar.dismissNotice();
+    }}/>}
     {toast&&!undo&&<div className="toast" role="status"><Check size={15}/>{toast}</div>}
     {undo&&<div className="toast undo-toast" role="status">{undo.kind==='drop'?<Archive size={15}/>:<Trash2 size={15}/>}{undo.text}<button className="btn ghost sm" disabled={!!busy} onClick={undoDiscard}><Undo2 size={13}/>{t('Desfazer')}</button><button aria-label={t('Dispensar')} onClick={()=>setUndo(null)}><X size={13}/></button></div>}
   </div>;

@@ -1,0 +1,346 @@
+{
+  "Análise desatualizada": [
+    "Outdated analysis",
+    "Análisis desactualizado"
+  ],
+  "Sem conflitos detectados": [
+    "No conflicts detected",
+    "Sin conflictos detectados"
+  ],
+  "Conflitos detectados": [
+    "Conflicts detected",
+    "Conflictos detectados"
+  ],
+  "Fast-forward possível": [
+    "Fast-forward available",
+    "Fast-forward posible"
+  ],
+  "Já integrada": [
+    "Already integrated",
+    "Ya integrada"
+  ],
+  "Sem ancestral comum": [
+    "No common ancestor",
+    "Sin ancestro común"
+  ],
+  "Erro de análise": [
+    "Analysis failed",
+    "Error de análisis"
+  ],
+  "Análise indisponível": [
+    "Analysis unavailable",
+    "Análisis no disponible"
+  ],
+  "O Git não conseguiu concluir a análise. Atualize para tentar novamente.": [
+    "Git couldn't finish the analysis. Refresh to try again.",
+    "Git no pudo completar el análisis. Actualiza para intentarlo de nuevo."
+  ],
+  "Esta versão do Git não oferece a previsão de merge necessária.": [
+    "This Git version doesn't support the required merge preview.",
+    "Esta versión de Git no admite la previsión de merge necesaria."
+  ],
+  "A previsão foi desativada porque o Git tem drivers de merge ou filtros externos configurados.": [
+    "The preview was skipped because Git is configured to use external merge drivers or filters.",
+    "Se omitió la previsión porque Git tiene controladores de merge o filtros externos configurados."
+  ],
+  "Uma das branches não existe nas referências locais do Git.": [
+    "One of the branches is missing from the local Git refs.",
+    "Una de las ramas no existe en las referencias locales de Git."
+  ],
+  "Branch atual contra o destino": [
+    "Current branch against the target",
+    "Rama actual contra el destino"
+  ],
+  "Branches locais contra o destino": [
+    "Local branches against the target",
+    "Ramas locales contra el destino"
+  ],
+  "Branches remotas selecionadas contra o destino": [
+    "Selected remote branches against the target",
+    "Ramas remotas seleccionadas contra el destino"
+  ],
+  "Pares personalizados": [
+    "Custom pairs",
+    "Pares personalizados"
+  ],
+  "Conteúdo": [
+    "Content",
+    "Contenido"
+  ],
+  "Arquivo binário": [
+    "Binary file",
+    "Archivo binario"
+  ],
+  "Modificação e exclusão": [
+    "Modify and delete",
+    "Modificación y eliminación"
+  ],
+  "Renomeação e exclusão": [
+    "Rename and delete",
+    "Cambio de nombre y eliminación"
+  ],
+  "Renomeações divergentes": [
+    "Divergent renames",
+    "Cambios de nombre divergentes"
+  ],
+  "Arquivo e diretório": [
+    "File and directory",
+    "Archivo y directorio"
+  ],
+  "Adição nos dois lados": [
+    "Added on both sides",
+    "Añadido en ambos lados"
+  ],
+  "{name} (indisponível)": [
+    "{name} (unavailable)",
+    "{name} (no disponible)"
+  ],
+  "Local": [
+    "Local",
+    "Local"
+  ],
+  "Configurações do radar": [
+    "Radar settings",
+    "Configuración del radar"
+  ],
+  "Modo de monitoramento": [
+    "Monitoring mode",
+    "Modo de monitoreo"
+  ],
+  "Branch de destino": [
+    "Target branch",
+    "Rama de destino"
+  ],
+  "Automática ({name})": [
+    "Automatic ({name})",
+    "Automática ({name})"
+  ],
+  "Automática": [
+    "Automatic",
+    "Automática"
+  ],
+  "Branch remota para monitorar": [
+    "Remote branch to monitor",
+    "Rama remota para monitorear"
+  ],
+  "Selecione uma branch": [
+    "Select a branch",
+    "Selecciona una rama"
+  ],
+  "Adicionar branch": [
+    "Add branch",
+    "Añadir rama"
+  ],
+  "Remover {name}": [
+    "Remove {name}",
+    "Quitar {name}"
+  ],
+  "Branch de origem": [
+    "Source branch",
+    "Rama de origen"
+  ],
+  "Adicionar par": [
+    "Add pair",
+    "Añadir par"
+  ],
+  "Monitoramento automático": [
+    "Automatic monitoring",
+    "Monitoreo automático"
+  ],
+  "Notificar sobre novos conflitos": [
+    "Notify about new conflicts",
+    "Notificar sobre conflictos nuevos"
+  ],
+  "Conflito de integração": [
+    "Merge conflict",
+    "Conflicto de integración"
+  ],
+  "Nenhum commit exclusivo.": [
+    "No exclusive commits.",
+    "No hay commits exclusivos."
+  ],
+  "Mostrando {n} de {total} commits.": [
+    "Showing {n} of {total} commits.",
+    "Se muestran {n} de {total} commits."
+  ],
+  "Atualizar análise": [
+    "Refresh analysis",
+    "Actualizar análisis"
+  ],
+  "Arquivos em conflito": [
+    "Conflicting files",
+    "Archivos en conflicto"
+  ],
+  "Commits exclusivos": [
+    "Exclusive commits",
+    "Commits exclusivos"
+  ],
+  "Comparar branches": [
+    "Compare branches",
+    "Comparar ramas"
+  ],
+  "Abrir previsão de merge": [
+    "Open merge preview",
+    "Abrir previsión de merge"
+  ],
+  "Base comum": [
+    "Common base",
+    "Base común"
+  ],
+  "Indisponível": [
+    "Unavailable",
+    "No disponible"
+  ],
+  "Só na origem ({branch})": [
+    "Only in source ({branch})",
+    "Solo en el origen ({branch})"
+  ],
+  "Só no destino ({branch})": [
+    "Only in target ({branch})",
+    "Solo en el destino ({branch})"
+  ],
+  "Diferenças do destino para a origem": [
+    "Differences from target to source",
+    "Diferencias del destino al origen"
+  ],
+  "Tipo não identificado": [
+    "Unknown conflict type",
+    "Tipo de conflicto desconocido"
+  ],
+  "O Git detectou um conflito sem indicar um caminho de arquivo.": [
+    "Git detected a conflict without reporting a file path.",
+    "Git detectó un conflicto sin indicar la ruta de un archivo."
+  ],
+  "Mostrando {n} de {total} arquivos.": [
+    "Showing {n} of {total} files.",
+    "Se muestran {n} de {total} archivos."
+  ],
+  "Destino → Origem": [
+    "Target → Source",
+    "Destino → Origen"
+  ],
+  "Base → Destino": [
+    "Base → Target",
+    "Base → Destino"
+  ],
+  "Base → Origem": [
+    "Base → Source",
+    "Base → Origen"
+  ],
+  "Faça o primeiro commit para monitorar branches.": [
+    "Make the first commit to monitor branches.",
+    "Haz el primer commit para monitorear ramas."
+  ],
+  "HEAD destacado. Escolha uma branch ou configure outro modo de monitoramento.": [
+    "Detached HEAD. Select a branch or choose another monitoring mode.",
+    "HEAD separado. Selecciona una rama o configura otro modo de monitoreo."
+  ],
+  "Nenhum par para analisar. Selecione branches diferentes nas configurações.": [
+    "No pairs to analyze. Select different branches in settings.",
+    "No hay pares para analizar. Selecciona ramas distintas en la configuración."
+  ],
+  "Conflict Radar": [
+    "Conflict Radar",
+    "Conflict Radar"
+  ],
+  "Analisadas": [
+    "Analyzed",
+    "Analizadas"
+  ],
+  "Com conflitos": [
+    "With conflicts",
+    "Con conflictos"
+  ],
+  "Sem conflitos": [
+    "Without conflicts",
+    "Sin conflictos"
+  ],
+  "Pendentes": [
+    "Pending",
+    "Pendientes"
+  ],
+  "Última verificação: {date}": [
+    "Last checked: {date}",
+    "Última comprobación: {date}"
+  ],
+  "Monitoramento automático pausado": [
+    "Automatic monitoring paused",
+    "Monitoreo automático en pausa"
+  ],
+  "O radar verifica conflitos de merge do Git. A previsão não avalia o comportamento do código após a integração.": [
+    "The radar checks for Git merge conflicts. The preview doesn't check how the code behaves after merging.",
+    "El radar busca conflictos de merge de Git. La previsión no comprueba cómo se comporta el código tras la integración."
+  ],
+  "Limite de {limit} pares por verificação. {n} ficaram de fora. Use pares personalizados para escolher quais analisar.": [
+    "Each check covers up to {limit} pairs. {n} were skipped. Use custom pairs to choose which ones to analyze.",
+    "Cada comprobación abarca hasta {limit} pares. Se omitieron {n}. Usa pares personalizados para elegir cuáles analizar."
+  ],
+  "Configuração do Conflict Radar inválida.": [
+    "Invalid Conflict Radar settings.",
+    "Configuración del Conflict Radar no válida."
+  ],
+  "Análise do Conflict Radar inválida.": [
+    "Invalid Conflict Radar analysis.",
+    "Análisis del Conflict Radar no válido."
+  ],
+  "A análise mudou. Atualize o Conflict Radar.": [
+    "The analysis changed. Refresh Conflict Radar.",
+    "El análisis cambió. Actualiza Conflict Radar."
+  ],
+  "Tipo de comparação do Conflict Radar inválido.": [
+    "Invalid Conflict Radar comparison type.",
+    "Tipo de comparación del Conflict Radar no válido."
+  ],
+  "Arquivo fora desta análise do Conflict Radar.": [
+    "This file isn't part of the Conflict Radar analysis.",
+    "Este archivo no forma parte del análisis del Conflict Radar."
+  ],
+  "A comparação precisa de uma única base comum.": [
+    "This comparison requires a single common base.",
+    "La comparación requiere una única base común."
+  ],
+  "As branches não têm ancestral comum neste clone.": [
+    "The branches have no common ancestor in this clone.",
+    "Las ramas no tienen un ancestro común en este clon."
+  ],
+  "O Git devolveu uma previsão de merge inválida.": [
+    "Git returned an invalid merge preview.",
+    "Git devolvió una previsión de merge no válida."
+  ],
+  "Commit de origem ou destino inválido.": [
+    "Invalid source or target commit.",
+    "Commit de origen o destino no válido."
+  ],
+  "Commits recentes no arquivo · origem": [
+    "Recent commits for this file · source",
+    "Commits recientes en el archivo · origen"
+  ],
+  "Commits recentes no arquivo · destino": [
+    "Recent commits for this file · target",
+    "Commits recientes en el archivo · destino"
+  ],
+  "{source} → {target} · {files} · {date} · {state}": [
+    "{source} → {target} · {files} · {date} · {state}",
+    "{source} → {target} · {files} · {date} · {state}"
+  ],
+  "Conflict Radar: {source} → {target} · {files}": [
+    "Conflict Radar: {source} → {target} · {files}",
+    "Conflict Radar: {source} → {target} · {files}"
+  ],
+  "{n} arquivo em conflito": [
+    "{n} conflicting file",
+    "{n} archivo en conflicto"
+  ],
+  "{n} arquivos em conflito": [
+    "{n} conflicting files",
+    "{n} archivos en conflicto"
+  ],
+  "{n} commit pendente": [
+    "{n} incoming commit",
+    "{n} commit pendiente"
+  ],
+  "{n} commits pendentes": [
+    "{n} incoming commits",
+    "{n} commits pendientes"
+  ]
+}

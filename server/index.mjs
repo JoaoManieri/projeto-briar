@@ -10,9 +10,11 @@ import {ghCliToken,ghCliProtocol,githubUser,githubRepos,githubEmails,validToken,
 import {findGit,installPlan,gitIdentity,setGitIdentity,GitInstaller} from './setup.mjs';
 import {listConfig,setConfig,unsetConfig,setScopedIdentity} from './config.mjs';
 import {cleanPrefs,PREFS_DEFAULT} from './prefs.mjs';
+import {cleanRadarSettings,ConflictRadar,RadarQueue} from './conflict-radar.mjs';
 import {Avatars} from './avatars.mjs';
 import {langOf,errorText,msg,tr} from './i18n.mjs';
 const project=path.resolve(fileURLToPath(new URL('../',import.meta.url)));
+const RADAR_ACTIONS=new Set(['commit','switch','pull','push','branch','branch-delete','merge','fast-forward','merge-abort','stash-branch']);
 // Vários repositórios abertos ao mesmo tempo (abas). Cada pedido da interface diz qual aba é
 // pelo cabeçalho X-Briar-Repo; sem ele, vale a aba ativa.
 // settings.json: {tabs:[caminhos abertos], active:caminho, recent:[caminhos já usados], cloneDir, cloneProtocol, github, setupDone, prefs}.
@@ -28,13 +30,22 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
  const open=new Map();let active=null,recent=[],initialError=null;
  let saved={};
  if(persist){try{saved=JSON.parse(await readFile(config,'utf8'));}catch{}}
+ const radarPrefs=new Map(Object.entries(saved.conflictRadar||{}).map(([root,settings])=>[root,cleanRadarSettings(settings)]));
+ const radarQueue=new RadarQueue(),radars=new Map();
+ function addRepo(repo){
+  if(open.has(repo.root))return;
+  open.set(repo.root,repo);
+  const radar=new ConflictRadar(repo,radarPrefs.get(repo.root),radarQueue);
+  radars.set(repo.root,radar);
+  radar.schedule({inventory:!radar.settings.automatic});
+ }
  // No Windows, acha o Git recém-instalado que ainda não está no PATH deste processo.
  await findGit();
  // fetch/pull/push em remotos https://github.com usam a conta conectada no Briar (ver GitRepository.git).
  const openRepo=async p=>{const r=await GitRepository.open(p);r.githubToken=()=>githubToken().catch(()=>null);return r;};
  const wanted=repoPath?[repoPath]:Array.isArray(saved.tabs)?saved.tabs:saved.repository?[saved.repository]:[];
  recent=(Array.isArray(saved.recent)?saved.recent:saved.repository?[saved.repository]:[]).filter(p=>typeof p==='string');
- for(const p of wanted){try{const r=await openRepo(p);open.set(r.root,r);}catch(e){initialError={path:p,error:e};}}
+ for(const p of wanted){try{addRepo(await openRepo(p));}catch(e){initialError={path:p,error:e};}}
  active=open.has(saved.active)?saved.active:[...open.keys()][0]||null;
  const remember=root=>{recent=[root,...recent.filter(p=>p!==root)].slice(0,30);};
  for(const root of open.keys())remember(root);
@@ -52,7 +63,16 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
  const canStore=()=>{try{return !!secrets?.available();}catch{return false;}};
  // Pasta sugerida para clonar: a última usada, senão a pasta do último repositório aberto, senão ~/Projetos.
  const defaultCloneDir=()=>{if(cloneDir&&existsSync(cloneDir))return cloneDir;const last=recent[0]&&path.dirname(recent[0]);if(last&&existsSync(last))return last;for(const d of ['Projetos','Projects','projects']){const p=path.join(homedir(),d);if(existsSync(p))return p;}return homedir();};
- async function save(){if(!persist)return;await mkdir(path.dirname(config),{recursive:true});await writeFile(config,JSON.stringify({tabs:[...open.keys()],active,recent,cloneDir,cloneProtocol,github:github?.source==='gh'?{source:'gh'}:github?.token?{source:github.source,token:github.token}:undefined,setupDone:setupDone||undefined,prefs},null,2),{mode:0o600});}
+ let saveTail=Promise.resolve();
+ function save(){
+  if(!persist)return Promise.resolve();
+  const result=saveTail.then(async()=>{
+   await mkdir(path.dirname(config),{recursive:true});
+   await writeFile(config,JSON.stringify({tabs:[...open.keys()],active,recent,cloneDir,cloneProtocol,github:github?.source==='gh'?{source:'gh'}:github?.token?{source:github.source,token:github.token}:undefined,setupDone:setupDone||undefined,prefs,conflictRadar:radarPrefs.size?Object.fromEntries(radarPrefs):undefined},null,2),{mode:0o600});
+  });
+  saveTail=result.catch(()=>{});
+  return result;
+ }
  const startError=lang=>initialError?`${initialError.path}: ${errorText(initialError.error,lang)}`:'';
  const workspace=lang=>({tabs:[...open.values()].map(r=>({root:r.root,name:path.basename(r.root)})),active,recent:recent.map(root=>({root,name:path.basename(root),open:open.has(root)})),cloneDir:defaultCloneDir(),initialError:startError(lang)});
  async function githubToken(){
@@ -101,6 +121,7 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
     let key=active;
     if(req.headers['x-briar-repo']){try{key=decodeURIComponent(String(req.headers['x-briar-repo']));}catch{throw new GitError('Repositório inválido.');}}
     const repo=key?open.get(key):null;
+    const radar=repo?radars.get(repo.root):null;
     if(url.pathname==='/api/workspace'&&req.method==='GET')return send(res,200,workspace(lang));
     if(url.pathname==='/api/clone'&&req.method==='GET')return send(res,200,clones.get(url.searchParams.get('id'),lang));
     if(url.pathname==='/api/github'&&req.method==='GET')return send(res,200,await githubStatus(lang));
@@ -124,21 +145,26 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
     }
     if(url.pathname==='/api/state'&&req.method==='GET'){
      if(!repo){if(key)throw new GitError('Essa aba não está mais aberta.',404);return send(res,200,{status:null,history:null,initialError:startError(lang)});}
+     radar.schedule({probe:true});
      return send(res,200,{status:await repo.status(lang),history:await repo.history(lang),initialError:''});
+    }
+    if(url.pathname==='/api/conflict-radar'&&req.method==='GET'){
+     if(!radar)throw new GitError('Essa aba não está mais aberta.',404);
+     return send(res,200,radar.view());
     }
     if(req.method!=='POST')throw new GitError('Rota não encontrada.',404);
     const input=await body(req);
     // Abas: abrir (ou ir para) um repositório, ativar, fechar, tirar da lista de recentes.
     if(url.pathname==='/api/workspace/open'||url.pathname==='/api/repository'){
      const next=await openRepo(input.path);
-     if(!open.has(next.root))open.set(next.root,next);
+     addRepo(next);
      active=next.root;remember(next.root);initialError=null;await save();
      return send(res,200,{ok:true,root:next.root,workspace:workspace(lang)});
     }
     if(url.pathname==='/api/workspace/activate'){if(!open.has(input.root))throw new GitError('Essa aba não está aberta.',404);active=input.root;await save();return send(res,200,{ok:true,workspace:workspace(lang)});}
     if(url.pathname==='/api/workspace/close'){
      const keys=[...open.keys()],i=keys.indexOf(input.root);
-     if(i>=0){open.delete(input.root);if(active===input.root){const rest=[...open.keys()];active=rest[Math.min(i,rest.length-1)]||null;}await save();}
+     if(i>=0){radars.get(input.root)?.dispose();radars.delete(input.root);open.delete(input.root);if(active===input.root){const rest=[...open.keys()];active=rest[Math.min(i,rest.length-1)]||null;}await save();}
      return send(res,200,{ok:true,workspace:workspace(lang)});
     }
     if(url.pathname==='/api/workspace/forget'){recent=recent.filter(p=>p!==input.root);await save();return send(res,200,{ok:true,workspace:workspace(lang)});}
@@ -147,7 +173,7 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
     if(url.pathname==='/api/clone/start'){
      if(['ssh','https'].includes(input.protocol))cloneProtocol=input.protocol;
      const token=/^https:\/\/github\.com\//i.test(String(input.url||'').trim())?await githubToken().catch(()=>null):null;
-     const job=await clones.start({url:input.url,parent:input.parent,name:input.name,token},async dest=>{const r=await openRepo(dest);if(!open.has(r.root))open.set(r.root,r);active=r.root;remember(r.root);initialError=null;await save();return r.root;},lang);
+     const job=await clones.start({url:input.url,parent:input.parent,name:input.name,token},async dest=>{const r=await openRepo(dest);addRepo(r);active=r.root;remember(r.root);initialError=null;await save();return r.root;},lang);
      cloneDir=path.dirname(job.dest);await save();
      return send(res,200,job);
     }
@@ -170,17 +196,37 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
      if(scope==='local'&&!repo)throw new GitError('Abra um repositório para mexer nas configurações dele.');
      const entries=op==='set'?await setConfig(scope,target,input.key,input.value):op==='unset'?await unsetConfig(scope,target,input.key):op==='identity'?await setScopedIdentity(scope,target,input):null;
      if(!entries)throw new GitError('Ação não encontrada.',404);
+     if(target)radar.schedule();else for(const value of radars.values())value.schedule();
      return send(res,200,{scope,entries});
     }
     if(url.pathname==='/api/setup/done'){setupDone=true;await save();return send(res,200,await setupState(lang));}
     if(!repo)throw key?new GitError('Essa aba não está mais aberta.',404):new GitError('Abra um clone local primeiro.');
+    if(url.pathname==='/api/conflict-radar/settings'){
+     const settings=cleanRadarSettings(input,{strict:true});
+     radar.configure(settings);radarPrefs.set(repo.root,settings);await save();
+     return send(res,200,radar.view());
+    }
+    if(url.pathname==='/api/conflict-radar/refresh'){
+     radar.schedule({manual:true});return send(res,200,radar.view());
+    }
+    if(url.pathname==='/api/conflict-radar/inspect'){
+     const controller=new AbortController();
+     const abort=()=>controller.abort();
+     res.once('close',abort);
+     try{return send(res,200,await radar.inspect(input,controller.signal));}
+     finally{res.off('close',abort);}
+    }
     if(url.pathname==='/api/diff')return send(res,200,{diff:await repo.diff(input,lang)});
     if(url.pathname==='/api/stash-files')return send(res,200,await repo.stashFiles(input.sha));
     if(url.pathname==='/api/commit-files')return send(res,200,await repo.commitFiles(input.sha));
     if(url.pathname==='/api/merge-preview')return send(res,200,await repo.mergePreview(input));
     const actions={stage:()=>repo.stage(input.paths),unstage:()=>repo.unstage(input.paths),discard:()=>repo.discard(input.paths),'undo-discard':()=>repo.undoDiscard(input.stash),commit:()=>repo.commit(input),switch:()=>repo.switchBranch(input.branch),fetch:()=>repo.fetch(),'auto-fetch':()=>repo.autoFetch({minAge:Math.max(30000,Number(input.minAge)||60000)}),pull:()=>repo.pull(input),push:()=>repo.push(),branch:()=>repo.createBranch(input),merge:()=>repo.merge(input),'fast-forward':()=>repo.fastForward(input),'merge-abort':()=>repo.abortMerge(),tag:()=>repo.createTag(input),'tag-push':()=>repo.pushTag(input.name),'tag-delete':()=>repo.deleteTag(input),'branch-delete':()=>repo.deleteBranch(input),resolve:()=>repo.resolve(input),'stash-push':()=>repo.stashPush(input),'stash-apply':()=>repo.stashApply(input),'stash-drop':()=>repo.stashDrop(input),'stash-restore':()=>repo.stashRestore(input),'stash-branch':()=>repo.stashBranch(input)};
     const name=url.pathname.slice(5);const action=Object.hasOwn(actions,name)?actions[name]:null;if(!action)throw new GitError('Ação não encontrada.',404);
-    const output=await action();return send(res,200,{ok:true,output:localized(output,lang)});
+    let output;
+    try{output=await action();}
+    finally{if(RADAR_ACTIONS.has(name)&&radars.get(repo.root)===radar)radar.schedule();}
+    if(name==='fetch'||(name==='auto-fetch'&&output?.fetched))radar.schedule();
+    return send(res,200,{ok:true,output:localized(output,lang)});
    }
    if(req.method!=='GET')throw new GitError('Método não permitido.',405);
    const dist=distPath||path.join(project,'dist');let file=path.resolve(dist,'.'+decodeURIComponent(url.pathname));
@@ -189,8 +235,15 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
    try{const actual=await realpath(file);if(!actual.startsWith(dist+path.sep))throw new Error();const data=await readFile(actual);const ext=path.extname(file);res.writeHead(200,{'Content-Type':({'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.json':'application/json'})[ext]||'application/octet-stream','X-Content-Type-Options':'nosniff','Cache-Control':'no-store'});res.end(data);}catch{
     try{const html=await readFile(path.join(dist,'index.html'));res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});res.end(html);}catch{send(res,404,{error:tr(msg('Frontend não compilado. Use npm run dev ou npm run build.'),lang)});}
    }
-  }catch(e){send(res,e?.status||500,{error:e?.message?errorText(e,lang):tr(msg('Falha no servidor local.'),lang)});}
+  }catch(e){if(!res.destroyed)send(res,e?.status||500,{error:e?.message?errorText(e,lang):tr(msg('Falha no servidor local.'),lang)});}
  });
+ let radarProbe;
+ server.on('listening',()=>{
+  // Also observe terminal operations in open, inactive tabs. This only reads local refs.
+  radarProbe=setInterval(()=>{for(const radar of radars.values())radar.schedule({probe:true});},15000);
+  radarProbe.unref();
+ });
+ server.on('close',()=>{clearInterval(radarProbe);for(const radar of radars.values())radar.dispose();});
  return {server,getRepository:()=>active?open.get(active)||null:null};
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
