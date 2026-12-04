@@ -18,15 +18,23 @@ export async function ghCliToken(){try{const {stdout}=await exec('gh',['auth','t
 // Protocolo que o usuário escolheu no `gh auth login` (ssh ou https); null se o gh não existe.
 export async function ghCliProtocol(){try{const {stdout}=await exec('gh',['config','get','git_protocol','--host','github.com'],quiet);const p=stdout.trim();return p==='ssh'||p==='https'?p:null;}catch{return null;}}
 
-async function call(token,route){
+// Shared read-only HTTP client. Callers may use conditional requests and their own cancellation.
+export async function githubRead(token,route,{signal,etag,api=API,fetcher=fetch}={}){
  let r;
- try{r=await fetch(API+route,{headers:{Accept:'application/vnd.github+json',Authorization:`Bearer ${token}`,'X-GitHub-Api-Version':'2022-11-28','User-Agent':'Briar-Git-Client'},signal:AbortSignal.timeout(20000)});}
- catch{throw new GitError('Não foi possível falar com o GitHub. Verifique a internet.',502);}
+ try{r=await fetcher(api+route,{headers:{Accept:'application/vnd.github+json',...(token?{Authorization:`Bearer ${token}`} : {}),'X-GitHub-Api-Version':'2022-11-28','User-Agent':'Briar-Git-Client',...(etag?{'If-None-Match':etag}:{})},signal:signal?AbortSignal.any([signal,AbortSignal.timeout(20000)]):AbortSignal.timeout(20000)});}
+ catch(e){if(signal?.aborted)throw e;throw new GitError('Não foi possível falar com o GitHub. Verifique a internet.',502);}
+ if(r.status===304)return {unchanged:true,etag,link:r.headers.get('link')||''};
  if(r.status===401)throw new GitError('O GitHub recusou o acesso: o token é inválido ou expirou.',401);
- if((r.status===403||r.status===429)&&r.headers.get('x-ratelimit-remaining')==='0')throw new GitError('Limite de consultas ao GitHub atingido. Tente de novo em alguns minutos.',429);
+ if(r.status===429||(r.status===403&&(r.headers.get('x-ratelimit-remaining')==='0'||r.headers.has('retry-after')))){
+  const e=new GitError('Limite de consultas ao GitHub atingido. Tente de novo em alguns minutos.',429);
+  e.retryAt=Math.max(Date.now()+60000,Number(r.headers.get('x-ratelimit-reset'))*1000||0,Date.now()+(Number(r.headers.get('retry-after'))||0)*1000);throw e;
+ }
+ if(r.status===403)throw new GitError('Sem permissão para consultar o GitHub Actions. Confira o acesso de leitura a Actions da conta conectada.',403);
+ if(r.status===404)throw new GitError('Repositório ou execução inacessível. Conecte o GitHub e confira o acesso ao repositório privado.',404);
  if(!r.ok)throw new GitError('O GitHub respondeu com erro {status}.',502,{status:r.status});
- return {data:await r.json(),link:r.headers.get('link')||''};
+ return {data:await r.json(),etag:r.headers.get('etag'),link:r.headers.get('link')||''};
 }
+const call=(token,route)=>githubRead(token,route);
 
 export async function githubUser(token){const {data}=await call(token,'/user');return {id:Number(data.id)||null,login:String(data.login||''),name:data.name?String(data.name):null,avatar:data.avatar_url?String(data.avatar_url):null};}
 

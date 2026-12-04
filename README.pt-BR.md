@@ -46,6 +46,28 @@ O Briar procura versão nova ao abrir e depois a cada 4 horas. Para procurar na 
 
 A atualização automática começou na versão 0.4.0. Quem tem uma versão anterior precisa instalar a 0.4.0 manualmente uma vez.
 
+## GitHub Actions
+
+Abra **GitHub Actions** na lateral do repositório ou clique no indicador de Actions de um commit no grafo. O painel começa na branch atual quando existe uma referência remota correspondente. **Todas as execuções recentes** mostra os workflows recentes do repositório, inclusive execuções de PR cujo `head_sha` não está no grafo local. Escolha o remoto GitHub para consultar forks separadamente (`origin` e `upstream`, inclusive uma URL de push diferente). São aceitos remotos HTTPS, SSH no formato `git@github.com:…` e `ssh://git@github.com/…`, no github.com.
+
+Cada execução mostra workflow, branch/tag, evento, commit exato, horário, duração, estado e tentativa. Expanda para ver jobs e passos disponíveis; falhas ficam destacadas. **Abrir no GitHub** leva à execução ou aos logs do job no navegador. O grafo associa resultados apenas ao repositório remoto escolhido e ao `head_sha` exato, sem aproveitar o resultado de um commit anterior da mesma branch. Vários workflows e tentativas em cache continuam acessíveis no mesmo commit. Os jobs são consultados apenas para a tentativa selecionada.
+
+Depois de um push bem-sucedido pelo Briar, Actions acompanha o repositório de destino, a referência e o SHA enviados por até dois minutos, pois um push pode não disparar workflow. **Aguardando execução**, **Nenhuma execução encontrada** e **Status indisponível** são estados distintos. Execuções pendentes continuam sendo atualizadas depois de trocar de aba; sucesso ou falha gera um aviso discreto no app. Desative os avisos por repositório local no painel. Execuções antigas já concluídas no primeiro carregamento não notificam. Fechar uma aba cancela seu acompanhamento. Os dados de execução e as esperas duram a sessão; as preferências de remoto e avisos ficam salvas.
+
+A funcionalidade usa as APIs oficiais de [execuções de workflow](https://docs.github.com/en/rest/actions/workflow-runs) e [jobs por tentativa](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt), com a conta GitHub já conectada ao Briar para repositórios privados. Tokens com permissões granulares precisam de acesso ao repositório e **Actions: leitura**; organizações podem exigir autorização adicional. As credenciais ficam no backend local. Repositórios públicos podem ser consultados sem login, sujeitos ao limite menor do GitHub. Erros de autenticação, permissão e acesso aparecem no painel.
+
+O GitHub é consultado aproximadamente a cada 15 segundos enquanto o painel está visível ou há execuções/pushes acompanhados; depois, as consultas param. Há cache limitado com ETag, deduplicação, cancelamento de consultas obsoletas e espera progressiva em falhas de rede ou limites da API. O último resultado continua visível como desatualizado se houver erro. Execuções e jobs têm 50 itens por página (até 100 páginas). Cada aba guarda até 300 tentativas, 30 esperas de push e 64 respostas em cache. Uma execução é acompanhada por até 24 horas. O grafo usa apenas execuções recentes já carregadas: uma lista vazia não prova a ausência de workflows históricos. A duração usa os horários de início/atualização da execução. Esta versão é somente leitura: disparar, aprovar, cancelar, reexecutar ou editar workflows fica fora do escopo. Hosts GitHub Enterprise e leitura dos logs dentro do Briar não são suportados.
+
+Para validar a interface sem push nem conta GitHub:
+
+```bash
+npm run build
+node tests/fixtures/actions-app.mjs
+# Abra http://127.0.0.1:4317 (BRIAR_FIXTURE_PORT troca a porta).
+```
+
+A fixture cria repositórios descartáveis com dois remotos GitHub, vários workflows, um SHA de PR fora do grafo e um job que falhou na tentativa 2. Siga indicador do grafo → CI → passo `npm test` com falha. Todas as respostas de Actions são simuladas. `npm test` também cobre descoberta atrasada, separação de tentativas, permissões, limites da API, cache, cancelamento, preferências e isolamento entre repositórios.
+
 ## O que ele faz
 
 - **Vários repositórios em abas.**

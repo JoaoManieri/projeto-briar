@@ -1,0 +1,175 @@
+// Read-only GitHub Actions state, isolated per open repository. No Git mutation here.
+import {githubRead} from './github.mjs';
+import {GitError} from './git.mjs';
+import {errorText} from './i18n.mjs';
+
+export function githubRemote(url){
+ const match=/^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i.exec(String(url||'').trim());
+ return match?`${match[1]}/${match[2]}`.toLowerCase():null;
+}
+export const runKey=r=>`${r.repository}/${r.id}/${r.attempt}`;
+export const commitKey=(repository,sha)=>`${repository}@${sha}`;
+export const running=r=>r.status!=='completed';
+export function cleanActionsSettings(value={}){if(!value||typeof value!=='object')value={};return {remote:typeof value.remote==='string'?value.remote:null,notifications:value.notifications!==false};}
+const positive=value=>Number.isSafeInteger(Number(value))&&Number(value)>0;
+const safeURL=url=>typeof url==='string'&&url.startsWith('https://github.com/')?url:null;
+export function normalizeRun(r,repository){
+ return {repository,id:Number(r.id),attempt:Number(r.run_attempt)||1,workflow:r.name||r.display_title||'GitHub Actions',branch:r.head_branch||'',sha:r.head_sha||'',event:r.event||'',status:r.status,conclusion:r.conclusion||null,created:r.created_at,started:r.run_started_at||null,updated:r.updated_at,url:safeURL(r.html_url)};
+}
+export function runsForCommit(runs,repository,sha){return runs.filter(r=>r.repository===repository&&r.sha===sha);}
+
+// Bounded conditional cache; promises deduplicate concurrent reads. Token changes invalidate private data.
+export class ActionsClient{
+ constructor(token,options={}){this.token=token;this.options=options;this.cache=new Map();this.pending=new Map();this.retryAt=0;this.failures=0;this.auth=undefined;}
+ async get(route,signal,{force=false}={}){
+  const token=await this.token();signal?.throwIfAborted();
+  if(token!==this.auth){this.cache.clear();this.auth=token;this.retryAt=0;}
+  if(Date.now()<this.retryAt){const e=new GitError('Limite de consultas ao GitHub atingido. Tente de novo em alguns minutos.',429);e.retryAt=this.retryAt;throw e;}
+  const hit=this.cache.get(route);
+  if(hit&&!force&&Date.now()-hit.at<10000)return hit;
+  if(this.pending.has(route))return this.pending.get(route);
+  const promise=(async()=>{
+   try{
+    const value=await githubRead(token,route,{...this.options,signal,etag:hit?.etag});
+    signal?.throwIfAborted();
+    const result=value.unchanged?{...hit,at:Date.now()}:{...value,at:Date.now()};
+    this.cache.delete(route);this.cache.set(route,result);
+    while(this.cache.size>64)this.cache.delete(this.cache.keys().next().value);
+    this.failures=0;return result;
+   }catch(e){if(e.status===429){this.retryAt=Math.max(e.retryAt||0,Date.now()+Math.min(300000,15000*2**++this.failures));}throw e;}
+   finally{this.pending.delete(route);}
+  })();
+  this.pending.set(route,promise);return promise;
+ }
+}
+export class GitHubActions{
+ constructor(repo,token,settings,options={}){
+  this.repo=repo;this.settings=cleanActionsSettings(settings);this.client=new ActionsClient(token,options);
+  this.interval=options.interval||15000;this.wait=options.wait||120000;
+  this.remotes=[];this.repository=null;this.branch=null;this.filter='';this.page=1;this.more=false;this.listed=[];this.context=null;this.initialized=false;
+  this.runs=new Map();this.tracked=new Map();this.watches=new Map();this.notices=[];this.announced=new Set();this.seq=0;
+  this.error=null;this.checked=null;this.visibleUntil=0;this.disposed=false;this.controller=new AbortController();
+ }
+ async inventory(){
+  const names=(await this.repo.git(['remote'])).trim().split('\n').filter(Boolean);
+  const remotes=await Promise.all(names.map(async name=>({name,repository:githubRemote((await this.repo.git(['remote','get-url',name])).trim()),pushRepository:githubRemote((await this.repo.git(['remote','get-url','--push',name])).trim())})));
+  this.remotes=remotes.flatMap(r=>[...(r.repository?[{...r,refRemote:r.name}]:[]),...(r.pushRepository&&r.pushRepository!==r.repository?[{name:r.name+' (push)',refRemote:r.name,repository:r.pushRepository,pushRepository:r.pushRepository}]:[])]);
+  const current=(await this.repo.git(['branch','--show-current'])).trim();
+  const remote=(await this.repo.git(['config','--get',`branch.${current}.remote`],{allow:[0,1]})).trim();
+  const selected=this.remotes.find(r=>r.name===this.settings.remote)||this.remotes.find(r=>r.name===remote)||this.remotes.find(r=>r.name==='origin')||this.remotes[0];
+  this.repository=selected?.repository||null;
+  const refs=await this.repo.refs();
+  const merge=(await this.repo.git(['config','--get',`branch.${current}.merge`],{allow:[0,1]})).trim();
+  const branch=selected?.refRemote===remote&&merge.startsWith('refs/heads/')?merge.slice(11):current;
+  this.branch=selected&&refs.branches.some(b=>b.remote&&b.name===`${selected.refRemote}/${branch}`)?branch:null;
+ }
+ async configure(input){
+  if(input.remote!==undefined&&!this.remotes.some(r=>r.name===input.remote))throw new GitError('Remoto GitHub inválido.');
+  if(input.remote!==undefined&&input.remote!==this.settings.remote){this.controller.abort();this.controller=new AbortController();await this.refreshing;this.settings.remote=input.remote;this.page=1;this.filter='';this.error=null;this.checked=null;await this.inventory();this.filter=this.branch||'';this.context=JSON.stringify([this.repository,this.branch]);}
+  if(typeof input.notifications==='boolean'){this.settings.notifications=input.notifications;if(!input.notifications)this.notices=[];}
+ }
+ accept(raw,repository,{observe=true}={}){
+  for(const item of raw){
+   if(!positive(item.id))continue;
+   const next=normalizeRun(item,repository),key=runKey(next),prev=this.runs.get(key);
+   if(prev&&(Date.parse(prev.updated)>Date.parse(next.updated)||prev.status==='completed'&&next.status!=='completed'))continue;
+   // The run id stays the same across reruns; attempts have independent state/jobs.
+   this.runs.delete(key);this.runs.set(key,next);
+   if(observe&&running(next))this.tracked.set(key,{...next,until:this.tracked.get(key)?.until||Date.now()+86400000});
+   const watched=[...this.watches.values()].some(w=>Date.now()<w.until&&w.repository===repository&&w.sha===next.sha&&w.ref.replace(/^refs\/(heads|tags)\//,'')===next.branch&&Date.parse(next.updated)>=w.since);
+   if((prev&&running(prev)&&this.tracked.has(key)||!prev&&watched)&&!running(next)&&['success','failure'].includes(next.conclusion)&&this.settings.notifications&&!this.announced.has(key)){
+    this.announced.add(key);while(this.announced.size>512)this.announced.delete(this.announced.values().next().value);
+    this.notices.push({seq:++this.seq,run:next});this.notices=this.notices.slice(-20);
+   }
+   if(!running(next))this.tracked.delete(key);
+   // A newer attempt supersedes monitoring the old attempt without changing its cached jobs.
+   for(const [k,r] of this.tracked)if(r.repository===repository&&r.id===next.id&&r.attempt<next.attempt)this.tracked.delete(k);
+  }
+  while(this.runs.size>300){const key=[...this.runs.keys()].find(k=>!this.tracked.has(k))||this.runs.keys().next().value;this.runs.delete(key);this.tracked.delete(key);}
+ }
+ async list(repository,query,signal,force=false){
+  const result=await this.client.get(`/repos/${repository}/actions/runs?${new URLSearchParams({per_page:'50',...query})}`,signal,{force});
+  signal.throwIfAborted();this.accept(result.data.workflow_runs||[],repository);
+  return result;
+ }
+ async refresh({force=false}={}){
+  if(this.disposed)return;
+  if(this.refreshing)return this.refreshing;
+  const signal=this.controller.signal;
+  this.refreshing=(async()=>{
+   await Promise.resolve(); // Set the shared promise even when there are no remote requests.
+   const problems=new Map();
+   const read=async(repository,task)=>{
+    try{await task();}catch(e){if(signal.aborted)throw e;problems.set(repository,e);}
+   };
+   try{
+    if(this.repository)await read(this.repository,async()=>{
+     const result=await this.list(this.repository,{page:String(this.page),...(this.filter?{branch:this.filter}:{})},signal,force);
+     this.listed=(result.data.workflow_runs||[]).map(r=>runKey(normalizeRun(r,this.repository)));
+     this.more=/rel="next"/.test(result.link);this.checked=new Date().toISOString();
+    });
+    for(const watch of this.watches.values()){
+     if(Date.now()<watch.until)await read(watch.repository,()=>this.list(watch.repository,{head_sha:watch.sha,...(watch.ref.startsWith('refs/heads/')?{branch:watch.ref.slice(11)}:{}),page:'1'},signal,force));
+     watch.waiting=Date.now()<watch.until&&!runsForCommit([...this.runs.values()],watch.repository,watch.sha).some(r=>r.branch===watch.ref.replace(/^refs\/(heads|tags)\//,''));
+    }
+    for(const [key,tracked] of [...this.tracked]){
+     if(Date.now()>tracked.until){this.tracked.delete(key);continue;}
+     await read(tracked.repository,async()=>{
+      const result=await this.client.get(`/repos/${tracked.repository}/actions/runs/${tracked.id}`,signal,{force});
+      signal.throwIfAborted();this.accept([result.data],tracked.repository);
+     });
+    }
+    this.error=problems.get(this.repository)||null;this.anyError=problems.size>0;
+   }catch(e){if(!signal.aborted)this.error=e;}
+   finally{this.refreshing=null;if(!signal.aborted){clearTimeout(this.timer);this.timer=null;this.schedule();}}
+  })();
+  return this.refreshing;
+ }
+ schedule(){
+  const work=this.tracked.size||[...this.watches.values()].some(w=>Date.now()<w.until)||Date.now()<this.visibleUntil;
+  if(this.disposed||!work){clearTimeout(this.timer);this.timer=null;return;}
+  if(this.timer)return;
+  const delay=Math.max(this.interval,this.client.retryAt-Date.now(),this.error||this.anyError?Math.min(300000,this.interval*2**Math.min(5,this.errors=(this.errors||0)+1)):0);
+  if(!this.error&&!this.anyError)this.errors=0;
+  this.timer=setTimeout(()=>{this.timer=null;void this.refresh();},delay);this.timer.unref?.();
+ }
+ async open({visible=false,refresh=false,branch,page,current=false}={}){
+  const initial=!this.initialized;
+  await this.inventory();
+  const context=JSON.stringify([this.repository,this.branch]);
+  if(initial||current||this.context!==context){branch=this.branch||'';page=1;refresh=true;}
+  this.context=context;this.initialized=true;
+  if(visible)this.visibleUntil=Date.now()+40000;
+  else this.visibleUntil=0;
+  if(branch!==undefined&&branch!==this.filter||page!==undefined&&Number(page)!==this.page){
+   this.controller.abort();this.controller=new AbortController();
+   // Wait for obsolete refresh to settle before starting the next scope.
+   await this.refreshing;
+   if(branch!==undefined)this.filter=String(branch).slice(0,1024);
+   this.page=positive(page)?Math.min(100,Number(page)):1;
+   refresh=true;
+  }
+  if(initial||refresh)await this.refresh({force:refresh});
+  this.schedule();return this;
+ }
+ async pushed({remote,url,ref,sha}){
+  const repository=githubRemote(url);if(!repository||this.disposed)return;
+  const key=commitKey(repository,sha)+'#'+ref;
+  this.watches.set(key,{repository,remote,ref,sha,since:Date.now(),until:Date.now()+this.wait,waiting:true});
+  while(this.watches.size>30)this.watches.delete(this.watches.keys().next().value);
+  void this.refresh({force:true});this.schedule();
+ }
+ async jobs({repository,id,attempt,page=1},signal){
+  if(!positive(id)||!positive(attempt)||!positive(page)||Number(page)>100||!this.runs.has(runKey({repository,id,attempt})))throw new GitError('Execução fora do cache. Atualize o painel.',404);
+  const result=await this.client.get(`/repos/${repository}/actions/runs/${id}/attempts/${attempt}/jobs?per_page=50&page=${page}`,AbortSignal.any([this.controller.signal,signal]));
+  return {jobs:(result.data.jobs||[]).map(j=>({id:j.id,name:j.name,status:j.status,conclusion:j.conclusion,url:safeURL(j.html_url),steps:(j.steps||[]).map(s=>({number:s.number,name:s.name,status:s.status,conclusion:s.conclusion}))})),more:/rel="next"/.test(result.link)};
+ }
+ view(lang){
+  return {remotes:this.remotes,repository:this.repository,branch:this.branch,filter:this.filter,page:this.page,more:this.more,
+   settings:this.settings,listed:this.listed,runs:[...this.runs.values()].filter(r=>r.repository===this.repository).reverse(),watches:[...this.watches.values()].filter(w=>w.repository===this.repository).map(w=>({...w,waiting:w.waiting&&Date.now()<w.until})),
+   notices:this.notices,checked:this.checked,busy:!!this.refreshing,following:!!(this.tracked.size||[...this.watches.values()].some(w=>Date.now()<w.until)),
+   error:this.error?{message:errorText(this.error,lang),status:this.error.status||502,retryAt:this.client.retryAt||null}:null};
+ }
+ reset(){this.controller.abort();this.controller=new AbortController();this.client.cache.clear();this.runs.clear();this.tracked.clear();this.notices=[];this.announced.clear();this.checked=null;this.initialized=false;this.schedule();}
+ dispose(){this.disposed=true;clearTimeout(this.timer);this.controller.abort();this.runs.clear();this.client.cache.clear();this.watches.clear();this.tracked.clear();this.announced.clear();}
+}

@@ -730,3 +730,32 @@ select.set-input{appearance:auto;cursor:pointer}
 @container (max-width:410px){
   .radar-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* GitHub Actions uses the repository's Radar panel and sidebar conventions. */
+.actions-panel{min-width:0;width:100%}
+.actions-panel .radar-scroll{min-width:0}
+.actions-filters{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:16px 0}
+.actions-filters>.field{flex:0 1 260px;min-width:0}
+.actions-filter-form{display:flex;align-items:end;gap:8px;flex:1 1 280px;min-width:0}
+.actions-filter-form .field{flex:1;min-width:0}
+.actions-filters input,.actions-filters select{width:100%;min-width:0}
+.actions-panel .check{margin:14px 0}
+.actions-state{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;color:var(--muted)}
+.actions-state.success{color:#7dcea0}.actions-state.failure,.actions-state.timed_out{color:#f18484}
+.actions-state.queued,.actions-state.in_progress,.actions-state.waiting,.actions-state.pending,.actions-state.action_required{color:#e7c17a}
+.actions-summary{width:100%;display:flex;align-items:center;gap:18px;text-align:left;background:transparent;border:0;padding:16px;color:inherit;cursor:pointer}
+.actions-summary>span:first-child{flex:1;min-width:0}.actions-summary b{display:block;overflow-wrap:anywhere}
+.actions-summary small{display:flex;align-items:center;gap:5px;margin-top:7px;color:var(--muted);font-size:11px;overflow-wrap:anywhere}
+.actions-summary time{font-size:12px}.actions-summary .expanded{transform:rotate(180deg)}
+.actions-jobs{margin-top:16px}.actions-jobs h3{font-size:13px;margin-bottom:12px}
+.actions-job{padding:12px;border:1px solid var(--line);border-radius:8px;margin:10px 0}
+.actions-job.failed{border-color:#984949;background:#e8686810}
+.actions-job h4{display:flex;align-items:center;gap:12px;margin:0 0 8px;font-size:13px;flex-wrap:wrap}
+.actions-job a{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font-size:12px;color:inherit}
+.actions-job ol{padding:0;list-style:none}.actions-job li{display:flex;align-items:center;gap:14px;padding:7px 4px;font-size:12px}
+.actions-job li.failed{color:#f18484;font-weight:600}
+.actions-indicator{display:inline-flex;align-items:center;gap:3px;border:0;background:transparent;padding:3px 5px;color:var(--muted);cursor:pointer;flex-shrink:0}
+.actions-indicator .actions-state{font-size:0;gap:0}.actions-indicator>span{font-size:10px}
+.actions-indicator:hover{background:#ffffff0c;border-radius:5px}.actions-toast{z-index:1500}
+.actions-toast button{color:inherit;background:none;border:0;cursor:pointer;display:flex;align-items:center}
+@media(max-width:1000px){.actions-summary{flex-wrap:wrap;gap:10px}.actions-summary>span:first-child{flex-basis:100%}}
