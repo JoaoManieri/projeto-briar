@@ -12,6 +12,8 @@ export type Release={version:string;date:string;items:string[]};
 
 export const CHANGELOG:Release[]=[
   {version:'1.0.2',date:'2026-12-04',items:[
+    msg("A barra de progresso fica oculta nos repositórios sem workflows ativos do GitHub Actions."),
+    msg("Coluna GitHub Actions no grafo, com opção de exibir ou ocultar em Configurações → Grafo → Colunas. A escolha fica salva neste computador."),
     msg("A barra do GitHub Actions começa recolhida, com o workflow e o estado à vista. Expanda para ver os jobs e o progresso."),
   ]},
   {version:'1.0.1',date:'2026-12-04',items:[

@@ -56,7 +56,8 @@ export default function GitHubActionsPanel({root,actions,sha,initialRun,visible,
     {(view.error||actions.error||error)&&<p className="inline-error" role="alert">{view.error?.message||actions.error||error}{!!view.runs.length&&' · '+t('Resultados desatualizados')}{view.error?.retryAt&&<span> · {t('Nova consulta após {date}',{date:date(new Date(view.error.retryAt).toISOString())})}</span>}</p>}
     {!view.repository&&<p className="radar-note">{t('Este clone não tem um remoto do GitHub compatível.')}</p>}
     {waiting&&<p className="radar-note" role="status"><Clock size={14}/>{t('Aguardando execução')} · {t('O push pode não disparar um workflow. A espera termina em até dois minutos.')}</p>}
-    {view.repository&&!runs.length&&!waiting&&<p className="radar-note">{view.error?t('Status indisponível'):t('Nenhuma execução encontrada')}</p>}
+    {view.hasWorkflows===false&&<p className="radar-note">{t('Nenhum workflow ativo neste repositório.')}</p>}
+    {view.repository&&view.hasWorkflows!==false&&!runs.length&&!waiting&&<p className="radar-note">{view.error?t('Status indisponível'):t('Nenhuma execução encontrada')}</p>}
     <div className="radar-results">{runs.map(run=>{
      const key=runKey(run),open=expanded===key;
      return <article key={key} className="radar-result">

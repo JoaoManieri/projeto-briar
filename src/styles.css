@@ -792,3 +792,5 @@ select.set-input{appearance:auto;cursor:pointer}
 @container(max-width:600px){.actions-progress{left:10px;right:10px}.actions-progress-head{flex-wrap:wrap;gap:6px}.actions-progress-head>b{display:none}.actions-progress-head>.actions-state{font-size:10px}.actions-progress-foot{gap:4px}}
 body:has(.app:not([hidden]) .actions-progress) .actions-toast{bottom:285px}
 .app:has(.actions-progress.is-collapsed) .toast,.app:has(.actions-progress.is-collapsed) .error-toast,body:has(.app:not([hidden]) .actions-progress.is-collapsed) .actions-toast{bottom:110px}
+.row .actions-cell{display:flex;align-items:center;justify-content:center;padding:0 4px}
+.graph-head .actions-column{padding-left:5px}

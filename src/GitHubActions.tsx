@@ -9,7 +9,7 @@ import {latestAttempts,runKey,runsForCommit,type Run} from './actions-state';
 export type {Run} from './actions-state';
 type Watch={repository:string;remote:string;ref:string;sha:string;until:number;waiting:boolean};
 type Notice={seq:number;run:Run};
-type View={remotes:{name:string;repository:string;pushRepository:string|null}[];repository:string|null;branch:string|null;filter:string;page:number;more:boolean;settings:{remote:string|null;notifications:boolean};runs:Run[];watches:Watch[];notices:Notice[];listed:string[];checked:string|null;following:boolean;busy:boolean;error:{message:string;status:number;retryAt:number|null}|null};
+type View={remotes:{name:string;repository:string;pushRepository:string|null}[];repository:string|null;hasWorkflows:boolean|null;branch:string|null;filter:string;page:number;more:boolean;settings:{remote:string|null;notifications:boolean};runs:Run[];watches:Watch[];notices:Notice[];listed:string[];checked:string|null;following:boolean;busy:boolean;error:{message:string;status:number;retryAt:number|null}|null};
 const states={
  queued:{label:msg('Na fila'),Icon:Clock},in_progress:{label:msg('Em execução'),Icon:Play},success:{label:msg('Sucesso'),Icon:CheckCircle2},failure:{label:msg('Falha'),Icon:XCircle},
  cancelled:{label:msg('Cancelada'),Icon:MinusCircle},skipped:{label:msg('Ignorada'),Icon:MinusCircle},action_required:{label:msg('Ação necessária'),Icon:TriangleAlert},
@@ -31,6 +31,7 @@ export const duration=(run:Run)=>{
 export function useGitHubActions(root:string,visible:boolean,current:string|null|undefined,notify:(notice:Notice)=>void,previewVisible=false){
  const [view,setView]=useState<View|null>(null),[error,setError]=useState(''),[tick,setTick]=useState(0);
  const request=useRef<AbortController|null>(null);
+ const monitoring=visible||(previewVisible&&view?.hasWorkflows===true);
  const wasVisible=useRef(false),lastNotice=useRef(0),notifyRef=useRef(notify),viewRef=useRef(view),sequence=useRef(0),mounted=useRef(true);
  notifyRef.current=notify;viewRef.current=view;
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;sequence.current++;request.current?.abort();actionsJobs.disposeRoot(root);};},[]);
@@ -39,16 +40,16 @@ export function useGitHubActions(root:string,visible:boolean,current:string|null
   async function poll(){
    const id=++sequence.current;
    try{
-    const next:View=await api(`actions?visible=${visible||previewVisible?1:0}${first&&opening?'&refresh=1&current=1':''}`,undefined,ctrl.signal,root);
+    const next:View=await api(`actions?visible=${monitoring?1:0}${first&&opening?'&refresh=1&current=1':''}`,undefined,ctrl.signal,root);
     if(ctrl.signal.aborted||id!==sequence.current)return;
     first=false;setView(next);setError('');
     for(const notice of next.notices)if(notice.seq>lastNotice.current){lastNotice.current=notice.seq;notifyRef.current(notice);}
    }catch(e){if(!ctrl.signal.aborted)setError((e as Error).message);}
-   finally{if(!ctrl.signal.aborted)timer=setTimeout(poll,visible||previewVisible||viewRef.current?.following?5000:15000);}
+   finally{if(!ctrl.signal.aborted)timer=setTimeout(poll,monitoring||viewRef.current?.following?5000:15000);}
   }
   void poll();
   return()=>{ctrl.abort();clearTimeout(timer);};
- },[root,visible,previewVisible,current,tick]);
+ },[root,visible,previewVisible,monitoring,current,tick]);
  async function requestView(route:string,body?:unknown){
   request.current?.abort();const ctrl=new AbortController();request.current=ctrl;const id=++sequence.current;
   try{

@@ -23,11 +23,14 @@ async function fixture(){const root=await mkdtemp(path.join(os.tmpdir(),'briar-s
 test('preferências: padrão, mescla campo a campo e ignora o que é inválido',()=>{
  assert.deepEqual(cleanPrefs(undefined),PREFS_DEFAULT);
  const p=cleanPrefs({columns:{sha:false,author:'não'},avatars:'photo',dates:'relative',autoFetch:10,extra:1});
- assert.deepEqual(p.columns,{refs:true,author:true,date:true,sha:false});
+ assert.deepEqual(p.columns,{refs:true,author:true,date:true,sha:false,actions:true});
  assert.equal(p.avatars,'photo');assert.equal(p.dates,'relative');assert.equal(p.autoFetch,10);assert.equal('extra' in p,false);
  const q=cleanPrefs({avatars:'gif',autoFetch:7,dimOffBranch:false,columns:{refs:false}},p);
  assert.equal(q.avatars,'photo');assert.equal(q.autoFetch,10);assert.equal(q.dimOffBranch,false);
- assert.deepEqual(q.columns,{refs:false,author:true,date:true,sha:false});
+ assert.deepEqual(q.columns,{refs:false,author:true,date:true,sha:false,actions:true});
+ assert.equal(cleanPrefs({columns:{actions:false}},q).columns.actions,false);
+ assert.equal(cleanPrefs({columns:{actions:'yes'}},q).columns.actions,true);
+ assert.equal(cleanPrefs({columns:{refs:false}}).columns.actions,true);
  assert.equal(q.settingsSeen,false);assert.equal(cleanPrefs({settingsSeen:true},q).settingsSeen,true);assert.equal(cleanPrefs({settingsSeen:'sim'},q).settingsSeen,false);
 });
 
@@ -112,8 +115,8 @@ test('API das configurações: preferências salvas no settings.json e git confi
  const post=async(route,body)=>{const r=await fetch(base+'/api/'+route,{method:'POST',headers:h,body:JSON.stringify(body)});return {status:r.status,data:await r.json()};};
  try{
   assert.deepEqual(await get('prefs'),PREFS_DEFAULT);
-  const saved=await post('prefs',{columns:{sha:false},avatars:'photo'});
-  assert.equal(saved.data.columns.sha,false);assert.equal(saved.data.avatars,'photo');
+  const saved=await post('prefs',{columns:{sha:false,actions:false},avatars:'photo'});
+  assert.equal(saved.data.columns.sha,false);assert.equal(saved.data.avatars,'photo');assert.equal(saved.data.columns.actions,false);
   assert.equal(JSON.parse(await readFile(configPath,'utf8')).prefs.avatars,'photo');
   let r=await post('git-config/set',{scope:'global',key:'rerere.enabled',value:'true'});
   assert.equal(r.status,200);assert.deepEqual(r.data.entries,[{key:'rerere.enabled',value:'true',multi:false}]);
@@ -131,5 +134,5 @@ test('API das configurações: preferências salvas no settings.json e git confi
  }finally{app.server.close();}
  // Ao abrir de novo, as preferências continuam lá.
  const again=await createApp({port,configPath,oauth:{clientId:''}});await new Promise(r=>again.server.listen(port,'127.0.0.1',r));
- try{assert.equal((await get('prefs')).avatars,'photo');}finally{again.server.close();}
+ try{assert.equal((await get('prefs')).avatars,'photo');assert.equal((await get('prefs')).columns.actions,false);}finally{again.server.close();}
 });

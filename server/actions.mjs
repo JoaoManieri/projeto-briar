@@ -47,7 +47,7 @@ export class GitHubActions{
   this.repo=repo;this.settings=cleanActionsSettings(settings);this.client=new ActionsClient(token,options);
   this.interval=options.interval||15000;this.wait=options.wait||120000;
   this.remotes=[];this.repository=null;this.branch=null;this.filter='';this.page=1;this.more=false;this.listed=[];this.context=null;this.initialized=false;
-  this.runs=new Map();this.tracked=new Map();this.watches=new Map();this.notices=[];this.announced=new Set();this.seq=0;
+  this.workflows=new Map();this.runs=new Map();this.tracked=new Map();this.watches=new Map();this.notices=[];this.announced=new Set();this.seq=0;
   this.error=null;this.checked=null;this.visibleUntil=0;this.disposed=false;this.controller=new AbortController();
  }
  async inventory(){
@@ -92,6 +92,25 @@ export class GitHubActions{
   signal.throwIfAborted();this.accept(result.data.workflow_runs||[],repository);
   return result;
  }
+ async checkWorkflows(repository,signal,force=false){
+  const cached=this.workflows.get(repository);
+  if(cached&&!force&&Date.now()-cached.at<60000)return;
+  let active=null;
+  try{
+   for(let page=1;page<=10;page++){
+    const result=await this.client.get(`/repos/${repository}/actions/workflows?per_page=100&page=${page}`,signal,{force});
+    signal.throwIfAborted();
+    if(!Array.isArray(result.data.workflows))break;
+    if(result.data.workflows.some(workflow=>workflow.state==='active')){active=true;break;}
+    if(!/rel="next"/.test(result.link)){active=false;break;}
+   }
+   this.workflows.set(repository,{active,at:Date.now()});
+   while(this.workflows.size>32)this.workflows.delete(this.workflows.keys().next().value);
+  }catch(error){
+   if(!signal.aborted&&[401,403,404].includes(error.status))this.workflows.set(repository,{active:null,at:Date.now()});
+   throw error;
+  }
+ }
  async refresh({force=false}={}){
   if(this.disposed)return;
   if(this.refreshing)return this.refreshing;
@@ -103,6 +122,7 @@ export class GitHubActions{
     try{await task();}catch(e){if(signal.aborted)throw e;problems.set(repository,e);}
    };
    try{
+    if(this.repository)await read(this.repository,()=>this.checkWorkflows(this.repository,signal,force));
     if(this.repository)await read(this.repository,async()=>{
      const result=await this.list(this.repository,{page:String(this.page),...(this.filter?{branch:this.filter}:{})},signal,force);
      this.listed=(result.data.workflow_runs||[]).map(r=>runKey(normalizeRun(r,this.repository)));
@@ -166,10 +186,10 @@ export class GitHubActions{
  }
  view(lang){
   return {remotes:this.remotes,repository:this.repository,branch:this.branch,filter:this.filter,page:this.page,more:this.more,
-   settings:this.settings,listed:this.listed,runs:[...this.runs.values()].filter(r=>r.repository===this.repository).reverse(),watches:[...this.watches.values()].filter(w=>w.repository===this.repository).map(w=>({...w,waiting:w.waiting&&Date.now()<w.until})),
+   settings:this.settings,hasWorkflows:this.workflows.get(this.repository)?.active??null,listed:this.listed,runs:[...this.runs.values()].filter(r=>r.repository===this.repository).reverse(),watches:[...this.watches.values()].filter(w=>w.repository===this.repository).map(w=>({...w,waiting:w.waiting&&Date.now()<w.until})),
    notices:this.notices,checked:this.checked,busy:!!this.refreshing,following:!!(this.tracked.size||[...this.watches.values()].some(w=>Date.now()<w.until)),
    error:this.error?{message:errorText(this.error,lang),status:this.error.status||502,retryAt:this.client.retryAt||null}:null};
  }
- reset(){this.controller.abort();this.controller=new AbortController();this.client.cache.clear();this.runs.clear();this.tracked.clear();this.notices=[];this.announced.clear();this.checked=null;this.initialized=false;this.schedule();}
- dispose(){this.disposed=true;clearTimeout(this.timer);this.controller.abort();this.runs.clear();this.client.cache.clear();this.watches.clear();this.tracked.clear();this.announced.clear();}
+ reset(){this.controller.abort();this.controller=new AbortController();this.client.cache.clear();this.workflows.clear();this.runs.clear();this.tracked.clear();this.notices=[];this.announced.clear();this.checked=null;this.initialized=false;this.schedule();}
+ dispose(){this.disposed=true;clearTimeout(this.timer);this.controller.abort();this.runs.clear();this.workflows.clear();this.client.cache.clear();this.watches.clear();this.tracked.clear();this.announced.clear();}
 }

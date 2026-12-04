@@ -135,11 +135,11 @@ async function explorePath(root:string,action:'root'|'parent'|'reveal',notify:(t
 const NODE_BG='#0E1013',OFF_GRAPH='#8E8E93';
 // Colunas do grafo com largura ajustável (arrastar a divisa do cabeçalho; duplo clique restaura).
 // Branch/Tag, Autor, Data e SHA ficam salvas neste computador; a do grafo vale até fechar a aba.
-type ColKey='refs'|'g'|'au'|'dt'|'sha';
-const COL_DEFAULT={refs:180,au:150,dt:104,sha:76};
-const COL_LIMIT:Record<ColKey,[number,number,1|-1]>={refs:[56,360,1],g:[36,600,1],au:[72,340,-1],dt:[64,220,-1],sha:[52,160,-1]};
+type ColKey='refs'|'g'|'ci'|'au'|'dt'|'sha';
+const COL_DEFAULT={refs:180,ci:76,au:150,dt:104,sha:76};
+const COL_LIMIT:Record<ColKey,[number,number,1|-1]>={refs:[56,360,1],g:[36,600,1],ci:[52,180,-1],au:[72,340,-1],dt:[64,220,-1],sha:[52,160,-1]};
 const COLS_KEY='briar.columns';
-function loadCols():Partial<Record<ColKey,number>>{try{const raw=JSON.parse(localStorage.getItem(COLS_KEY)||'{}');const out:Partial<Record<ColKey,number>>={};for(const k of ['refs','au','dt','sha'] as ColKey[]){const v=raw?.[k];const [mn,mx]=COL_LIMIT[k];if(typeof v==='number'&&v>=mn&&v<=mx)out[k]=Math.round(v);}return out;}catch{return {};}}
+function loadCols():Partial<Record<ColKey,number>>{try{const raw=JSON.parse(localStorage.getItem(COLS_KEY)||'{}');const out:Partial<Record<ColKey,number>>={};for(const k of ['refs','ci','au','dt','sha'] as ColKey[]){const v=raw?.[k];const [mn,mx]=COL_LIMIT[k];if(typeof v==='number'&&v>=mn&&v<=mx)out[k]=Math.round(v);}return out;}catch{return {};}}
 // Aresta do grafo em linhas retas com cantos arredondados: sai na horizontal até a raia (via),
 // desce por ela e, se o pai estiver em outra raia, vira na linha do pai até ele.
 function edgePath(x1:number,y1:number,xv:number,x2:number,y2:number,r:number){
@@ -297,10 +297,11 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   // a coluna de branch/tag estreita (só as que o usuário não ajustou), para a mensagem caber.
   // O hash continua no painel do commit.
   const MSG_MIN=180,room=avail?avail-27:Infinity;
-  const show={refs:prefs.columns.refs,au:prefs.columns.author,dt:prefs.columns.date,sha:prefs.columns.sha};
+  const show={refs:prefs.columns.refs,ci:prefs.columns.actions&&actions.view?.hasWorkflows===true,au:prefs.columns.author,dt:prefs.columns.date,sha:prefs.columns.sha};
   const eff={...col};
-  const spare=()=>room-((show.refs?eff.refs:0)+eff.g+(show.au?eff.au:0)+(show.dt?eff.dt:0)+(show.sha?eff.sha:0))-MSG_MIN;
+  const spare=()=>room-((show.refs?eff.refs:0)+eff.g+(show.ci?eff.ci:0)+(show.au?eff.au:0)+(show.dt?eff.dt:0)+(show.sha?eff.sha:0))-MSG_MIN;
   if(spare()<0&&cw.sha===undefined)show.sha=false;
+  if(spare()<0&&show.ci&&cw.ci===undefined)eff.ci=52;
   if(spare()<0&&show.au&&cw.au===undefined)eff.au=120;
   if(spare()<0&&cw.g===undefined)eff.g=Math.max(Math.min(graphAuto,Math.round(2*x0Base+4*laneBase)),eff.g+spare());
   if(spare()<0&&show.refs&&cw.refs===undefined)eff.refs=Math.max(130,eff.refs+spare());
@@ -309,7 +310,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   const gx=(c:number)=>geo.xs[c]??x0Base,gy=(row:number)=>row*rowH+rowH/2,packed=(c:number)=>c>=geo.open;
   // Nó e traço das raias recolhidas: ponto pequeno e linha fina, que cabem no espaço estreito.
   const dotR=Math.max(1.5,Math.min(2.75*zoom,geo.step/2+.5)),thin=Math.max(1,Math.min(1.6,geo.step*.45));
-  const gridCols=[show.refs&&`${refW}px`,`${graphW}px`,`minmax(${MSG_MIN-60}px,1fr)`,show.au&&`${eff.au}px`,show.dt&&`${eff.dt}px`,show.sha&&`${eff.sha}px`].filter(Boolean).join(' ');
+  const gridCols=[show.refs&&`${refW}px`,`${graphW}px`,`minmax(${MSG_MIN-60}px,1fr)`,show.ci&&`${eff.ci}px`,show.au&&`${eff.au}px`,show.dt&&`${eff.dt}px`,show.sha&&`${eff.sha}px`].filter(Boolean).join(' ');
   function startResize(e:React.MouseEvent,k:ColKey){
     e.preventDefault();e.stopPropagation();
     const [mn,mx,dir]=COL_LIMIT[k],startX=e.clientX,startW=eff[k];
@@ -685,7 +686,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
             <span className="commit-count">{t('{n} commits',{n:realCommits.length})}</span>
             <div className="zoom"><button aria-label={t('Diminuir')} disabled={zoom<=.75} onClick={()=>setZoom(z=>Math.max(.75,z-.125))}><Minus size={12}/></button><button className="zoom-value" title={t('Voltar a 100% e ao topo')} onClick={()=>{setZoom(1);scroll.current?.scrollTo({top:0});}}>{Math.round(zoom*100)}%</button><button aria-label={t('Aumentar')} disabled={zoom>=1.5} onClick={()=>setZoom(z=>Math.min(1.5,z+.125))}><Plus size={12}/></button></div>
           </div>
-          <div className="graph-head" style={{gridTemplateColumns:gridCols}}>{show.refs&&<span>{t('Branch / Tag')}{grip('refs','right')}</span>}<span>{t('Grafo')}{grip('g','right')}</span><span>{t('Mensagem')}</span>{show.au&&<span>{grip('au','left')}{t('Autor')}</span>}{show.dt&&<span>{grip('dt','left')}{t('Data')}</span>}{show.sha&&<span>{grip('sha','left')}SHA</span>}</div>
+          <div className="graph-head" style={{gridTemplateColumns:gridCols}}>{show.refs&&<span>{t('Branch / Tag')}{grip('refs','right')}</span>}<span>{t('Grafo')}{grip('g','right')}</span><span>{t('Mensagem')}</span>{show.ci&&<span className="actions-column">{grip('ci','left')}Actions</span>}{show.au&&<span>{grip('au','left')}{t('Autor')}</span>}{show.dt&&<span>{grip('dt','left')}{t('Data')}</span>}{show.sha&&<span>{grip('sha','left')}SHA</span>}</div>
           <div className={`graph-scroll ${drag?'dnd-active':''}`} ref={scroll} tabIndex={0} aria-label={t('Histórico de commits')}>
             {!rows.length&&<div className="empty"><GitCommitHorizontal size={26}/><b>{t('Nenhum commit ainda.')}</b><p>{t('Marque arquivos e faça o primeiro commit.')}</p></div>}
             <div className="graph-stage" style={{height:rows.length*rowH}}>
@@ -707,7 +708,8 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
                     </button>;})}
                   </span>}</>}{(ls.length>0||isWip)&&<span className="ref-line"/>}</span>}
                 <span/>
-                <span className="msg">{isWip?<span className="wip-msg"><b>{s.merging?t('Merge em andamento'):s.files.length===1?t('{n} arquivo alterado',{n:1}):t('{n} arquivos alterados',{n:s.files.length})}</b><span className="wip-sub">· {s.merging?(s.files.length===1?t('{n} arquivo',{n:1}):t('{n} arquivos',{n:s.files.length})):t('{n} no próximo commit',{n:staged.length})}</span>{conflicts.length>0&&<span className="wip-conflict"><TriangleAlert size={11}/>{t('{n} em conflito',{n:conflicts.length})}</span>}</span>:<><span className="subject">{subject(c.message)}</span><RadarIndicator rows={radar.byCommit.get(c.sha)} open={openRadar}/><ActionsIndicator actions={actions} sha={c.sha} remoteHead={s.branches.some(b=>b.remote&&b.sha===c.sha&&actions.view?.remotes.some(r=>r.repository===actions.view?.repository&&b.name.startsWith(r.name+'/')))} open={openActions}/></>}</span>
+                <span className="msg">{isWip?<span className="wip-msg"><b>{s.merging?t('Merge em andamento'):s.files.length===1?t('{n} arquivo alterado',{n:1}):t('{n} arquivos alterados',{n:s.files.length})}</b><span className="wip-sub">· {s.merging?(s.files.length===1?t('{n} arquivo',{n:1}):t('{n} arquivos',{n:s.files.length})):t('{n} no próximo commit',{n:staged.length})}</span>{conflicts.length>0&&<span className="wip-conflict"><TriangleAlert size={11}/>{t('{n} em conflito',{n:conflicts.length})}</span>}</span>:<><span className="subject">{subject(c.message)}</span><RadarIndicator rows={radar.byCommit.get(c.sha)} open={openRadar}/></>}</span>
+                {show.ci&&<span className="actions-cell" aria-label={t('Coluna GitHub Actions')}>{!isWip&&<ActionsIndicator actions={actions} sha={c.sha} remoteHead={s.branches.some(b=>b.remote&&b.sha===c.sha&&actions.view?.remotes.some(r=>r.repository===actions.view?.repository&&b.name.startsWith(r.name+'/')))} open={openActions}/>}</span>}
                 {show.au&&<span className="author">{!isWip&&<><span className="mini-avatar">{photoOf(c)?<img src={photoOf(c)} alt=""/>:initials(c.author)}</span><span className="author-name">{c.author}</span></>}</span>}
                 {show.dt&&<span className="date" title={isWip?undefined:fmt(c.date,true)}>{!isWip&&(prefs.dates==='relative'?fmtRel(c.date):fmtRow(c.date))}</span>}
                 {show.sha&&<code className="sha">{!isWip&&short(c.sha)}</code>}

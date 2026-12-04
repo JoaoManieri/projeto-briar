@@ -6,13 +6,13 @@
 // autoFetch: minutos entre as buscas automáticas no remoto; 0 desliga.
 // lang: 'auto' (idioma do sistema), 'pt', 'en' ou 'es'.
 // settingsSeen: a pessoa já abriu (ou dispensou) o aviso da tela de Configurações; até lá a engrenagem fica destacada.
-export const PREFS_DEFAULT=Object.freeze({columns:Object.freeze({refs:true,author:true,date:true,sha:true}),avatars:'initials',dates:'absolute',dimOffBranch:true,autoFetch:3,lang:'auto',settingsSeen:false});
+export const PREFS_DEFAULT=Object.freeze({columns:Object.freeze({refs:true,author:true,date:true,sha:true,actions:true}),avatars:'initials',dates:'absolute',dimOffBranch:true,autoFetch:3,lang:'auto',settingsSeen:false});
 export const AUTO_FETCH_CHOICES=[0,3,10,30];
 
 // Junta `input` sobre `base`, campo a campo; o que vier inválido fica como estava.
 export function cleanPrefs(input,base=PREFS_DEFAULT){
  const p=input&&typeof input==='object'?input:{};
- const columns={...base.columns};
+ const columns={...PREFS_DEFAULT.columns,...base.columns};
  if(p.columns&&typeof p.columns==='object')for(const k of Object.keys(PREFS_DEFAULT.columns))if(typeof p.columns[k]==='boolean')columns[k]=p.columns[k];
  return {
   columns,

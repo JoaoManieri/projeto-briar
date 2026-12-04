@@ -1,7 +1,7 @@
 // Preferências da interface (servidor: server/prefs.mjs, guardadas no settings.json).
 import type {Lang} from './i18n';
 export type Prefs={
-  columns:{refs:boolean;author:boolean;date:boolean;sha:boolean};
+  columns:{refs:boolean;author:boolean;date:boolean;sha:boolean;actions:boolean};
   avatars:'initials'|'photo';
   dates:'absolute'|'relative';
   dimOffBranch:boolean;
@@ -9,4 +9,4 @@ export type Prefs={
   lang:'auto'|Lang;
   settingsSeen:boolean; // já abriu ou dispensou o aviso das Configurações
 };
-export const PREFS_DEFAULT:Prefs={columns:{refs:true,author:true,date:true,sha:true},avatars:'initials',dates:'absolute',dimOffBranch:true,autoFetch:3,lang:'auto',settingsSeen:false};
+export const PREFS_DEFAULT:Prefs={columns:{refs:true,author:true,date:true,sha:true,actions:true},avatars:'initials',dates:'absolute',dimOffBranch:true,autoFetch:3,lang:'auto',settingsSeen:false};

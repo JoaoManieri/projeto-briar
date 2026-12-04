@@ -28,6 +28,7 @@ const fetcher=async url=>{
  const runs=upstream?[]:[run({head_sha:sha,run_attempt:2,status:phase==='running'?'in_progress':'completed',conclusion:phase==='running'?null:phase==='success'?'success':'failure'}),run({id:102,name:'Lint',head_sha:sha,conclusion:'success'}),run({id:103,name:'PR checks',head_sha:prSha,head_branch:'feature/pr',event:'pull_request',conclusion:'success'})].map(item=>({...item,html_url:`https://github.com/${other?'other':'fixture'}/briar/actions/runs/${item.id}`}));
  const query=new URL(url).searchParams;
  const filtered=runs.filter(r=>(!query.get('branch')||r.head_branch===query.get('branch'))&&(!query.get('head_sha')||r.head_sha===query.get('head_sha')));
+ if(url.includes('/actions/workflows?'))return response({workflows:upstream?[]:[{id:1,state:'active',name:'CI'}]});
  const requested=Number(/\/runs\/(\d+)/.exec(url)?.[1]);
  if(url.includes('/jobs?')){
   const names=requested===102?['Lint']:other?['Verify','Package','Publish']:['Tests','Build','Deploy'];

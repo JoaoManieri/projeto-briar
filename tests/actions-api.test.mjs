@@ -28,6 +28,7 @@ test('local Actions API: shared backend auth, repo header isolation, read-only r
  const options={port,configPath,oauth:{clientId:''},secrets:{available:()=>true,decrypt:value=>{assert.equal(value,'encrypted-fixture');return token;}},actionsOptions:{fetcher:async(url,opts)=>{
   seen.push({url,headers:opts.headers});assert.equal(opts.headers.Authorization,'Bearer '+token);assert.equal(opts.method,undefined,'only GET requests to GitHub');
   if(blocking&&url.includes('/one/')){blockedSignal=opts.signal;await new Promise((resolve,reject)=>opts.signal.addEventListener('abort',()=>reject(new Error('closed')),{once:true}));}
+  if(url.includes('/actions/workflows?'))return response({workflows:[{id:1,state:'active'}]});
   return response(url.includes('/jobs?')?jobs(2):{workflow_runs:[run({run_attempt:2,id:url.includes('/one/')?101:202})]});
  }}};
  const app=await createApp(options);await new Promise(resolve=>app.server.listen(port,'127.0.0.1',resolve));

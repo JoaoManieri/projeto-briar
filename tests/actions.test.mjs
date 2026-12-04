@@ -4,7 +4,7 @@ import {GitHubActions,ActionsClient,githubRemote,normalizeRun,runKey,runsForComm
 import {githubRead} from '../server/github.mjs';
 import {run,jobs,response,repository,sha,otherSha,prSha} from './fixtures/actions.mjs';
 
-const make=(fetcher,options={})=>new GitHubActions(repository(),async()=>null,{}, {fetcher,...options});
+const make=(fetcher,options={})=>new GitHubActions(repository(),async()=>null,{}, {fetcher:(url,opts)=>url.includes('/actions/workflows?')?response({workflows:[{id:1,state:'active'}]}):fetcher(url,opts),...options});
 
 test('GitHub remote identity: HTTPS, SCP and SSH; fork is distinct; reject lookalike hosts',async()=>{
  for(const url of ['https://github.com/Fixture/Briar.git','git@github.com:Fixture/Briar.git','ssh://git@github.com/Fixture/Briar.git'])assert.equal(githubRemote(url),'fixture/briar');
@@ -94,7 +94,7 @@ test('auth, permission, repository access, secondary and primary rate limits: of
   const monitor=make(async()=>response({message:'denied'},{status,headers:status===429?{'retry-after':'90'}:{}}));
   try{
    await monitor.open();assert.equal(monitor.view('en').error.status,status);assert.ok(!monitor.view('en').error.message.includes('permissão'));
-   if(status===429){const retry=monitor.client.retryAt;assert.ok(retry>=Date.now()+85000);assert.equal(monitor.client.cache.size,0);await monitor.refresh({force:true});assert.equal(monitor.client.retryAt,retry);}
+   if(status===429){const retry=monitor.client.retryAt;assert.ok(retry>=Date.now()+85000);assert.ok([...monitor.client.cache.keys()].every(route=>!route.includes('/actions/runs')));await monitor.refresh({force:true});assert.equal(monitor.client.retryAt,retry);}
   }finally{monitor.dispose();}
  }
  await assert.rejects(()=>githubRead(null,'/test',{fetcher:async()=>response({},{status:403,headers:{'x-ratelimit-remaining':'0','x-ratelimit-reset':String(Math.floor(Date.now()/1000)+120)}})}),e=>e.status===429&&e.retryAt>Date.now());
@@ -197,5 +197,49 @@ test('a repository with no GitHub remote can discover one later without a stuck 
   await monitor.open();assert.equal(monitor.refreshing,null);assert.equal(monitor.repository,null);
   remotes.origin='https://github.com/fixture/briar.git';await monitor.open();
   assert.equal(monitor.repository,'fixture/briar');assert.equal(monitor.view().runs.length,1);
+ }finally{monitor.dispose();}
+});
+
+test('workflow availability distinguishes absent, disabled, and active workflows without requiring runs',async()=>{
+ for(const [workflows,expected] of [[[],false],[[{id:1,state:'disabled_manually'}],false],[[{id:1,state:'active'}],true]]){
+  const monitor=new GitHubActions(repository(),async()=>null,{}, {fetcher:async url=>response(url.includes('/actions/workflows?')?{workflows}:{workflow_runs:[]})});
+  try{await monitor.open();assert.equal(monitor.view().hasWorkflows,expected);assert.equal(monitor.view().runs.length,0);}finally{monitor.dispose();}
+ }
+});
+
+test('availability stays isolated by remote and handles later workflow removal and old run history',async()=>{
+ let originActive=true;
+ const monitor=new GitHubActions(repository(),async()=>null,{}, {fetcher:async url=>response(url.includes('/actions/workflows?')?{workflows:url.includes('/fixture/')&&originActive?[{id:1,state:'active'}]:[]}:{workflow_runs:[run()]})});
+ try{
+  await monitor.open();assert.equal(monitor.view().hasWorkflows,true);
+  await monitor.configure({remote:'upstream'});assert.equal(monitor.view().hasWorkflows,null);
+  await monitor.refresh();assert.equal(monitor.view().hasWorkflows,false);
+  await monitor.configure({remote:'origin'});assert.equal(monitor.view().hasWorkflows,true);
+  originActive=false;await monitor.refresh({force:true});assert.equal(monitor.view().hasWorkflows,false);
+  assert.ok(monitor.view().runs.length,'history remains inspectable in the full panel');
+ }finally{monitor.dispose();}
+});
+
+test('workflow discovery checks later pages and caches inventory between refreshes',async()=>{
+ let requests=0;
+ const monitor=new GitHubActions(repository(),async()=>null,{}, {fetcher:async url=>{
+  if(!url.includes('/actions/workflows?'))return response({workflow_runs:[]});
+  requests++;const first=new URL(url).searchParams.get('page')==='1';
+  return response({workflows:[{id:first?1:2,state:first?'disabled_manually':'active'}]},{headers:first?{link:'<https://api.github.com/next>; rel="next"'}:{}});
+ }});
+ try{await monitor.open();assert.equal(monitor.view().hasWorkflows,true);assert.equal(requests,2);await monitor.refresh();assert.equal(requests,2);}finally{monitor.dispose();}
+});
+
+test('network failure preserves known availability; denied Actions access hides stale indicators',async()=>{
+ let failure=0;
+ const monitor=new GitHubActions(repository(),async()=>null,{}, {fetcher:async url=>{
+  if(!url.includes('/actions/workflows?'))return response({workflow_runs:[]});
+  if(failure===502)throw new Error('offline');
+  if(failure)return response({},{status:failure});
+  return response({workflows:[{id:1,state:'active'}]});
+ }});
+ try{
+  await monitor.open();failure=502;await monitor.refresh({force:true});assert.equal(monitor.view().hasWorkflows,true);assert.equal(monitor.view().error.status,502);
+  failure=403;await monitor.refresh({force:true});assert.equal(monitor.view().hasWorkflows,null);assert.equal(monitor.view().error.status,403);
  }finally{monitor.dispose();}
 });
