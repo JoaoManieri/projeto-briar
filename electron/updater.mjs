@@ -18,7 +18,7 @@ class UpdateError extends Error{constructor(text,detail){super(text);this.detail
 
 function installKind(){
   if(!app.isPackaged)return 'dev';
-  if(process.platform==='win32')return process.env.PORTABLE_EXECUTABLE_FILE?'portable':'nsis';
+  if(process.platform==='win32')return process.windowsStore?'store':process.env.PORTABLE_EXECUTABLE_FILE?'portable':'nsis';
   if(process.platform==='linux'){
     if(process.env.APPIMAGE)return 'appimage';
     try{if(readFileSync(path.join(process.resourcesPath,'package-type'),'utf8').trim()==='deb')return 'deb';}catch{}
@@ -37,7 +37,7 @@ export function newer(a,b){
 export function setupUpdates(getWindow){
   const kind=installKind();
   const auto=['nsis','appimage','deb'].includes(kind);
-  let state={current:app.getVersion(),kind,auto,status:kind==='dev'?'disabled':'idle'};
+  let state={current:app.getVersion(),kind,auto,status:kind==='dev'||kind==='store'?'disabled':'idle'};
   let busy=false;
   const set=patch=>{state={...state,...patch};getWindow()?.webContents.send('briar:update',state);};
   // error vai para a interface, que não está neste processo e mostra com t(error): texto fixo do Briar
@@ -59,7 +59,7 @@ export function setupUpdates(getWindow){
   }
 
   async function check(){
-    if(kind==='dev'||busy||state.status==='downloading'||state.status==='ready')return state;
+    if(kind==='dev'||kind==='store'||busy||state.status==='downloading'||state.status==='ready')return state;
     busy=true;
     try{
       if(auto){await autoUpdater.checkForUpdates();}
@@ -78,11 +78,12 @@ export function setupUpdates(getWindow){
   ipcMain.handle('briar:update-state',()=>state);
   ipcMain.handle('briar:update-check',()=>check());
   ipcMain.handle('briar:update-install',()=>{
+    if(kind==='store')return;
     if(state.status==='ready'){set({status:'installing'});setImmediate(()=>autoUpdater.quitAndInstall(false,true));}
     else shell.openExternal(RELEASE_PAGE);
   });
 
-  if(kind!=='dev'){
+  if(kind!=='dev'&&kind!=='store'){
     setTimeout(check,5000);
     setInterval(check,EVERY).unref?.();
   }
