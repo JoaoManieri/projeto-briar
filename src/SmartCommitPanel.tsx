@@ -20,7 +20,23 @@ function majorityType(units:Unit[]):CommitType{
   return [...count.entries()].sort((a,b)=>b[1]-a[1])[0]?.[0]||'chore';
 }
 
-export default function SmartCommitPanel({root,sc,branch,modal=false,onClose,onCommitted,onSettings}:{root:string;sc:SmartCommitState;branch:string|null;modal?:boolean;onClose:()=>void;onCommitted:()=>void;onSettings:()=>void}){
+/** Resultado da execução: no painel e, depois que o modal fecha sozinho, na janela aberta pelo aviso. */
+export function SmartCommitResult({result,failedLabel,closeLabel,onClose,onAnalyzeRest}:{result:ExecResult;failedLabel?:string;closeLabel:string;onClose:()=>void;onAnalyzeRest:()=>void}){
+  return <div className="sc-result">
+    <h2>{result.failed?<><TriangleAlert size={17} className="warn"/>{t('Execução interrompida')}</>:<><Check size={17} className="ok"/>{result.done.length===1?t('{n} commit criado',{n:1}):t('{n} commits criados',{n:result.done.length})}</>}</h2>
+    {result.done.length>0&&<ol className="sc-done">{result.done.map(d=><li key={d.sha}><GitCommitHorizontal size={13}/><code>{short(d.sha)}</code><span>{d.subject}</span></li>)}</ol>}
+    {result.failed&&<div className="inline-error"><b>{t('Falhou no commit {id}:',{id:failedLabel||result.failed.id})}</b> {result.failed.error==='cancelled'?t('cancelado'):result.failed.error}
+      <p>{t('Os commits anteriores foram mantidos e nada foi desfeito automaticamente. As alterações restantes continuam no WIP.')}</p></div>}
+    {result.warnings.map((w,i)=><p key={i} className="sc-warn"><TriangleAlert size={13}/>{warningText(w)}</p>)}
+    <p className="muted small">{t('O Smart Commit não compila nem roda testes: confira se cada commit faz sentido sozinho antes de publicar.')}</p>
+    <div className="sc-result-actions">
+      {result.remaining.length>0&&<button className="btn primary sm" onClick={onAnalyzeRest}><Sparkles size={13}/>{t('Analisar o que sobrou ({n})',{n:result.remaining.length})}</button>}
+      <button className="btn ghost sm" onClick={onClose}>{closeLabel}</button>
+    </div>
+  </div>;
+}
+
+export default function SmartCommitPanel({root,sc,branch,modal=false,onClose,onCommitted,onSettings,onDone}:{root:string;sc:SmartCommitState;branch:string|null;modal?:boolean;onClose:()=>void;onCommitted:()=>void;onSettings:()=>void;onDone?:(r:ExecResult)=>void}){
   const {analysis,progress,error}=sc;
   const [groups,setGroups]=useState<Edit[]>([]);
   const [excluded,setExcluded]=useState<string[]>([]);
@@ -92,7 +108,10 @@ export default function SmartCommitPanel({root,sc,branch,modal=false,onClose,onC
     setRunning(true);setExecError('');
     try{
       const r=await api('smart-commit/execute',{snapshotId:analysis.snapshotId,groups:selected.map(g=>({id:g.id,subject:g.subject.trim(),body:g.body.trim(),units:g.units}))},undefined,root) as ExecResult;
-      setResult(r);setConfirm(false);if(r.done.length)onCommitted();
+      setConfirm(false);if(r.done.length)onCommitted();
+      // Tudo certo: quem abriu o modal fecha a janela e mostra um aviso. Com falha, o resultado fica aqui.
+      if(onDone&&!r.failed&&r.done.length){onDone(r);return;}
+      setResult(r);
     }catch(e){setExecError((e as Error).message);setConfirm(false);}
     finally{setRunning(false);}
   }
@@ -144,18 +163,9 @@ export default function SmartCommitPanel({root,sc,branch,modal=false,onClose,onC
     <button className="btn primary sm" onClick={()=>void sc.analyze()}><Sparkles size={13}/>{t('Analisar alterações')}</button>
   </div></div>;
 
-  if(result)return <div className="radar-panel sc-panel">{header}<div className="radar-scroll"><div className="sc-result">
-    <h2>{result.failed?<><TriangleAlert size={17} className="warn"/>{t('Execução interrompida')}</>:<><Check size={17} className="ok"/>{result.done.length===1?t('{n} commit criado',{n:1}):t('{n} commits criados',{n:result.done.length})}</>}</h2>
-    {result.done.length>0&&<ol className="sc-done">{result.done.map(d=><li key={d.sha}><GitCommitHorizontal size={13}/><code>{short(d.sha)}</code><span>{d.subject}</span></li>)}</ol>}
-    {result.failed&&<div className="inline-error"><b>{t('Falhou no commit {id}:',{id:String((idx.get(result.failed.id)??-1)+1||result.failed.id)})}</b> {result.failed.error==='cancelled'?t('cancelado'):result.failed.error}
-      <p>{t('Os commits anteriores foram mantidos e nada foi desfeito automaticamente. As alterações restantes continuam no WIP.')}</p></div>}
-    {result.warnings.map((w,i)=><p key={i} className="sc-warn"><TriangleAlert size={13}/>{warningText(w)}</p>)}
-    <p className="muted small">{t('O Smart Commit não compila nem roda testes: confira se cada commit faz sentido sozinho antes de publicar.')}</p>
-    <div className="sc-result-actions">
-      {result.remaining.length>0&&<button className="btn primary sm" onClick={()=>void sc.analyze()}><Sparkles size={13}/>{t('Analisar o que sobrou ({n})',{n:result.remaining.length})}</button>}
-      <button className="btn ghost sm" onClick={()=>{sc.discard();onClose();}}>{modal?t('Fechar'):t('Voltar ao grafo')}</button>
-    </div>
-  </div></div></div>;
+  if(result)return <div className="radar-panel sc-panel">{header}<div className="radar-scroll">
+    <SmartCommitResult result={result} failedLabel={result.failed?String((idx.get(result.failed.id)??-1)+1||result.failed.id):undefined} closeLabel={modal?t('Fechar'):t('Voltar ao grafo')} onClose={()=>{sc.discard();onClose();}} onAnalyzeRest={()=>void sc.analyze()}/>
+  </div></div>;
 
   if(analysis.empty||!analysis.plan)return <div className="radar-panel sc-panel">{header}<div className="empty"><Check size={22}/><b>{analysis.scope==='staged'?t('Nada preparado (stage) para analisar.'):t('Nenhuma alteração para analisar.')}</b>
     {analysis.notes.length>0&&<p className="muted small">{t('Submódulos ficam fora do Smart Commit: {paths}',{paths:analysis.notes.map(n=>n.path).join(', ')})}</p>}</div></div>;

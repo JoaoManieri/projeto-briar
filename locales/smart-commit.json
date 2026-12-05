@@ -1,4 +1,10 @@
 {
+  "Ver os commits criados": ["View the created commits", "Ver los commits creados"],
+  "e mais {n}": ["and {n} more", "y {n} más"],
+  "{n} aviso": ["{n} warning", "{n} aviso"],
+  "{n} avisos": ["{n} warnings", "{n} avisos"],
+  "{n} arquivo continua no WIP": ["{n} file is still in the WIP", "{n} archivo sigue en el WIP"],
+  "{n} arquivos continuam no WIP": ["{n} files are still in the WIP", "{n} archivos siguen en el WIP"],
   "Nada para sugerir nestas alterações.": ["Nothing to suggest for these changes.", "Nada que sugerir para estos cambios."],
   "Mensagem sugerida pelo Smart Commit.": ["Message suggested by Smart Commit.", "Mensaje sugerido por Smart Commit."],
   "Mensagem sugerida e arquivos no próximo commit.": ["Message suggested and files added to the next commit.", "Mensaje sugerido y archivos en el próximo commit."],

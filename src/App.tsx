@@ -17,7 +17,7 @@ import {dateFormat,detectLang,getLang,locale,msg,relativeFormat,setLang,t,tx,typ
 import {Brand} from './Brand';
 import {ContextMenu,isMenuKey,menuAt,type Menu,type MenuItem,type MenuTrigger} from './ContextMenu';
 import {RadarIndicator,RadarToast,radarName,radarRef,useConflictRadar} from './ConflictRadar';
-import {useSmartCommit} from './smart-commit';
+import {useSmartCommit,type ExecResult} from './smart-commit';
 import {ActionsIndicator,ActionsToast,useGitHubActions} from './GitHubActions';
 import {DiffCode} from './DiffCode';
 
@@ -25,6 +25,7 @@ const GitHubActionsProgress=lazy(()=>import('./GitHubActionsProgress'));
 const GitHubActionsPanel=lazy(()=>import('./GitHubActionsPanel'));
 const ConflictRadarPanel=lazy(()=>import('./ConflictRadarPanel'));
 const SmartCommitPanel=lazy(()=>import('./SmartCommitPanel'));
+const SmartCommitResult=lazy(()=>import('./SmartCommitPanel').then(m=>({default:m.SmartCommitResult})));
 
 type FileState={path:string;oldPath?:string;index:string;worktree:string;staged:boolean;unstaged:boolean;untracked:boolean;conflicted:boolean;additions?:number;deletions?:number;binary?:boolean};
 type BranchRef={name:string;sha:string;remote:boolean;upstream?:string|null;ahead?:number;behind?:number};
@@ -246,6 +247,13 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   // Smart Commit: a análise fica guardada por aba; o painel ocupa o lugar do grafo, como o radar.
   const smart=useSmartCommit(root);
   const [smartOpen,setSmartOpen]=useState(false);
+  // Commits criados sem falha: o modal fecha sozinho e fica um aviso no canto; clicar nele abre o resultado.
+  const [smartDone,setSmartDone]=useState<ExecResult|null>(null);
+  const [smartDoneOpen,setSmartDoneOpen]=useState(false);
+  const [smartDoneHover,setSmartDoneHover]=useState(false);
+  useEffect(()=>{if(!smartDone||smartDoneOpen||smartDoneHover)return;const timer=setTimeout(()=>setSmartDone(null),15000);return()=>clearTimeout(timer);},[smartDone,smartDoneOpen,smartDoneHover]);
+  useEffect(()=>{if(!smartDoneOpen)return;const key=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.preventDefault();setSmartDoneOpen(false);}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[smartDoneOpen]);
+  function smartFinished(r:ExecResult){setSmartOpen(false);smart.discard();setSmartDoneHover(false);setSmartDoneOpen(false);setSmartDone(r);}
   // Botão ao lado da mensagem: um commit sugerido preenche resumo e descrição; vários abrem o plano num modal.
   // Com algo no próximo commit, analisa só isso; sem nada, analisa tudo e marca os arquivos do commit sugerido.
   async function smartSuggest(){
@@ -659,7 +667,22 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
 
   return <div className="app" hidden={!active}>
     {active&&smartOpen&&createPortal(<div className="backdrop sc-backdrop"><div className="sc-modal" role="dialog" aria-modal="true" aria-label="Smart Commit">
-      <Suspense fallback={<div className="empty" role="status">{t('Carregando…')}</div>}><SmartCommitPanel root={root} sc={smart} branch={s.branch} modal onClose={()=>setSmartOpen(false)} onCommitted={()=>void refresh(false)} onSettings={()=>{setSmartOpen(false);onSettings('ai');}}/></Suspense>
+      <Suspense fallback={<div className="empty" role="status">{t('Carregando…')}</div>}><SmartCommitPanel root={root} sc={smart} branch={s.branch} modal onClose={()=>setSmartOpen(false)} onCommitted={()=>void refresh(false)} onSettings={()=>{setSmartOpen(false);onSettings('ai');}} onDone={smartFinished}/></Suspense>
+    </div></div>,document.body)}
+    {active&&smartDone&&!smartDoneOpen&&createPortal(<div className="sc-snack" role="status" onMouseEnter={()=>setSmartDoneHover(true)} onMouseLeave={()=>setSmartDoneHover(false)}>
+      <button className="sc-snack-main" onClick={()=>setSmartDoneOpen(true)} title={t('Ver os commits criados')}>
+        <span className="sc-snack-icon"><Check size={15}/></span>
+        <span className="sc-snack-text"><b>{smartDone.done.length===1?t('{n} commit criado',{n:1}):t('{n} commits criados',{n:smartDone.done.length})}</b>
+          <span>{smartDone.done[0]?.subject}{smartDone.done.length>1?' '+t('e mais {n}',{n:smartDone.done.length-1}):''}</span>
+          {(smartDone.warnings.length>0||smartDone.remaining.length>0)&&<span className="sc-snack-note">{smartDone.warnings.length>0&&<TriangleAlert size={11}/>}{[smartDone.warnings.length>0?(smartDone.warnings.length===1?t('{n} aviso',{n:1}):t('{n} avisos',{n:smartDone.warnings.length})):'',smartDone.remaining.length>0?(smartDone.remaining.length===1?t('{n} arquivo continua no WIP',{n:1}):t('{n} arquivos continuam no WIP',{n:smartDone.remaining.length})):''].filter(Boolean).join(' · ')}</span>}
+        </span>
+        <ChevronRight size={15} className="sc-snack-chev"/>
+      </button>
+      <button className="sc-snack-close icon-btn" aria-label={t('Dispensar')} onClick={()=>setSmartDone(null)}><X size={14}/></button>
+    </div>,document.body)}
+    {active&&smartDone&&smartDoneOpen&&createPortal(<div className="backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setSmartDoneOpen(false);}}><div className="modal sc-result-modal" role="dialog" aria-modal="true" aria-label="Smart Commit">
+      <button className="modal-close icon-btn" aria-label={t('Fechar')} onClick={()=>setSmartDoneOpen(false)}><X size={16}/></button>
+      <Suspense fallback={null}><SmartCommitResult result={smartDone} closeLabel={t('Fechar')} onClose={()=>{setSmartDoneOpen(false);setSmartDone(null);}} onAnalyzeRest={()=>{setSmartDoneOpen(false);setSmartDone(null);setSmartOpen(true);}}/></Suspense>
     </div></div>,document.body)}
     {active&&slot&&createPortal(<>
       <button className="icon-btn round" title={t('Recarregar estado')} onClick={()=>refresh()} disabled={!!busy}><RefreshCw size={16}/></button>
