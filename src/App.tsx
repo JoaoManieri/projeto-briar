@@ -246,7 +246,26 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   // Smart Commit: a análise fica guardada por aba; o painel ocupa o lugar do grafo, como o radar.
   const smart=useSmartCommit(root);
   const [smartOpen,setSmartOpen]=useState(false);
-  function openSmart(){setActionsOpen(false);setRadarOpen(false);setSmartOpen(true);}
+  // Botão ao lado da mensagem: um commit sugerido preenche resumo e descrição; vários abrem o plano num modal.
+  // Com algo no próximo commit, analisa só isso; sem nada, analisa tudo e marca os arquivos do commit sugerido.
+  async function smartSuggest(){
+    if(smart.progress){smart.cancel();return;}
+    const scope=staged.length?'staged':'all';
+    const r=await smart.analyze({scope});
+    if(!r)return;
+    const groups=r.plan?.groups||[];
+    if(r.empty||!groups.length){setToast(t('Nada para sugerir nestas alterações.'));return;}
+    if(groups.length>1){setSmartOpen(true);return;}
+    const g=groups[0];
+    setMessage(g.subject);setDescription(g.body||'');
+    smart.discard();
+    if(scope==='staged'){setToast(t('Mensagem sugerida pelo Smart Commit.'));return;}
+    const inGroup=new Set(g.units.map(id=>r.units.find(u=>u.id===id)?.path).filter(Boolean));
+    const paths=wipFiles.filter(f=>inGroup.has(f.path)).map(f=>f.path);
+    if(paths.length)await action('stage',{paths},t('Mensagem sugerida e arquivos no próximo commit.'));
+    else setToast(t('Mensagem sugerida pelo Smart Commit.'));
+  }
+  useEffect(()=>{if(smart.error&&!smartOpen){setError(smart.error);smart.setError('');}},[smart.error,smartOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const hasWip=!!s&&(s.files.length>0||!!s.merging);
   const graphCommits=useMemo<Commit[]>(()=>{
     const list=h?.commits||[];
@@ -575,7 +594,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   const commitKey=(e:React.KeyboardEvent)=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();if(canCommit)void commit();}};
   const wipPanel=<div className="panel-body wip-panel">
     <div className="panel-head">
-      <div className="panel-head-row"><h2>{t('Alterações')}</h2><span className="grow"/>{s.files.length>0&&<button className={`pill-btn smart-btn ${smart.analysis?.plan&&!smart.progress?'ready':''}`} disabled={!!s.merging||conflicts.length>0} onClick={openSmart} title={s.merging||conflicts.length?t('Conclua o merge antes de usar o Smart Commit'):t('Sugere commits organizados para estas alterações, com IA local ou regras')}>{smart.progress?<LoaderCircle size={14} className="spinning"/>:<Sparkles size={14}/>}Smart Commit{smart.analysis?.plan&&!smart.progress?<span className="smart-count">{smart.analysis.plan.groups.length}</span>:null}</button>}{s.files.length>0&&<button className="pill-btn" disabled={!!busy||!!s.merging||conflicts.length>0||!s.head} onClick={openStash} title={t('Guardar as alterações num stash')}><Archive size={14}/>Stash</button>}</div>
+      <div className="panel-head-row"><h2>{t('Alterações')}</h2><span className="grow"/>{s.files.length>0&&<button className="pill-btn" disabled={!!busy||!!s.merging||conflicts.length>0||!s.head} onClick={openStash} title={t('Guardar as alterações num stash')}><Archive size={14}/>Stash</button>}</div>
       <span className="panel-sub">{(()=>{const v={n:s.files.length,branch:s.branch||t('HEAD destacado')};return !v.n?tx('Nada alterado em <b>{branch}</b>',v):v.n===1?tx('{n} arquivo em <b>{branch}</b>',v):tx('{n} arquivos em <b>{branch}</b>',v);})()}</span>
     </div>
     {wipFiles.length>0&&<div className="stage-bar">
@@ -592,7 +611,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
     </div>
     <div className="commit-box">
       <div className="commit-card">
-        <div className="commit-summary"><input placeholder={s.merging?t('Mensagem do merge'):t('Resumo do commit')} value={message} maxLength={300} onChange={e=>setMessage(e.target.value)} onKeyDown={commitKey} aria-label={t('Resumo do commit')}/><span className={`counter ${message.length>72?'over':''}`} title={t('Resumos de até 72 caracteres aparecem inteiros na maioria das ferramentas')}>{message.length}/72</span></div>
+        <div className="commit-summary"><input placeholder={s.merging?t('Mensagem do merge'):t('Resumo do commit')} value={message} maxLength={300} onChange={e=>setMessage(e.target.value)} onKeyDown={commitKey} aria-label={t('Resumo do commit')}/>{!s.merging&&s.files.length>0&&<button className={`smart-inline ${smart.progress?'running':''}`} disabled={conflicts.length>0||(!!busy&&!smart.progress)} onClick={()=>void smartSuggest()} aria-label={smart.progress?t('Cancelar o Smart Commit'):'Smart Commit'} title={conflicts.length?t('Conclua o merge antes de usar o Smart Commit'):smart.progress?t('Analisando… clique para cancelar'):staged.length?t('Smart Commit: sugere a mensagem para o que está no próximo commit, ou um plano com vários commits'):t('Smart Commit: sugere a mensagem para as alterações, ou um plano com vários commits')}>{smart.progress?<LoaderCircle size={15} className="spinning"/>:<Sparkles size={15}/>}</button>}<span className={`counter ${message.length>72?'over':''}`} title={t('Resumos de até 72 caracteres aparecem inteiros na maioria das ferramentas')}>{message.length}/72</span></div>
         <textarea placeholder={t('Descrição (opcional)')} rows={3} value={description} maxLength={9500} onChange={e=>setDescription(e.target.value)} onKeyDown={commitKey} aria-label={t('Descrição do commit')}/>
       </div>
       <button className="commit-btn" disabled={!canCommit} onClick={commit} title={t('Ctrl+Enter também faz o commit')}><span>{busy==='commit'?t('Criando commit…'):s.merging?(s.conflicted?t('Resolva os conflitos primeiro'):t('Concluir merge')):staged.length?(staged.length===1?t('Commit de {n} arquivo',{n:1}):t('Commit de {n} arquivos',{n:staged.length})):t('Marque arquivos para o commit')}</span><span className="kbd-hint">Ctrl ↵</span></button>
@@ -639,13 +658,16 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   const fade=(sha:string|undefined,off=.45)=>!sha?1:filtering&&!matches.has(sha)?.15:onBranch(sha)?1:off;
 
   return <div className="app" hidden={!active}>
+    {active&&smartOpen&&createPortal(<div className="backdrop sc-backdrop"><div className="sc-modal" role="dialog" aria-modal="true" aria-label="Smart Commit">
+      <Suspense fallback={<div className="empty" role="status">{t('Carregando…')}</div>}><SmartCommitPanel root={root} sc={smart} branch={s.branch} modal onClose={()=>setSmartOpen(false)} onCommitted={()=>void refresh(false)} onSettings={()=>{setSmartOpen(false);onSettings('ai');}}/></Suspense>
+    </div></div>,document.body)}
     {active&&slot&&createPortal(<>
       <button className="icon-btn round" title={t('Recarregar estado')} onClick={()=>refresh()} disabled={!!busy}><RefreshCw size={16}/></button>
       <button className="icon-btn round" title={t('Operações Git desta sessão')} onClick={()=>setDialog('operations')}><Terminal size={17}/>{s.audit.length>0&&<span className="dot-count">{s.audit.length}</span>}</button>
       <button className="icon-btn round" title={t('Ajuda')} onClick={()=>setDialog('help')}><CircleHelp size={17}/></button>
     </>,slot)}
 
-    <div className={`body ${radarOpen||actionsOpen||smartOpen?'show-radar':''}`}>
+    <div className={`body ${radarOpen||actionsOpen?'show-radar':''}`}>
       <aside className="sidebar glass">
         <button className="repo-card" onClick={onHome} title={`${s.root}\n${t('Abrir ou clonar outro repositório numa nova aba (Ctrl+T)')}`}>
           <span className="repo-card-icon"><Folder size={17}/></span>
@@ -668,8 +690,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
       </aside>
 
       <main className="center" ref={centerRef}>
-        {smartOpen?<Suspense fallback={<div className="empty" role="status">{t('Carregando…')}</div>}><SmartCommitPanel root={root} sc={smart} branch={s.branch} onClose={()=>setSmartOpen(false)} onCommitted={()=>void refresh(false)} onSettings={()=>onSettings('ai')}/></Suspense>
-        :actionsOpen?<Suspense fallback={<div className="empty" role="status">{t('Carregando…')}</div>}><GitHubActionsPanel root={root} actions={actions} sha={actionsSha} initialRun={actionsRun} visible={active} onClose={()=>setActionsOpen(false)} onClearSha={()=>setActionsSha(null)}/></Suspense>:radarOpen?<Suspense fallback={<div className="empty" role="status">{t('Carregando…')}</div>}><ConflictRadarPanel root={root} radar={radar} branches={s.branches} selection={radarSelection}
+        {actionsOpen?<Suspense fallback={<div className="empty" role="status">{t('Carregando…')}</div>}><GitHubActionsPanel root={root} actions={actions} sha={actionsSha} initialRun={actionsRun} visible={active} onClose={()=>setActionsOpen(false)} onClearSha={()=>setActionsSha(null)}/></Suspense>:radarOpen?<Suspense fallback={<div className="empty" role="status">{t('Carregando…')}</div>}><ConflictRadarPanel root={root} radar={radar} branches={s.branches} selection={radarSelection}
           onSelect={setRadarSelection} onClose={()=>setRadarOpen(false)} onPrepare={row=>dropMerge(radarName(row.source),radarName(row.target))}/></Suspense>:<>
         <div className="main-head">
           <div className={`branch-pill ${s.branch&&dropOn===s.branch?'drop':''}`} {...(s.branch?dnd(s.branch,false):{})} title={t('Trocar de branch · solte uma branch aqui para fazer merge na atual')}>
@@ -755,7 +776,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
         <footer className="statusbar"><span className="status-path" title={s.root}>{tilde(s.root)}</span><span>{s.upstream?<>↑{s.ahead} ↓{s.behind} · {s.upstream}</>:t('sem upstream')}</span><span>{autoFetching?t('buscando novidades no remoto…'):s.lastFetch?t('último fetch {date}',{date:fmtRow(s.lastFetch)}):t('fetch ainda não executado')}</span>{s.autoFetchError&&<span className="warn" title={t('O fetch automático falhou e tenta de novo em alguns minutos:\n{error}',{error:s.autoFetchError})}><TriangleAlert size={11}/>{t('fetch automático falhou')}</span>}<span className="grow"/><span>{updated?t('atualizado {time}',{time:new Date(updated).toLocaleTimeString(locale(),{hour:'2-digit',minute:'2-digit'})}):''}</span>{versionLabel}<span title={t('Servidor local em 127.0.0.1: nada sai do computador')}><LockKeyhole size={11}/>local</span></footer>
       </main>
 
-      {!radarOpen&&!actionsOpen&&!smartOpen&&<aside className="panel glass">{stashPanel||(showWip?wipPanel:commitPanel)||<div className="panel-empty"><GitCommitHorizontal size={26}/><p>{t('Selecione um commit.')}</p></div>}</aside>}
+      {!radarOpen&&!actionsOpen&&<aside className="panel glass">{stashPanel||(showWip?wipPanel:commitPanel)||<div className="panel-empty"><GitCommitHorizontal size={26}/><p>{t('Selecione um commit.')}</p></div>}</aside>}
     </div>
 
     {dialog&&<div className="backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setDialog(null);}}><div className="modal" ref={modal} role="dialog" aria-modal="true" aria-labelledby="dialog-title">

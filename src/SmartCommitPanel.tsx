@@ -20,7 +20,7 @@ function majorityType(units:Unit[]):CommitType{
   return [...count.entries()].sort((a,b)=>b[1]-a[1])[0]?.[0]||'chore';
 }
 
-export default function SmartCommitPanel({root,sc,branch,onClose,onCommitted,onSettings}:{root:string;sc:SmartCommitState;branch:string|null;onClose:()=>void;onCommitted:()=>void;onSettings:()=>void}){
+export default function SmartCommitPanel({root,sc,branch,modal=false,onClose,onCommitted,onSettings}:{root:string;sc:SmartCommitState;branch:string|null;modal?:boolean;onClose:()=>void;onCommitted:()=>void;onSettings:()=>void}){
   const {analysis,progress,error}=sc;
   const [groups,setGroups]=useState<Edit[]>([]);
   const [excluded,setExcluded]=useState<string[]>([]);
@@ -43,6 +43,8 @@ export default function SmartCommitPanel({root,sc,branch,onClose,onCommitted,onS
     if(analysis)setResult(null);
   },[analysis]);
 
+  // No modal, Esc fecha a confirmação ou o próprio modal (nunca no meio da execução).
+  useEffect(()=>{if(!modal)return;const key=(e:KeyboardEvent)=>{if(e.key!=='Escape'||running)return;e.preventDefault();if(confirm)setConfirm(false);else onClose();};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[modal,running,confirm,onClose]);
   const units=useMemo(()=>new Map((analysis?.units||[]).map(u=>[u.id,u])),[analysis]);
   const idx=useMemo(()=>new Map(groups.map((g,i)=>[g.id,i])),[groups]);
   const selected=groups.filter(g=>g.selected&&g.units.length);
@@ -115,7 +117,7 @@ export default function SmartCommitPanel({root,sc,branch,onClose,onCommitted,onS
   </div>;};
 
   const header=<header className="radar-header sc-header">
-    <button className="btn ghost sm" onClick={onClose}><ArrowLeft size={14}/>{t('Grafo')}</button>
+    {!modal&&<button className="btn ghost sm" onClick={onClose}><ArrowLeft size={14}/>{t('Grafo')}</button>}
     <h1><Sparkles size={18}/>Smart Commit</h1>
     <span className="sc-badge local" title={t('A análise e o modelo rodam neste computador. Nenhum código sai daqui.')}><LockKeyhole size={11}/>{t('100% local')}</span>
     {engine&&<span className={`sc-badge ${engine.kind==='ai'?'ai':''}`} title={engine.fallback.length?t('Usou o modo determinístico em parte: {why}',{why:engine.fallback.map(fallbackText).join('; ')}):undefined}>
@@ -127,6 +129,7 @@ export default function SmartCommitPanel({root,sc,branch,onClose,onCommitted,onS
     </div>
     <button className="btn ghost sm" disabled={busy} onClick={()=>void sc.analyze({regenerate:true,scope:analysis?.scope})} title={t('Analisar de novo, sem usar o resultado guardado')}><RefreshCw size={13}/>{t('Regenerar')}</button>
     <button className="icon-btn" onClick={onSettings} title={t('Configurações da IA local')} aria-label={t('Configurações da IA local')}><Settings2 size={16}/></button>
+    {modal&&<button className="icon-btn" onClick={onClose} title={t('Fechar')} aria-label={t('Fechar')}><X size={16}/></button>}
   </header>;
 
   if(progress&&(!analysis||progress.running))return <div className="radar-panel sc-panel">{header}<div className="empty sc-progress" role="status">
@@ -150,7 +153,7 @@ export default function SmartCommitPanel({root,sc,branch,onClose,onCommitted,onS
     <p className="muted small">{t('O Smart Commit não compila nem roda testes: confira se cada commit faz sentido sozinho antes de publicar.')}</p>
     <div className="sc-result-actions">
       {result.remaining.length>0&&<button className="btn primary sm" onClick={()=>void sc.analyze()}><Sparkles size={13}/>{t('Analisar o que sobrou ({n})',{n:result.remaining.length})}</button>}
-      <button className="btn ghost sm" onClick={()=>{sc.discard();onClose();}}>{t('Voltar ao grafo')}</button>
+      <button className="btn ghost sm" onClick={()=>{sc.discard();onClose();}}>{modal?t('Fechar'):t('Voltar ao grafo')}</button>
     </div>
   </div></div></div>;
 
