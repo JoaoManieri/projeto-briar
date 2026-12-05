@@ -11,6 +11,7 @@ import {hasGraphActions} from './actions-state';
 import {ClonePanel} from './Clone';
 import {SetupWizard,type SetupState} from './Setup';
 import {SettingsScreen} from './Settings';
+import {CHANGELOG,unseenReleases} from './changelog';
 import {PREFS_DEFAULT,type Prefs} from './prefs';
 import {useAvatars} from './avatars';
 import {dateFormat,detectLang,getLang,locale,msg,relativeFormat,setLang,t,tx,type Lang} from './i18n';
@@ -954,6 +955,16 @@ export default function App(){
   // pessoa abrir as Configurações ou dispensar o aviso. Fica guardado no settings.json (prefs.settingsSeen).
   const news=prefsReady&&!prefs.settingsSeen;
   useEffect(()=>{if(settings&&news)void changePrefs({settingsSeen:true});},[settings,news,changePrefs]);
+  // Novidades: o botão do canto esquerdo pulsa e um balão resume a versão nova até a pessoa abrir as Novidades
+  // ou dispensar o aviso (prefs.changelogSeen). Espera o aviso das Configurações sair, para não abrir dois balões.
+  // Quem acabou de instalar vê o aviso das Configurações; ao dispensá-lo, a versão atual também conta como vista.
+  const latest=CHANGELOG[0]?.version||'';
+  const unseen=prefsReady&&latest&&prefs.changelogSeen!==latest?unseenReleases(prefs.changelogSeen):[];
+  const changelogNews=unseen.length>0;
+  const newsOpen=settings&&shownSection==='news';
+  const seeChangelog=useCallback(()=>void changePrefs({changelogSeen:latest}),[changePrefs,latest]);
+  const seeSettings=()=>void changePrefs(prefs.changelogSeen?{settingsSeen:true}:{settingsSeen:true,changelogSeen:latest});
+  useEffect(()=>{if(newsOpen&&changelogNews)seeChangelog();},[newsOpen,changelogNews,seeChangelog]);
   const onMeta=useCallback((root:string,m:Meta)=>setMeta(x=>({...x,[root]:m})),[]);
   const onHome=useCallback(()=>{setError('');setSettings(false);setHome(true);},[]);
 

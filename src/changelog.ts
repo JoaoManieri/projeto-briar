@@ -10,7 +10,24 @@ import {msg} from './i18n';
 
 export type Release={version:string;date:string;items:string[]};
 
+// Compara versões x.y.z: negativo se a vier antes de b.
+export function compareVersions(a:string,b:string){
+  const x=a.split('.').map(Number),y=b.split('.').map(Number);
+  for(let i=0;i<3;i++)if((x[i]||0)!==(y[i]||0))return (x[i]||0)-(y[i]||0);
+  return 0;
+}
+// Versões que a pessoa ainda não viu nas Novidades. Sem nenhuma vista, só a mais nova (quem acabou de instalar
+// não precisa do histórico inteiro).
+export function unseenReleases(seen:string,list:Release[]=CHANGELOG){
+  if(!list.length)return [];
+  if(!seen)return [list[0]];
+  return list.filter(r=>compareVersions(r.version,seen)>0);
+}
+
 export const CHANGELOG:Release[]=[
+  {version:'1.0.8',date:'2026-12-05',items:[
+    msg("O botão <b>Novidades</b> no canto superior esquerdo abre a lista do que mudou em cada versão. Quando sai uma versão nova, ele pulsa e um balão resume o que chegou."),
+  ]},
   {version:'1.0.7',date:'2026-12-05',items:[
     msg("Barra do GitHub Actions redesenhada: recolhida, mostra o estado, o progresso de cada job, o passo atual, o tempo corrido e quantos outros workflows rodaram no commit."),
     msg("Expandida, ela estima quanto falta pelas últimas execuções da branch, mostra os passos do job em destaque e, quando um job falha, abre direto no passo que quebrou com as últimas linhas do log."),
