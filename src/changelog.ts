@@ -12,6 +12,7 @@ export type Release={version:string;date:string;items:string[]};
 
 export const CHANGELOG:Release[]=[
   {version:'1.0.6',date:'2026-12-05',items:[
+    msg("Depois que o Smart Commit cria os commits, a janela fecha sozinha e um aviso no canto inferior direito resume o resultado. Clique nele para ver a lista completa."),
     msg("A barra do GitHub Actions aparece só sobre o grafo e pode ser desligada em Configurações → Grafo."),
   ]},
   {version:'1.0.5',date:'2026-12-05',items:[

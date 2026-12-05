@@ -14,6 +14,7 @@ O Smart Commit lê as alterações do WIP, sugere uma sequência de commits coer
    - ver a prévia de cada trecho, a justificativa do agrupamento, a confiança e as dependências suspeitas.
 3. **Regenerar** analisa de novo sem usar o cache. **Commit único** junta os commits marcados num só.
 4. **Criar N commits** mostra a lista final e pede confirmação. **Cancelar** descarta o plano sem mexer no repositório.
+5. Se todos os commits forem criados, a janela fecha sozinha e um aviso no canto inferior direito resume o resultado; clique nele para ver a lista completa. Se algum falhar, a janela continua aberta com o erro.
 
 As opções ficam em **Configurações → IA local**, com preferências gerais e por repositório.
 
