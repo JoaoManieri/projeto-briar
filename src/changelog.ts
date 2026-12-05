@@ -11,6 +11,9 @@ import {msg} from './i18n';
 export type Release={version:string;date:string;items:string[]};
 
 export const CHANGELOG:Release[]=[
+  {version:'1.0.6',date:'2026-12-05',items:[
+    msg("A barra do GitHub Actions aparece só sobre o grafo e pode ser desligada em Configurações → Grafo."),
+  ]},
   {version:'1.0.5',date:'2026-12-05',items:[
     msg("O Smart Commit agora fica no botão <b>✨</b> ao lado do resumo do commit: quando as alterações cabem num commit só, ele preenche o resumo e a descrição. Quando sugere vários commits, o plano abre numa janela por cima do app."),
     msg("As listas de opções dos menus suspensos ficaram legíveis no tema escuro."),
