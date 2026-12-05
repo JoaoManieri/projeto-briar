@@ -35,6 +35,9 @@ test('preferências: padrão, mescla campo a campo e ignora o que é inválido',
  // settings.json de versões anteriores, sem actionsBar: a barra continua ligada.
  const {actionsBar:_,...old}=PREFS_DEFAULT;assert.equal(cleanPrefs({},old).actionsBar,true);
  assert.equal(q.settingsSeen,false);assert.equal(cleanPrefs({settingsSeen:true},q).settingsSeen,true);assert.equal(cleanPrefs({settingsSeen:'sim'},q).settingsSeen,false);
+ assert.equal(q.changelogSeen,'');assert.equal(cleanPrefs({changelogSeen:'1.0.7'},q).changelogSeen,'1.0.7');
+ assert.equal(cleanPrefs({changelogSeen:'<b>'},q).changelogSeen,'');assert.equal(cleanPrefs({changelogSeen:''},{...q,changelogSeen:'1.0.7'}).changelogSeen,'');
+ const {changelogSeen:__,...older}=PREFS_DEFAULT;assert.equal(cleanPrefs({},older).changelogSeen,'');
 });
 
 test('git config global: lista vazia sem arquivo, grava, edita, apaga e recusa chave inválida',async()=>{
