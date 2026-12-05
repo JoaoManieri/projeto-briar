@@ -140,7 +140,7 @@ export class LocalAI{
  // ---- Modelos ----
  async download(id){
   const m=modelById(id);
-  if(!m||m.provider!=='llama')throw new GitError('Esse modelo não pode ser baixado pelo Briar.');
+  if(!m||m.provider!=='llama')throw new GitError('Esse modelo não pode ser baixado pelo GitBriar.');
   if(await this.installed(m))return this.view();
   this.downloads.start(m.id,{url:m.url,dest:this.modelPath(m),size:m.size,sha256:m.sha256,fetchImpl:this.fetchImpl});
   return this.view();

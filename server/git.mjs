@@ -88,7 +88,7 @@ export class GitRepository {
   const targets=[...new Set(chosen.flatMap(f=>f.oldPath?[f.path,f.oldPath]:[f.path]))];
   const before=await this.stashTop();
   const names=chosen.map(f=>f.path);
-  const label=`Briar: descartado ${new Date().toLocaleString('pt-BR')} · ${names.slice(0,3).join(', ')}${names.length>3?` e mais ${names.length-3}`:''}`;
+  const label=`GitBriar: descartado ${new Date().toLocaleString('pt-BR')} · ${names.slice(0,3).join(', ')}${names.length>3?` e mais ${names.length-3}`:''}`;
   await this.git(['stash','push','--include-untracked','-m',label,'--',...targets],{audit:true});
   const stash=await this.stashTop();
   if(!stash||stash===before)throw new GitError('O Git não encontrou alterações para descartar nesses arquivos.',409);
@@ -174,7 +174,7 @@ export class GitRepository {
   const n=list.indexOf(stash);
   if(n<0)throw new GitError('Esse descarte não está mais no stash.',409);
   try{await this.git(['stash','apply','--index',`stash@{${n}}`],{audit:true});}
-  catch(e){throw new GitError('Não deu para restaurar automaticamente: os arquivos mudaram depois do descarte. As alterações continuam guardadas no stash ("Briar: descartado …"); use git stash apply quando quiser.\n\n{output}',409,{output:e.message});}
+  catch(e){throw new GitError('Não deu para restaurar automaticamente: os arquivos mudaram depois do descarte. As alterações continuam guardadas no stash ("GitBriar: descartado …"); use git stash apply quando quiser.\n\n{output}',409,{output:e.message});}
   await this.git(['stash','drop',`stash@{${n}}`],{audit:true});
   return {message:msg('Descarte desfeito: as alterações voltaram.')};
  });}
@@ -307,7 +307,7 @@ export class GitRepository {
  async moveBranch(local,sha,label){
   const n=Number((await this.git(['rev-list','--count',`${local.sha}..${sha}`])).trim());
   // update-ref com o valor antigo: se a branch mudou nesse meio-tempo, o Git recusa em vez de perder commits.
-  await this.git(['update-ref','-m',`Briar: fast-forward até ${label}`,'refs/heads/'+local.name,sha,local.sha],{audit:true});
+  await this.git(['update-ref','-m',`GitBriar: fast-forward até ${label}`,'refs/heads/'+local.name,sha,local.sha],{audit:true});
   return n;
  }
  async mergePreview({branch,into}={}){

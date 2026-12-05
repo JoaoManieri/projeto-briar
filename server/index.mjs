@@ -126,7 +126,7 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
    const url=new URL(req.url,'http://127.0.0.1');
    if(url.pathname.startsWith('/api/')){
     if(req.headers.origin&&!origins.has(req.headers.origin))throw new GitError('Origem não permitida.',403);
-    if(req.headers['x-pindorama-client']!=='local')throw new GitError('Use a interface local do Briar.',403);
+    if(req.headers['x-pindorama-client']!=='local')throw new GitError('Use a interface local do GitBriar.',403);
     if(!['GET','POST'].includes(req.method))throw new GitError('Método não permitido.',405);
     if(req.method==='POST'&&(!req.headers.origin||!String(req.headers['content-type']).startsWith('application/json')))throw new GitError('Requisição local JSON obrigatória.',403);
     let key=active;
@@ -325,6 +325,6 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const port=Number(process.env.BRIAR_DEV_API_PORT??4317);
- const app=await createApp({port});app.server.on('error',e=>{console.error('Servidor Git:',e.message);process.exit(1);});app.server.listen(port,'127.0.0.1',()=>console.log(`Briar Git local: http://127.0.0.1:${port} (API somente neste computador)`));
+ const app=await createApp({port});app.server.on('error',e=>{console.error('Servidor Git:',e.message);process.exit(1);});app.server.listen(port,'127.0.0.1',()=>console.log(`GitBriar Git local: http://127.0.0.1:${port} (API somente neste computador)`));
  for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>app.server.close(()=>process.exit(0)));
 }

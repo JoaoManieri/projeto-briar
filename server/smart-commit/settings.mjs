@@ -9,7 +9,7 @@ export const AI_DEFAULTS=Object.freeze({
  temperature:.2,
  idleMinutes:5,             // libera o modelo da memória depois desse tempo sem uso
  timeoutSeconds:90,         // por chamada ao modelo
- lang:'auto',               // auto (histórico do repositório, senão idioma do Briar) | en | pt | es
+ lang:'auto',               // auto (histórico do repositório, senão idioma do GitBriar) | en | pt | es
  style:'auto',              // auto | conventional | plain
  body:'auto',               // auto (só com vários arquivos) | always | never
  grouping:true,             // agrupamento inteligente

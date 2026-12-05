@@ -83,7 +83,7 @@ export class CloneJobs{
   child.stdout.setEncoding('utf8').on('data',progress);
   child.stderr.setEncoding('utf8').on('data',progress);
   job.cancel=()=>{cancelled=true;child.kill();};
-  child.on('error',e=>{job.finishedAt=Date.now();job.error=e.code==='ENOENT'?new GitError('O Git não foi encontrado. Instale o Git (git-scm.com) e abra o Briar de novo.'):e;job.cancel=null;});
+  child.on('error',e=>{job.finishedAt=Date.now();job.error=e.code==='ENOENT'?new GitError('O Git não foi encontrado. Instale o Git (git-scm.com) e abra o GitBriar de novo.'):e;job.cancel=null;});
   child.on('close',async code=>{
    job.cancel=null;job.finishedAt=Date.now();
    if(job.error)return;
