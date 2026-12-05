@@ -81,6 +81,17 @@ ipcMain.handle('briar:pick-folder',async(_event,options)=>{
   return r.canceled?null:r.filePaths[0]||null;
 });
 
+// Escolher um arquivo para a IA local: modelo .gguf ou o executável llama-server. Só devolve o caminho;
+// quem valida o arquivo é o servidor (LocalAI.importModel / useCustomRuntime).
+ipcMain.handle('briar:pick-file',async(_event,options)=>{
+  const kind=options?.kind==='runtime'?'runtime':'gguf';
+  const lang=systemLang();
+  const title=typeof options?.title==='string'?options.title.slice(0,200):undefined;
+  const filters=kind==='gguf'?[{name:'GGUF',extensions:['gguf']}]:process.platform==='win32'?[{name:'llama-server',extensions:['exe']}]:[];
+  const r=await dialog.showOpenDialog(win,{title:title||tr(kind==='gguf'?msg('Escolher modelo GGUF'):msg('Escolher o llama-server'),lang),filters,properties:['openFile']});
+  return r.canceled?null:r.filePaths[0]||null;
+});
+
 if(!screenshot&&!app.requestSingleInstanceLock()){
   app.quit();
 }else{

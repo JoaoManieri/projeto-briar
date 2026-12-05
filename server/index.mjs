@@ -15,6 +15,8 @@ import {GitHubActions,cleanActionsSettings} from './actions.mjs';
 import {Avatars} from './avatars.mjs';
 import {locateInExplorer} from './explorer.mjs';
 import {langOf,errorText,msg,tr} from './i18n.mjs';
+import {LocalAI} from './smart-commit/ai/manager.mjs';
+import {SmartCommit} from './smart-commit/index.mjs';
 const project=path.resolve(fileURLToPath(new URL('../',import.meta.url)));
 const RADAR_ACTIONS=new Set(['commit','switch','pull','push','branch','branch-delete','merge','fast-forward','merge-abort','stash-branch']);
 // Vários repositórios abertos ao mesmo tempo (abas). Cada pedido da interface diz qual aba é
@@ -26,7 +28,9 @@ const RADAR_ACTIONS=new Set(['commit','switch','pull','push','branch','branch-de
 // secrets (opcional, vem do Electron): cifra o token do GitHub com o cofre do sistema. Sem ele, o token
 // colado vale só até fechar o Briar.
 // oauth (testes): opções do DeviceLogin, como {base, clientId, unit}.
-export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,persist=true,configPath,distPath,secrets,oauth,fileManager,actionsOptions}={}){
+// aiDir: pasta dos modelos e do runtime da IA local (padrão: local-ai/ ao lado do settings.json).
+// aiOptions (testes): {fetchImpl, hardware} repassados ao LocalAI.
+export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,persist=true,configPath,distPath,secrets,oauth,fileManager,actionsOptions,aiDir,aiOptions}={}){
  const config=configPath||path.join(project,'.pindorama','settings.json');
  // initialError: {path, error} do primeiro repositório salvo que não abriu (sai traduzido em startError).
  const open=new Map();let active=null,recent=[],initialError=null;
@@ -35,6 +39,9 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
  const radarPrefs=new Map(Object.entries(saved.conflictRadar||{}).map(([root,settings])=>[root,cleanRadarSettings(settings)]));
  const radarQueue=new RadarQueue(),radars=new Map(),actionMonitors=new Map();
  const actionsPrefs=new Map(Object.entries(saved.githubActions||{}).map(([root,value])=>[root,cleanActionsSettings(value)]));
+ // Smart Commit e IA local: nada é baixado nem carregado até a pessoa pedir.
+ const localAI=new LocalAI({dir:aiDir||path.join(path.dirname(config),'local-ai'),saved:saved.smartCommit?.ai||{},persist:()=>save(),...aiOptions});
+ const smartCommit=new SmartCommit({ai:localAI,saved:saved.smartCommit||{},persist:()=>save()});
  function addRepo(repo){
   if(open.has(repo.root))return;
   open.set(repo.root,repo);
@@ -72,7 +79,7 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
   if(!persist)return Promise.resolve();
   const result=saveTail.then(async()=>{
    await mkdir(path.dirname(config),{recursive:true});
-   await writeFile(config,JSON.stringify({tabs:[...open.keys()],active,recent,cloneDir,cloneProtocol,github:github?.source==='gh'?{source:'gh'}:github?.token?{source:github.source,token:github.token}:undefined,setupDone:setupDone||undefined,prefs,githubActions:actionsPrefs.size?Object.fromEntries(actionsPrefs):undefined,conflictRadar:radarPrefs.size?Object.fromEntries(radarPrefs):undefined},null,2),{mode:0o600});
+   await writeFile(config,JSON.stringify({tabs:[...open.keys()],active,recent,cloneDir,cloneProtocol,github:github?.source==='gh'?{source:'gh'}:github?.token?{source:github.source,token:github.token}:undefined,setupDone:setupDone||undefined,prefs,githubActions:actionsPrefs.size?Object.fromEntries(actionsPrefs):undefined,conflictRadar:radarPrefs.size?Object.fromEntries(radarPrefs):undefined,smartCommit:smartCommit.state()},null,2),{mode:0o600});
   });
   saveTail=result.catch(()=>{});
   return result;
@@ -162,6 +169,10 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
      if(!radar)throw new GitError('Essa aba não está mais aberta.',404);
      return send(res,200,radar.view());
     }
+    if(url.pathname==='/api/local-ai'&&req.method==='GET')return send(res,200,await localAI.view());
+    if(url.pathname==='/api/local-ai/settings'&&req.method==='GET')return send(res,200,localAI.settings);
+    if(url.pathname==='/api/smart-commit/progress'&&req.method==='GET'){if(!repo)throw new GitError('Essa aba não está mais aberta.',404);return send(res,200,smartCommit.progress(repo.root));}
+    if(url.pathname==='/api/smart-commit/repo-prefs'&&req.method==='GET'){if(!repo)throw new GitError('Essa aba não está mais aberta.',404);return send(res,200,smartCommit.prefs(repo.root));}
     if(req.method!=='POST')throw new GitError('Rota não encontrada.',404);
     const input=await body(req);
     // Abas: abrir (ou ir para) um repositório, ativar, fechar, tirar da lista de recentes.
@@ -174,7 +185,7 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
     if(url.pathname==='/api/workspace/activate'){if(!open.has(input.root))throw new GitError('Essa aba não está aberta.',404);active=input.root;await save();return send(res,200,{ok:true,workspace:workspace(lang)});}
     if(url.pathname==='/api/workspace/close'){
      const keys=[...open.keys()],i=keys.indexOf(input.root);
-     if(i>=0){radars.get(input.root)?.dispose();radars.delete(input.root);actionMonitors.get(input.root)?.dispose();actionMonitors.delete(input.root);open.delete(input.root);if(active===input.root){const rest=[...open.keys()];active=rest[Math.min(i,rest.length-1)]||null;}await save();}
+     if(i>=0){radars.get(input.root)?.dispose();radars.delete(input.root);actionMonitors.get(input.root)?.dispose();actionMonitors.delete(input.root);smartCommit.forget(input.root);open.delete(input.root);if(active===input.root){const rest=[...open.keys()];active=rest[Math.min(i,rest.length-1)]||null;}await save();}
      return send(res,200,{ok:true,workspace:workspace(lang)});
     }
     if(url.pathname==='/api/workspace/forget'){recent=recent.filter(p=>p!==input.root);await save();return send(res,200,{ok:true,workspace:workspace(lang)});}
@@ -210,6 +221,31 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
      return send(res,200,{scope,entries});
     }
     if(url.pathname==='/api/setup/done'){setupDone=true;await save();return send(res,200,await setupState(lang));}
+    // IA local: configurações, runtime e modelos. Downloads só começam por pedido explícito da interface.
+    if(url.pathname.startsWith('/api/local-ai/')){
+     const op=url.pathname.slice(14);
+     const routes={
+      'hardware/refresh':async()=>{await localAI.hardware(true);return localAI.view();},
+      'runtime/install':()=>localAI.installRuntime(input.variant),
+      'runtime/cancel':()=>localAI.cancelRuntime(),
+      'runtime/remove':()=>localAI.removeRuntime(),
+      'runtime/custom':()=>localAI.useCustomRuntime(input.path),
+      'model/download':()=>localAI.download(input.id),
+      'model/cancel':()=>localAI.cancelDownload(input.id),
+      'model/remove':()=>localAI.remove(input.id),
+      'model/select':()=>localAI.select(input.id),
+      'model/import':()=>localAI.importModel(input.path,input.name),
+      settings:()=>localAI.setSettings(input),
+     };
+     if(op==='model/benchmark'){
+      const controller=new AbortController(),abort=()=>controller.abort(new Error('cancelled'));res.once('close',abort);
+      try{const result=await localAI.benchmark(input.id,{signal:controller.signal,lang});return send(res,200,{result,view:await localAI.view()});}
+      catch(e){if(e?.code&&!(e instanceof GitError))throw new GitError('O benchmark falhou ({code}).',500,{code:String(e.code).slice(0,60)});throw e;}
+      finally{res.off('close',abort);}
+     }
+     if(!Object.hasOwn(routes,op))throw new GitError('Ação não encontrada.',404);
+     return send(res,200,await routes[op]());
+    }
     if(!repo)throw key?new GitError('Essa aba não está mais aberta.',404):new GitError('Abra um clone local primeiro.');
     if(url.pathname==='/api/actions/settings'){
      await actionMonitor.configure(input);actionsPrefs.set(repo.root,actionMonitor.settings);await save();
@@ -220,6 +256,22 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
      try{return send(res,200,await actionMonitor.jobs(input,controller.signal));}finally{res.off('close',abort);}
     }
     if(url.pathname==='/api/explorer')return send(res,200,await locateInExplorer(repo.root,input,fileManager));
+    // Smart Commit: analisar não mexe no repositório; executar cria só os commits aprovados.
+    if(url.pathname==='/api/smart-commit/analyze'){
+     const controller=new AbortController(),abort=()=>controller.abort(new Error('cancelled'));res.once('close',abort);
+     try{return send(res,200,await smartCommit.analyze(repo,{regenerate:input.regenerate===true,uiLang:lang,scope:input.scope},controller.signal));}
+     finally{res.off('close',abort);}
+    }
+    if(url.pathname==='/api/smart-commit/cancel')return send(res,200,smartCommit.cancel(repo.root));
+    if(url.pathname==='/api/smart-commit/discard')return send(res,200,smartCommit.discard(repo.root));
+    if(url.pathname==='/api/smart-commit/repo-prefs')return send(res,200,await smartCommit.setPrefs(repo.root,input));
+    if(url.pathname==='/api/smart-commit/execute'){
+     try{
+      const result=await smartCommit.execute(repo,input);
+      const f=result.failed;
+      return send(res,200,{...result,failed:f?{id:f.id,error:f.error==='cancelled'?'cancelled':errorText({message:f.error,template:f.template,vars:f.vars},lang)}:null});
+     }finally{if(radars.get(repo.root)===radar)radar.schedule();}
+    }
     if(url.pathname==='/api/conflict-radar/settings'){
      const settings=cleanRadarSettings(input,{strict:true});
      radar.configure(settings);radarPrefs.set(repo.root,settings);await save();
@@ -264,7 +316,7 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
   radarProbe=setInterval(()=>{for(const radar of radars.values())radar.schedule({probe:true});},15000);
   radarProbe.unref();
  });
- server.on('close',()=>{clearInterval(radarProbe);for(const radar of radars.values())radar.dispose();for(const monitor of actionMonitors.values())monitor.dispose();});
+ server.on('close',()=>{clearInterval(radarProbe);localAI.dispose();for(const radar of radars.values())radar.dispose();for(const monitor of actionMonitors.values())monitor.dispose();});
  return {server,getRepository:()=>active?open.get(active)||null:null};
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){

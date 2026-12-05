@@ -1,5 +1,6 @@
-import {useEffect,useState,type ReactNode} from 'react';
-import {Check,CircleAlert,FileCog,GitGraph,Languages,LoaderCircle,Lock,LogOut,Pencil,Plus,Search,Settings,Sparkles,Trash2,UserRound,X} from 'lucide-react';
+import {lazy,Suspense,useEffect,useState,type ReactNode} from 'react';
+import {Check,CircleAlert,Cpu,FileCog,GitGraph,Languages,LoaderCircle,Lock,LogOut,Pencil,Plus,Search,Settings,Sparkles,Trash2,UserRound,X} from 'lucide-react';
+const LocalAISection=lazy(()=>import('./LocalAISettings').then(m=>({default:m.LocalAISection})));
 import {api} from './api';
 import {GitHubConnect,GitHubMark,sourceLabel,type GitHubStatus} from './GitHub';
 import type {Prefs} from './prefs';
@@ -8,7 +9,7 @@ import {CHANGELOG} from './changelog';
 
 type Entry={key:string;value:string;multi:boolean};
 type Scope='global'|'local';
-type Section='graph'|'identity'|'remote'|'git'|'language'|'news';
+type Section='graph'|'identity'|'remote'|'git'|'ai'|'language'|'news';
 type Identity={name:string;email:string};
 type Suggest={name:string|null;emails:{email:string;noreply?:boolean;primary?:boolean}[]};
 
@@ -17,6 +18,7 @@ const SECTIONS:[Section,string,ReactNode][]=[
   ['identity',msg('Nome e e-mail'),<UserRound size={15}/>],
   ['remote',msg('GitHub e remoto'),<GitHubMark size={14}/>],
   ['git','Git',<FileCog size={15}/>],
+  ['ai',msg('IA local'),<Cpu size={15}/>],
   ['language',msg('Idioma'),<Languages size={15}/>],
   ['news',msg('Novidades'),<Sparkles size={15}/>],
 ];
@@ -112,8 +114,8 @@ function ConfigEditor({entries,onSet,onUnset}:{entries:Entry[]|null;onSet:(key:s
 // Tela de configurações: aberta pela engrenagem da barra superior (ou Ctrl+,) e fechada com Esc.
 // As preferências da interface valem na hora para todas as abas; as do Git são gravadas pelo próprio Git.
 // version: a do app instalado (undefined no modo navegador), para marcar a versão em uso nas Novidades.
-export function SettingsScreen({prefs,onPrefs,repo,version,onClose}:{prefs:Prefs;onPrefs:(patch:Partial<Prefs>)=>void;repo:{root:string;name:string}|null;version?:string;onClose:()=>void}){
-  const [section,setSection]=useState<Section>('graph');
+export function SettingsScreen({prefs,onPrefs,repo,version,initial,onClose}:{prefs:Prefs;onPrefs:(patch:Partial<Prefs>)=>void;repo:{root:string;name:string}|null;version?:string;initial?:string;onClose:()=>void}){
+  const [section,setSection]=useState<Section>(SECTIONS.some(([id])=>id===initial)?initial as Section:'graph');
   const [global,setGlobal]=useState<Entry[]|null>(null);
   const [local,setLocal]=useState<Entry[]|null>(null);
   const [gh,setGh]=useState<GitHubStatus|null>(null);
@@ -263,7 +265,7 @@ export function SettingsScreen({prefs,onPrefs,repo,version,onClose}:{prefs:Prefs
       </nav>
       <div className="settings-main">
         <button className="icon-btn settings-close" aria-label={t('Fechar configurações')} title={t('Fechar (Esc)')} onClick={onClose}><X size={16}/></button>
-        {section==='graph'?graph:section==='identity'?identity:section==='remote'?remote:section==='git'?git:section==='news'?news:language}
+        {section==='graph'?graph:section==='identity'?identity:section==='remote'?remote:section==='git'?git:section==='ai'?<Suspense fallback={<p className="set-note"><LoaderCircle size={12} className="spinning"/> {t('Carregando…')}</p>}><LocalAISection repo={repo}/></Suspense>:section==='news'?news:language}
       </div>
     </section>
     {error&&<div className="error-toast" role="alert"><CircleAlert size={15}/><span>{error}</span><button aria-label={t('Dispensar erro')} onClick={()=>setError('')}><X size={14}/></button></div>}

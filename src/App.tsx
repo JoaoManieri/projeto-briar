@@ -17,12 +17,14 @@ import {dateFormat,detectLang,getLang,locale,msg,relativeFormat,setLang,t,tx,typ
 import {Brand} from './Brand';
 import {ContextMenu,isMenuKey,menuAt,type Menu,type MenuItem,type MenuTrigger} from './ContextMenu';
 import {RadarIndicator,RadarToast,radarName,radarRef,useConflictRadar} from './ConflictRadar';
+import {useSmartCommit} from './smart-commit';
 import {ActionsIndicator,ActionsToast,useGitHubActions} from './GitHubActions';
 import {DiffCode} from './DiffCode';
 
 const GitHubActionsProgress=lazy(()=>import('./GitHubActionsProgress'));
 const GitHubActionsPanel=lazy(()=>import('./GitHubActionsPanel'));
 const ConflictRadarPanel=lazy(()=>import('./ConflictRadarPanel'));
+const SmartCommitPanel=lazy(()=>import('./SmartCommitPanel'));
 
 type FileState={path:string;oldPath?:string;index:string;worktree:string;staged:boolean;unstaged:boolean;untracked:boolean;conflicted:boolean;additions?:number;deletions?:number;binary?:boolean};
 type BranchRef={name:string;sha:string;remote:boolean;upstream?:string|null;ahead?:number;behind?:number};
@@ -45,7 +47,7 @@ type Update={current:string;kind:string;auto:boolean;status:'disabled'|'idle'|'c
 // Erro do atualizador para mostrar: o texto vem do Electron em português (t() traduz pelo dicionário
 // comum; o que vem de fora, como erros de rede, fica como veio) e detail ("HTTP 403") não se traduz.
 const updateError=(u:{error?:string;detail?:string})=>t(u.error||'')+(u.detail?` (${u.detail})`:'');
-declare global{interface Window{briar?:{desktop:boolean;pickFolder:(options?:{title?:string;defaultPath?:string})=>Promise<string|null>;update?:{state:()=>Promise<Update>;check:()=>Promise<Update>;install:()=>Promise<void>;onChange:(cb:(u:Update)=>void)=>()=>void}}}}
+declare global{interface Window{briar?:{desktop:boolean;pickFolder:(options?:{title?:string;defaultPath?:string})=>Promise<string|null>;pickFile?:(options:{kind:'gguf'|'runtime';title?:string})=>Promise<string|null>;update?:{state:()=>Promise<Update>;check:()=>Promise<Update>;install:()=>Promise<void>;onChange:(cb:(u:Update)=>void)=>()=>void}}}}
 const DRAG='text/x-briar-branch';
 
 // Divide o arquivo em trechos comuns e blocos <<<<<<< ======= >>>>>>> (diff3 incluso).
@@ -167,8 +169,8 @@ function statusLetter(f:FileState,staged:boolean){
   return {letter:c==='?'?'+':c,cls,title};
 }
 
-type RepoProps={root:string;active:boolean;prefs:Prefs;slot:HTMLElement|null;versionLabel:ReactNode;onHome:()=>void;onActivate:()=>void;onClose:()=>void;onMeta:(root:string,meta:{busy:boolean;changes:number;branch:string|null;conflict:boolean})=>void};
-function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onMeta}:RepoProps){
+type RepoProps={root:string;active:boolean;prefs:Prefs;slot:HTMLElement|null;versionLabel:ReactNode;onHome:()=>void;onActivate:()=>void;onClose:()=>void;onMeta:(root:string,meta:{busy:boolean;changes:number;branch:string|null;conflict:boolean})=>void;onSettings:(section:string)=>void};
+function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onMeta,onSettings}:RepoProps){
   const call=(route:string,body?:unknown,signal?:AbortSignal)=>api(route,body,signal,root);
   const activeRef=useRef(active);activeRef.current=active;
   const [state,setState]=useState<State|null>(null);
@@ -237,10 +239,14 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   const dismissActionsNotice=()=>setActionsNotices(notices=>notices.slice(1));
   const actions=useGitHubActions(root,active&&actionsOpen,s?.branch,notice=>setActionsNotices(notices=>[...notices,notice].slice(-20)),active,s?.head??null);
   useEffect(()=>{if(actions.view?.settings.notifications===false)setActionsNotices([]);},[actions.view?.settings.notifications]);
-  function openActions(sha:string|null=null,run:string|null=null){setActionsSha(sha);setActionsRun(run);setActionsOpen(true);setRadarOpen(false);}
+  function openActions(sha:string|null=null,run:string|null=null){setActionsSha(sha);setActionsRun(run);setActionsOpen(true);setRadarOpen(false);setSmartOpen(false);}
   const radar=useConflictRadar(root,active,s?.branches,s?.branch);
   const [radarOpen,setRadarOpen]=useState(false),[radarSelection,setRadarSelection]=useState<string|null>(null);
-  function openRadar(id:string|null=null){setActionsOpen(false);setRadarSelection(id);setRadarOpen(true);}
+  function openRadar(id:string|null=null){setActionsOpen(false);setSmartOpen(false);setRadarSelection(id);setRadarOpen(true);}
+  // Smart Commit: a análise fica guardada por aba; o painel ocupa o lugar do grafo, como o radar.
+  const smart=useSmartCommit(root);
+  const [smartOpen,setSmartOpen]=useState(false);
+  function openSmart(){setActionsOpen(false);setRadarOpen(false);setSmartOpen(true);}
   const hasWip=!!s&&(s.files.length>0||!!s.merging);
   const graphCommits=useMemo<Commit[]>(()=>{
     const list=h?.commits||[];
@@ -252,6 +258,13 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   const realCommits=useMemo(()=>rows.filter(c=>c.sha!==WIP),[rows]);
   const current=selected===WIP&&hasWip?null:rows.find(c=>c.sha===selected&&c.sha!==WIP)||null;
   const showWip=hasWip&&(selected===WIP||!current);
+  // "Analisar automaticamente" (IA local): com o WIP à vista, prepara a sugestão do Smart Commit em segundo plano.
+  const wipSig=s?`${s.head}|${s.files.map(f=>`${f.path}:${f.staged?1:0}${f.unstaged?1:0}:${f.additions??''}:${f.deletions??''}`).join('|')}`:'';
+  useEffect(()=>{
+    if(!active||!showWip||!s?.files.length||s.merging||smartOpen||smart.progress)return;
+    const timer=setTimeout(()=>{api('local-ai/settings').then((o:{autoSuggest:boolean})=>{if(o.autoSuggest)void smart.analyze();}).catch(()=>{});},1500);
+    return()=>clearTimeout(timer);
+  },[wipSig,active,showWip]); // eslint-disable-line react-hooks/exhaustive-deps
   const shownCommit=showWip?null:current||realCommits.find(c=>c.sha===s?.head)||realCommits[0]||null;
   const authors=useMemo(()=>[...new Set(realCommits.map(c=>c.author))],[realCommits]);
   // Foto do autor (opção "Foto" nas configurações); sem foto, as iniciais.
@@ -364,7 +377,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   function select(id:string,ensure=false){setSelected(id);setStashSel(null);setChoice(null);if(ensure)requestAnimationFrame(()=>scroll.current?.querySelector(`[data-sha="${id}"]`)?.scrollIntoView({block:'nearest',behavior:'smooth'}));}
   function reset(){setHighlight('all');setQuery('');setAuthor('all');}
   function jump(delta:number){const list=rows.filter(c=>matches.has(c.sha));const cur=showWip?WIP:shownCommit?.sha;const i=list.findIndex(c=>c.sha===cur);const next=list[Math.max(0,Math.min(list.length-1,i+delta))];if(next)select(next.sha,true);}
-  useEffect(()=>{function key(e:KeyboardEvent){if(menu||!activeRef.current||dialog||radarOpen||(e.target as HTMLElement).closest('input,textarea,select'))return;if(e.key==='/'){e.preventDefault();search.current?.focus();}if(e.key==='Escape'&&choice)setChoice(null);if(e.key==='ArrowDown'){e.preventDefault();jump(1);}if(e.key==='ArrowUp'){e.preventDefault();jump(-1);}}window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);});
+  useEffect(()=>{function key(e:KeyboardEvent){if(menu||!activeRef.current||dialog||radarOpen||smartOpen||(e.target as HTMLElement).closest('input,textarea,select'))return;if(e.key==='/'){e.preventDefault();search.current?.focus();}if(e.key==='Escape'&&choice)setChoice(null);if(e.key==='ArrowDown'){e.preventDefault();jump(1);}if(e.key==='ArrowUp'){e.preventDefault();jump(-1);}}window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);});
   useEffect(()=>{if(!dialog)return;const prev=document.activeElement as HTMLElement;const controls=()=>[...(modal.current?.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],input,textarea,select')||[])];(modal.current?.querySelector<HTMLElement>('[data-autofocus]')||controls()[1]||controls()[0])?.focus();const key=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!busyRef.current)setDialog(null);if(e.key==='Tab'){const list=controls(),first=list[0],last=list[list.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}}};window.addEventListener('keydown',key);return()=>{window.removeEventListener('keydown',key);prev?.focus?.();};},[dialog]);
 
   async function action(name:string,body:unknown={},success=t('Operação concluída.')):Promise<any>{
@@ -375,7 +388,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   }
   function afterMerge(r:any,ok:string){
     const list:string[]=r?.output?.conflicts||[];
-    if(list.length){setRadarOpen(false);setToast('');setStashSel(null);setError(list.length===1?t('Conflitos em {n} arquivo. Resolva no painel à direita.',{n:list.length}):t('Conflitos em {n} arquivos. Resolva no painel à direita.',{n:list.length}));setSelected(WIP);setChoice({path:list[0],staged:false,conflicted:true});}
+    if(list.length){setRadarOpen(false);setSmartOpen(false);setToast('');setStashSel(null);setError(list.length===1?t('Conflitos em {n} arquivo. Resolva no painel à direita.',{n:list.length}):t('Conflitos em {n} arquivos. Resolva no painel à direita.',{n:list.length}));setSelected(WIP);setChoice({path:list[0],staged:false,conflicted:true});}
     else setToast(ok);
   }
   async function commit(){if(!s)return;const text=message.trim()+(description.trim()?'\n\n'+description.trim():'');if(await action('commit',{message:text,expectedHead:s.head,expectedIndex:s.indexFingerprint},s.merging?t('Merge concluído.'):t('Commit criado.'))){setMessage('');setDescription('');setChoice(null);setSelected('');}}
@@ -502,7 +515,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   const laneColor=(sha:string)=>{const l=layout.cols.get(sha);return l===undefined?OFF_GRAPH:color(l);};
 
   const branchItem=(b:BranchRef)=>{const cur=!b.remote&&b.name===s.branch;const text=b.remote?b.name.slice(remoteOf(b.name).length+1):b.name;return <div key={b.name} {...dnd(b.name)} onContextMenu={e=>branchMenu(e,b.name)} className={`side-branch ${cur?'current':''} ${highlight===b.name?'highlighted':''} ${dropOn===b.name?'drop':''} ${drag===b.name?'dragging':''}`} style={{'--lane':laneColor(b.sha)} as CSSProperties}>
-    <button className="side-branch-main" title={`${b.name}\n${t('Clique: localizar no grafo · Duplo clique: checkout · Arraste sobre outra branch: merge')}`} onClick={()=>{if(layout.cols.has(b.sha)){setRadarOpen(false);select(b.sha,true);}}} onDoubleClick={()=>openSwitch(b.name)}>
+    <button className="side-branch-main" title={`${b.name}\n${t('Clique: localizar no grafo · Duplo clique: checkout · Arraste sobre outra branch: merge')}`} onClick={()=>{if(layout.cols.has(b.sha)){setRadarOpen(false);setSmartOpen(false);select(b.sha,true);}}} onDoubleClick={()=>openSwitch(b.name)}>
       <span className="lane-dot"/><span className="side-branch-name">{text}</span>
       {dropOn===b.name&&drag&&<span className="drop-hint">{t('soltar: merge de {branch}',{branch:drag})}</span>}
       {cur&&s.merging&&conflicts.length>0&&<span className="conflict-badge">{t('CONFLITO')}</span>}
@@ -562,7 +575,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   const commitKey=(e:React.KeyboardEvent)=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();if(canCommit)void commit();}};
   const wipPanel=<div className="panel-body wip-panel">
     <div className="panel-head">
-      <div className="panel-head-row"><h2>{t('Alterações')}</h2><span className="grow"/>{s.files.length>0&&<button className="pill-btn" disabled={!!busy||!!s.merging||conflicts.length>0||!s.head} onClick={openStash} title={t('Guardar as alterações num stash')}><Archive size={14}/>Stash</button>}</div>
+      <div className="panel-head-row"><h2>{t('Alterações')}</h2><span className="grow"/>{s.files.length>0&&<button className={`pill-btn smart-btn ${smart.analysis?.plan&&!smart.progress?'ready':''}`} disabled={!!s.merging||conflicts.length>0} onClick={openSmart} title={s.merging||conflicts.length?t('Conclua o merge antes de usar o Smart Commit'):t('Sugere commits organizados para estas alterações, com IA local ou regras')}>{smart.progress?<LoaderCircle size={14} className="spinning"/>:<Sparkles size={14}/>}Smart Commit{smart.analysis?.plan&&!smart.progress?<span className="smart-count">{smart.analysis.plan.groups.length}</span>:null}</button>}{s.files.length>0&&<button className="pill-btn" disabled={!!busy||!!s.merging||conflicts.length>0||!s.head} onClick={openStash} title={t('Guardar as alterações num stash')}><Archive size={14}/>Stash</button>}</div>
       <span className="panel-sub">{(()=>{const v={n:s.files.length,branch:s.branch||t('HEAD destacado')};return !v.n?tx('Nada alterado em <b>{branch}</b>',v):v.n===1?tx('{n} arquivo em <b>{branch}</b>',v):tx('{n} arquivos em <b>{branch}</b>',v);})()}</span>
     </div>
     {wipFiles.length>0&&<div className="stage-bar">
@@ -632,7 +645,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
       <button className="icon-btn round" title={t('Ajuda')} onClick={()=>setDialog('help')}><CircleHelp size={17}/></button>
     </>,slot)}
 
-    <div className={`body ${radarOpen||actionsOpen?'show-radar':''}`}>
+    <div className={`body ${radarOpen||actionsOpen||smartOpen?'show-radar':''}`}>
       <aside className="sidebar glass">
         <button className="repo-card" onClick={onHome} title={`${s.root}\n${t('Abrir ou clonar outro repositório numa nova aba (Ctrl+T)')}`}>
           <span className="repo-card-icon"><Folder size={17}/></span>
@@ -645,17 +658,18 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
         <div className="side-scroll">
           {sideSection('local','Local',localBranches.length,localBranches.filter(b=>b.name.toLocaleLowerCase().includes(sf)).map(branchItem))}
           {remotesGrouped.map(g=>sideSection('r:'+g.remote,g.remote,g.total,g.list.map(branchItem)))}
-          {sideSection('tags','Tags',s.tags.length,s.tags.filter(tag=>tag.name.toLocaleLowerCase().includes(sf)).map(tag=><button key={tag.name} className="side-tag" style={{'--lane':laneColor(tag.sha)} as CSSProperties} title={`${tag.name}\n${t('Botão direito: push ou apagar')}`} onContextMenu={e=>tagMenu(e,tag.name,tag.sha)} onClick={()=>{if(layout.cols.has(tag.sha)){setRadarOpen(false);select(tag.sha,true);}}}><span className="lane-dot"/><span className="side-branch-name">{tag.name}</span></button>))}
+          {sideSection('tags','Tags',s.tags.length,s.tags.filter(tag=>tag.name.toLocaleLowerCase().includes(sf)).map(tag=><button key={tag.name} className="side-tag" style={{'--lane':laneColor(tag.sha)} as CSSProperties} title={`${tag.name}\n${t('Botão direito: push ou apagar')}`} onContextMenu={e=>tagMenu(e,tag.name,tag.sha)} onClick={()=>{if(layout.cols.has(tag.sha)){setRadarOpen(false);setSmartOpen(false);select(tag.sha,true);}}}><span className="lane-dot"/><span className="side-branch-name">{tag.name}</span></button>))}
           {sideSection('stashes','Stashes',s.stashes.length,s.stashes.length?s.stashes.filter(x=>x.message.toLocaleLowerCase().includes(sf)||(x.branch||'').toLocaleLowerCase().includes(sf)).map(x=><div key={x.sha} className={`side-stash ${stashSel===x.sha?'on':''}`} onContextMenu={e=>stashMenu(e,x)}>
             <button className="side-stash-main" title={`${stashLabel(x)}: ${x.message}${x.branch?'\n'+t('feito em {branch}',{branch:x.branch}):''}\n${fmt(x.date,true)}\n${t('Clique: opções · Botão direito: menu')}`} onClick={e=>{showStash(x);stashMenu(e,x);}}><Archive size={13}/><span className="side-stash-text"><span className="side-stash-msg">{x.message}</span><span className="side-stash-sub">{x.branch||'?'} · {fmtRow(x.date)}</span></span></button>
             <span className="side-actions"><button title={t('Pop: aplicar e remover')} disabled={!!busy||stashBlocked} onClick={()=>applyStash(x,true)}><ArchiveRestore size={12}/></button><button title={t('Apagar')} disabled={!!busy} onClick={()=>dropStash(x)}><Trash2 size={12}/></button></span>
           </div>):<p className="side-empty">{t('Nenhum stash guardado')}</p>)}
         </div>
-        <button className={`work-state ${s.files.length?'dirty':'clean'}`} disabled={!hasWip} onClick={()=>{setRadarOpen(false);select(WIP,true);}} title={hasWip?t('Ver as alterações'):undefined}><span className="work-dot"/>{!s.files.length?t('Área de trabalho limpa'):s.files.length===1?t('{n} alteração não commitada',{n:1}):t('{n} alterações não commitadas',{n:s.files.length})}</button>
+        <button className={`work-state ${s.files.length?'dirty':'clean'}`} disabled={!hasWip} onClick={()=>{setRadarOpen(false);setSmartOpen(false);select(WIP,true);}} title={hasWip?t('Ver as alterações'):undefined}><span className="work-dot"/>{!s.files.length?t('Área de trabalho limpa'):s.files.length===1?t('{n} alteração não commitada',{n:1}):t('{n} alterações não commitadas',{n:s.files.length})}</button>
       </aside>
 
       <main className="center" ref={centerRef}>
-        {actionsOpen?<Suspense fallback={<div className="empty" role="status">{t('Carregando…')}</div>}><GitHubActionsPanel root={root} actions={actions} sha={actionsSha} initialRun={actionsRun} visible={active} onClose={()=>setActionsOpen(false)} onClearSha={()=>setActionsSha(null)}/></Suspense>:radarOpen?<Suspense fallback={<div className="empty" role="status">{t('Carregando…')}</div>}><ConflictRadarPanel root={root} radar={radar} branches={s.branches} selection={radarSelection}
+        {smartOpen?<Suspense fallback={<div className="empty" role="status">{t('Carregando…')}</div>}><SmartCommitPanel root={root} sc={smart} branch={s.branch} onClose={()=>setSmartOpen(false)} onCommitted={()=>void refresh(false)} onSettings={()=>onSettings('ai')}/></Suspense>
+        :actionsOpen?<Suspense fallback={<div className="empty" role="status">{t('Carregando…')}</div>}><GitHubActionsPanel root={root} actions={actions} sha={actionsSha} initialRun={actionsRun} visible={active} onClose={()=>setActionsOpen(false)} onClearSha={()=>setActionsSha(null)}/></Suspense>:radarOpen?<Suspense fallback={<div className="empty" role="status">{t('Carregando…')}</div>}><ConflictRadarPanel root={root} radar={radar} branches={s.branches} selection={radarSelection}
           onSelect={setRadarSelection} onClose={()=>setRadarOpen(false)} onPrepare={row=>dropMerge(radarName(row.source),radarName(row.target))}/></Suspense>:<>
         <div className="main-head">
           <div className={`branch-pill ${s.branch&&dropOn===s.branch?'drop':''}`} {...(s.branch?dnd(s.branch,false):{})} title={t('Trocar de branch · solte uma branch aqui para fazer merge na atual')}>
@@ -741,7 +755,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
         <footer className="statusbar"><span className="status-path" title={s.root}>{tilde(s.root)}</span><span>{s.upstream?<>↑{s.ahead} ↓{s.behind} · {s.upstream}</>:t('sem upstream')}</span><span>{autoFetching?t('buscando novidades no remoto…'):s.lastFetch?t('último fetch {date}',{date:fmtRow(s.lastFetch)}):t('fetch ainda não executado')}</span>{s.autoFetchError&&<span className="warn" title={t('O fetch automático falhou e tenta de novo em alguns minutos:\n{error}',{error:s.autoFetchError})}><TriangleAlert size={11}/>{t('fetch automático falhou')}</span>}<span className="grow"/><span>{updated?t('atualizado {time}',{time:new Date(updated).toLocaleTimeString(locale(),{hour:'2-digit',minute:'2-digit'})}):''}</span>{versionLabel}<span title={t('Servidor local em 127.0.0.1: nada sai do computador')}><LockKeyhole size={11}/>local</span></footer>
       </main>
 
-      {!radarOpen&&!actionsOpen&&<aside className="panel glass">{stashPanel||(showWip?wipPanel:commitPanel)||<div className="panel-empty"><GitCommitHorizontal size={26}/><p>{t('Selecione um commit.')}</p></div>}</aside>}
+      {!radarOpen&&!actionsOpen&&!smartOpen&&<aside className="panel glass">{stashPanel||(showWip?wipPanel:commitPanel)||<div className="panel-empty"><GitCommitHorizontal size={26}/><p>{t('Selecione um commit.')}</p></div>}</aside>}
     </div>
 
     {dialog&&<div className="backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setDialog(null);}}><div className="modal" ref={modal} role="dialog" aria-modal="true" aria-labelledby="dialog-title">
@@ -857,6 +871,9 @@ export default function App(){
   const [wizard,setWizard]=useState(false);
   // Tela de configurações: fica por cima das abas e da tela inicial, sem fechar nada.
   const [settings,setSettings]=useState(false);
+  const [settingsSection,setSettingsSection]=useState<string|undefined>();
+  useEffect(()=>{if(!settings)setSettingsSection(undefined);},[settings]);
+  const openSettings=useCallback((section:string)=>{setSettingsSection(section);setSettings(true);},[]);
   // Preferências da interface (colunas, fotos, datas…), guardadas pelo servidor no settings.json.
   const [prefs,setPrefs]=useState<Prefs>(()=>({...PREFS_DEFAULT,lang:cachedLang()}));
   // Idioma: o escolhido nas configurações ou, em 'auto', o do sistema. t() lê o idioma do módulo i18n,
@@ -965,7 +982,7 @@ export default function App(){
         </div>}
       </span>
     </header>
-    {ws.tabs.map(t=><Repo key={t.root} root={t.root} active={!showHome&&!settings&&ws.active===t.root} prefs={prefs} slot={slot} versionLabel={versionLabel} onHome={onHome} onActivate={()=>activate(t.root)} onClose={()=>close(t.root)} onMeta={onMeta}/>)}
+    {ws.tabs.map(t=><Repo key={t.root} root={t.root} active={!showHome&&!settings&&ws.active===t.root} prefs={prefs} slot={slot} versionLabel={versionLabel} onHome={onHome} onActivate={()=>activate(t.root)} onClose={()=>close(t.root)} onMeta={onMeta} onSettings={openSettings}/>)}
     {wizard&&setup&&<div className="welcome home" hidden={settings}><SetupWizard initial={setup} onFinish={setupFinished} lang={lang} onLang={l=>void changePrefs({lang:l})}/></div>}
     {!wizard&&<div className="welcome home" hidden={!showHome||settings}><div className={`welcome-card home-card ${homeMode==='clone'?'cloning':''}`}>
       <div className="home-head"><h1>{homeMode==='clone'?t('Clonar repositório'):t('Abrir repositório')}</h1>
@@ -982,7 +999,7 @@ export default function App(){
       {error&&<div className="inline-error" role="alert">{error}<button aria-label={t('Dispensar')} onClick={()=>setError('')}><X size={13}/></button></div>}
       <p className="welcome-note"><LockKeyhole size={13}/>{t('Servidor local em 127.0.0.1. Nada é enviado para hospedagem.')}{ws.tabs.length>0&&<> · {tx('<kbd>Esc</kbd> volta para a aba')}</>}<span className="grow"/><button className="linkish setup-link" disabled={cloning} onClick={openSetup} title={cloning?t('Espere o clone terminar.'):t('Instalar o Git, conectar o GitHub, nome e e-mail dos commits')}><Settings2 size={12}/>{t('Configurar Git e GitHub')}</button></p>
     </div></div>}
-    {settings&&<SettingsScreen prefs={prefs} onPrefs={changePrefs} repo={ws.tabs.find(t=>t.root===ws.active)||null} version={update?.current} onClose={()=>setSettings(false)}/>}
+    {settings&&<SettingsScreen key={settingsSection||'settings'} initial={settingsSection} prefs={prefs} onPrefs={changePrefs} repo={ws.tabs.find(t=>t.root===ws.active)||null} version={update?.current} onClose={()=>setSettings(false)}/>}
     {(!showHome||settings)&&error&&<div className="error-toast" role="alert"><CircleAlert size={15}/><span>{error}</span><button aria-label={t('Dispensar erro')} onClick={()=>setError('')}><X size={14}/></button></div>}
     {tabMenu&&<ContextMenu menu={tabMenu} onClose={()=>setTabMenu(null)}/>}
     {toast&&<div className="toast" role="status"><Check size={15}/>{toast}</div>}

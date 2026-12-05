@@ -11,6 +11,12 @@ import {msg} from './i18n';
 export type Release={version:string;date:string;items:string[]};
 
 export const CHANGELOG:Release[]=[
+  {version:'1.0.4',date:'2026-12-05',items:[
+    msg("Smart Commit no painel Alterações: o Briar lê o WIP e sugere uma sequência de commits, com tipo, escopo, mensagem, ordem e o motivo de cada grupo. Nada é commitado antes da sua confirmação."),
+    msg("Edite o plano antes de executar: mensagens, ordem, juntar commits, mover trechos entre commits, dividir arquivos, tirar commits do plano ou fazer um commit único."),
+    msg("O que você já tinha preparado e ficou fora do plano continua preparado. Se um commit falhar, o Briar para ali sem desfazer nada."),
+    msg("Configurações → IA local: hardware detectado, modelos Qwen2.5-Coder via llama.cpp (experimentais), benchmark e importação de GGUF. Tudo roda no computador, e os downloads só acontecem quando você pede."),
+  ]},
   {version:'1.0.3',date:'2026-12-04',items:[
     msg("A barra de Actions fica oculta em branches sem execuções nem espera ativa, mesmo quando o repositório tem workflows cadastrados. A coluna do grafo também fica oculta quando não há resultados para os commits exibidos."),
   ]},

@@ -14,8 +14,12 @@ const MARKERS=new Set(['t','tx','msg']);
 // Arquivos de código com texto para a pessoa; i18n.ts tem os nomes dos idiomas, que não se traduzem.
 export function sourceFiles(){
  const list=[];
- for(const [dir,re] of [['src',/\.tsx?$/],['server',/\.mjs$/],['electron',/\.(mjs|cjs)$/]])
-  for(const f of readdirSync(path.join(root,dir)).sort())if(re.test(f)&&f!=='i18n.ts')list.push(path.join(dir,f));
+ // server/ inclui as subpastas (server/smart-commit, server/smart-commit/ai).
+ const walk=(dir,re,deep)=>{for(const e of readdirSync(path.join(root,dir),{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){
+  if(e.isDirectory()){if(deep)walk(path.join(dir,e.name),re,deep);}
+  else if(re.test(e.name)&&e.name!=='i18n.ts')list.push(path.join(dir,e.name));
+ }};
+ for(const [dir,re,deep] of [['src',/\.tsx?$/,false],['server',/\.mjs$/,true],['electron',/\.(mjs|cjs)$/,false]])walk(dir,re,deep);
  return list;
 }
 export function loadLocales(){

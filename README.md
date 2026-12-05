@@ -67,6 +67,17 @@ Briar checks committed tips when a repository opens, after a successful fetch or
 
 Each check covers at most 40 pairs. Details show up to 200 conflicting files and 50 exclusive commits per side, and large patches may be shortened or unavailable. Shallow or partial clones can lack history or objects needed for a preview. Divergent tips need a Git version that supports modern `merge-tree`. Briar skips simulations that may run external merge drivers or filters. A clean result only covers Git merge conflicts. Review and test the combined code separately. The radar never performs a merge. **Open merge preview** leads to the normal confirmation for an eligible local target.
 
+### Smart Commit with local AI
+
+Click **Smart Commit** in the changes panel and Briar proposes a sequence of focused commits for your work in progress: which hunks go together, the type and scope, the message (Conventional Commits or plain, in English, Spanish or Portuguese) and the order. Edit everything — move hunks between commits, split a file, merge or drop commits, rewrite messages — then approve. Nothing is committed until you confirm.
+
+- **100% local.** No cloud, no API key, no code telemetry. Without a model, suggestions come from deterministic rules (code structure, imports, tests, docs, lockfiles and your repository's history).
+- **Optional local models** run through llama.cpp: Qwen2.5-Coder 0.5B and 1.5B (experimental). Briar detects your CPU, memory and GPU, recommends a model, and downloads the runtime or a model only when you ask, verifying the SHA-256. You can also import your own GGUF model.
+- **Safe by design.** The analysis only reads the repository. Each commit is built in a temporary index, hooks and signing still apply, and Briar checks HEAD, the index and your files before every step. What you leave out stays in the working tree, and what you had staged stays staged. If a commit fails, Briar stops and undoes nothing on its own.
+- Model output is validated against a schema and can never add files, drop hunks or run commands; anything invalid falls back to the deterministic plan.
+
+Details, architecture and known limitations: [docs/smart-commit.md](docs/smart-commit.md) (in Portuguese).
+
 ### Merge conflicts, side by side
 
 ![Conflict editor showing your version and the incoming version next to each other, with one-click choices](docs/images/conflict-editor.png)
@@ -96,7 +107,7 @@ Each check covers at most 40 pairs. Details show up to 200 conflicting files and
 - **Right-click menus** on branches, tags and commits.
 - **Operation log** with every Git command Briar ran during the session.
 - **Automatic updates** on Windows and Linux.
-- **Settings** (gear icon, <kbd>Ctrl</kbd>+<kbd>,</kbd>): the interface language (English, Spanish or Brazilian Portuguese), the graph columns, author photos (from GitHub or Gravatar, linked to their profile in the commit panel) or initials, absolute or relative dates, your commit name and email globally or just for one repository, the auto-fetch interval, your GitHub account, the most common Git options in plain words, and an editor for every key in `~/.gitconfig` or the repository's `.git/config`.
+- **Settings** (gear icon, <kbd>Ctrl</kbd>+<kbd>,</kbd>): the interface language (English, Spanish or Brazilian Portuguese), the graph columns, author photos (from GitHub or Gravatar, linked to their profile in the commit panel) or initials, absolute or relative dates, your commit name and email globally or just for one repository, the auto-fetch interval, your GitHub account, the local AI for Smart Commit, the most common Git options in plain words, and an editor for every key in `~/.gitconfig` or the repository's `.git/config`.
 
 > The screenshots show the real history of *Pindorama*, an indie game whose team uses Briar every day — busy branches, weekly merges, real conflicts.
 
