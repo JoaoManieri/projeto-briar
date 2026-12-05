@@ -31,6 +31,9 @@ test('preferências: padrão, mescla campo a campo e ignora o que é inválido',
  assert.equal(cleanPrefs({columns:{actions:false}},q).columns.actions,false);
  assert.equal(cleanPrefs({columns:{actions:'yes'}},q).columns.actions,true);
  assert.equal(cleanPrefs({columns:{refs:false}}).columns.actions,true);
+ assert.equal(q.actionsBar,true);assert.equal(cleanPrefs({actionsBar:false},q).actionsBar,false);assert.equal(cleanPrefs({actionsBar:'não'},q).actionsBar,true);
+ // settings.json de versões anteriores, sem actionsBar: a barra continua ligada.
+ const {actionsBar:_,...old}=PREFS_DEFAULT;assert.equal(cleanPrefs({},old).actionsBar,true);
  assert.equal(q.settingsSeen,false);assert.equal(cleanPrefs({settingsSeen:true},q).settingsSeen,true);assert.equal(cleanPrefs({settingsSeen:'sim'},q).settingsSeen,false);
 });
 
