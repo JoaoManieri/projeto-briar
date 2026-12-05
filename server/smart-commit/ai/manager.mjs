@@ -80,7 +80,7 @@ export class LocalAI{
  }
  async select(id){
   const m=this.find(id);if(!m)throw new GitError('Modelo desconhecido.');
-  if(m.status==='unavailable')throw new GitError('Esse modelo ainda não roda no Briar.');
+  if(m.status==='unavailable')throw new GitError('Esse modelo ainda não roda no GitBriar.');
   if(!await this.installed(m))throw new GitError('Baixe o modelo antes de selecionar.');
   if(this.settings.model!==id)this.pool.unload();
   this.settings={...this.settings,model:id};await this.persist();

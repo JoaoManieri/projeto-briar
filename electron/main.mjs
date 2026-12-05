@@ -50,7 +50,7 @@ async function start(){
 
   win=new BrowserWindow({
     width:1440,height:880,minWidth:1024,minHeight:640,
-    backgroundColor:'#090B0E',title:'Briar',
+    backgroundColor:'#090B0E',title:'GitBriar',
     icon:path.join(root,'build','icon.png'),
     autoHideMenuBar:true,show:!screenshot,
     webPreferences:{preload:path.join(root,'electron','preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true},
@@ -96,6 +96,6 @@ if(!screenshot&&!app.requestSingleInstanceLock()){
   app.quit();
 }else{
   app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.focus();}});
-  app.whenReady().then(start).catch(e=>{const lang=systemLang();dialog.showErrorBox(tr(msg('Briar não pôde iniciar'),lang),e instanceof Error?errorText(e,lang):String(e));app.quit();});
+  app.whenReady().then(start).catch(e=>{const lang=systemLang();dialog.showErrorBox(tr(msg('GitBriar não pôde iniciar'),lang),e instanceof Error?errorText(e,lang):String(e));app.quit();});
   app.on('window-all-closed',()=>app.quit());
 }

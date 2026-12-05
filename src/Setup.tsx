@@ -80,7 +80,7 @@ export function SetupWizard({initial,onFinish,lang,onLang}:{initial:SetupState;o
     <div className="setup-steps">
       <Step n={1} title="Git" done={git} summary={git?t('versão {version}',{version:setup.git.version??''}):null}>
         {!git&&<>
-          <p className="modal-text">{t('O Briar trabalha com o Git instalado no computador, e ele ainda não foi encontrado.')}</p>
+          <p className="modal-text">{t('O GitBriar trabalha com o Git instalado no computador, e ele ainda não foi encontrado.')}</p>
           {install.running?<div className="clone-progress" role="status">
             <div className={`clone-bar ${install.percent==null?'indeterminate':''}`}><span style={{width:`${install.percent??30}%`}}/></div>
             <div className="clone-status"><LoaderCircle size={13} className="spinning"/><span>{install.phase}{install.percent!=null&&` ${install.percent}%`}</span></div>
@@ -121,7 +121,7 @@ export function SetupWizard({initial,onFinish,lang,onLang}:{initial:SetupState;o
     </div>
     {error&&<div className="inline-error" role="alert">{error}<button aria-label={t('Dispensar')} onClick={()=>setError('')}><X size={13}/></button></div>}
     <div className="setup-actions">
-      {!git&&<span className="muted small grow">{t('Sem o Git, o Briar não consegue abrir repositórios.')}</span>}
+      {!git&&<span className="muted small grow">{t('Sem o Git, o GitBriar não consegue abrir repositórios.')}</span>}
       {!(git&&identityDone&&gh?.connected)&&<button className="btn ghost" disabled={!!busy||install.running} onClick={finish}>{t('Pular por agora')}</button>}
       <button className="btn primary" disabled={!!busy||!git||install.running} onClick={finish}>{busy==='finish'?t('Salvando…'):<>{t('Começar a usar')}<ArrowRight size={14}/></>}</button>
     </div>

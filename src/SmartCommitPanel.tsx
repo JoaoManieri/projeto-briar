@@ -260,7 +260,7 @@ export default function SmartCommitPanel({root,sc,branch,modal=false,onClose,onC
       <h2 id="sc-confirm-title"><Sparkles size={17}/>{selected.length===1?t('Criar {n} commit em {branch}?',{n:1,branch:branch||'HEAD'}):t('Criar {n} commits em {branch}?',{n:selected.length,branch:branch||'HEAD'})}</h2>
       <ol className="sc-confirm-list">{selected.map(g=><li key={g.key}><code>{g.subject}</code><span className="muted small">{g.units.length===1?t('{n} trecho',{n:1}):t('{n} trechos',{n:g.units.length})}</span></li>)}</ol>
       <p className="modal-text">{t('Os commits são criados na ordem acima, só com os trechos de cada grupo. Hooks e assinatura do Git valem normalmente. O que ficar fora continua no WIP; o que você já tinha preparado (stage) e não entrou continua preparado.')}</p>
-      <p className="modal-text muted small">{t('Antes de cada commit o Briar confere se o HEAD, o stage e os arquivos continuam como na análise. Se algo falhar, ele para, mantém os commits já criados e não desfaz nada sozinho.')}</p>
+      <p className="modal-text muted small">{t('Antes de cada commit o GitBriar confere se o HEAD, o stage e os arquivos continuam como na análise. Se algo falhar, ele para, mantém os commits já criados e não desfaz nada sozinho.')}</p>
       <div className="modal-actions"><button className="btn ghost" disabled={running} onClick={()=>setConfirm(false)}>{t('Voltar')}</button><button className="btn primary" disabled={running} onClick={()=>void execute()}>{running?<><LoaderCircle size={13} className="spinning"/>{t('Criando commits…')}</>:t('Criar commits')}</button></div>
     </div></div>,document.body)}
   </div>;

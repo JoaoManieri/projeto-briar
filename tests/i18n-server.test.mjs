@@ -36,7 +36,7 @@ test('API no idioma da interface: erros, mensagens das ações e avisos do diff'
   assert.equal(r.status,400);assert.equal(r.data.error,'The branch main already exists.');
   // Recusa antes das rotas (cabeçalho do cliente local ausente).
   r=await call('workspace',undefined,'es',{'X-Pindorama-Client':'outro'});
-  assert.equal(r.status,403);assert.equal(r.data.error,'Usa la interfaz local de Briar.');
+  assert.equal(r.status,403);assert.equal(r.data.error,'Usa la interfaz local de GitBriar.');
   // Mensagem de ação com variáveis.
   await call('branch',{name:'feature',checkout:false},'en');
   r=await call('switch',{branch:'feature'},'en');

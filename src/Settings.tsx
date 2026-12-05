@@ -33,9 +33,9 @@ type Curated={key:string;title:string;desc:string;kind:'text'|'bool'|'select';op
 const CURATED:Curated[]=[
   {key:'init.defaultBranch',title:msg('Branch inicial de repositórios novos'),desc:msg('Nome da primeira branch quando um repositório é criado com git init.'),kind:'text',placeholder:msg('master (padrão do Git)')},
   {key:'core.autocrlf',title:msg('Fim de linha'),desc:msg('Conversão entre CRLF (Windows) e LF ao tirar arquivos do repositório e ao commitar.'),kind:'select',options:[['true',msg('Converter (comum no Windows)')],['input',msg('Só ao commitar (CRLF → LF)')],['false',msg('Nunca converter')]]},
-  {key:'pull.rebase',title:msg('git pull com branches divergentes'),desc:msg('Vale para o git pull no terminal. No Briar, o Pull só avança a branch e, se ela divergiu, oferece o Pull com merge.'),kind:'select',options:[['false','Merge'],['true','Rebase']]},
-  {key:'fetch.prune',title:msg('Limpar branches remotas apagadas'),desc:msg('No fetch do terminal, tira as origin/… que não existem mais no remoto. O fetch do Briar já faz isso.'),kind:'bool'},
-  {key:'push.autoSetupRemote',title:msg('Criar a branch no remoto no primeiro push'),desc:msg('No terminal, git push de uma branch nova já cria a branch no remoto e passa a acompanhá-la, como o Push do Briar.'),kind:'bool'},
+  {key:'pull.rebase',title:msg('git pull com branches divergentes'),desc:msg('Vale para o git pull no terminal. No GitBriar, o Pull só avança a branch e, se ela divergiu, oferece o Pull com merge.'),kind:'select',options:[['false','Merge'],['true','Rebase']]},
+  {key:'fetch.prune',title:msg('Limpar branches remotas apagadas'),desc:msg('No fetch do terminal, tira as origin/… que não existem mais no remoto. O fetch do GitBriar já faz isso.'),kind:'bool'},
+  {key:'push.autoSetupRemote',title:msg('Criar a branch no remoto no primeiro push'),desc:msg('No terminal, git push de uma branch nova já cria a branch no remoto e passa a acompanhá-la, como o Push do GitBriar.'),kind:'bool'},
   {key:'rerere.enabled',title:msg('Lembrar resoluções de conflito'),desc:msg('Se o mesmo conflito aparecer de novo, o Git reaplica a resolução que você já fez (rerere).'),kind:'bool'},
   ...(isWindows?[{key:'core.longpaths',title:msg('Caminhos longos no Windows'),desc:msg('Permite arquivos com caminho de mais de 260 caracteres.'),kind:'bool'} as Curated]:[]),
 ];

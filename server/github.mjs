@@ -90,8 +90,8 @@ export const OAUTH_SCOPES='repo workflow read:org user:email';
 function explainOAuth(d){
  return d.error==='access_denied'?new GitError('A autorização foi recusada no GitHub.')
   :d.error==='expired_token'?new GitError('O código expirou. Clique em Entrar com o GitHub de novo.')
-  :d.error==='device_flow_disabled'?new GitError('O login pelo navegador está desligado no OAuth App do Briar (opção Enable Device Flow).')
-  :d.error==='incorrect_client_credentials'||d.error==='unauthorized_client'?new GitError('O Client ID do Briar não foi aceito pelo GitHub.')
+  :d.error==='device_flow_disabled'?new GitError('O login pelo navegador está desligado no OAuth App do GitBriar (opção Enable Device Flow).')
+  :d.error==='incorrect_client_credentials'||d.error==='unauthorized_client'?new GitError('O Client ID do GitBriar não foi aceito pelo GitHub.')
   :new GitError('O GitHub recusou o login: {reason}',400,{reason:d.error_description||d.error});
 }
 
@@ -110,7 +110,7 @@ export class DeviceLogin{
   return data;
  }
  async start(lang){
-  if(!this.clientId)throw new GitError('O login pelo navegador não está disponível nesta versão do Briar. Use o GitHub CLI ou um token.');
+  if(!this.clientId)throw new GitError('O login pelo navegador não está disponível nesta versão do GitBriar. Use o GitHub CLI ou um token.');
   this.cancel();
   const d=await this.post('/login/device/code',{client_id:this.clientId,scope:OAUTH_SCOPES});
   if(d.error)throw explainOAuth(d);

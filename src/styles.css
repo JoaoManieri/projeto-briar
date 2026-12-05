@@ -78,6 +78,7 @@ kbd{font-size:10.5px;padding:1px 6px;border-radius:5px;background:rgba(255,255,2
 .update-pill.ready{background:var(--accent);color:var(--on-accent)}.update-pill.ready:hover{background:var(--accent-hover)}
 .update-pill.busy{background:rgba(255,255,255,.08);color:var(--muted)}
 .status-link{display:flex;align-items:center;gap:5px;color:inherit;font-size:inherit}.status-link:hover:not(:disabled){color:var(--text)}
+.status-version{display:flex;align-items:center;gap:5px}
 
 /* repositório: lateral · grafo · alterações */
 .app{flex:1;min-height:0;display:flex;flex-direction:column}

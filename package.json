@@ -67,7 +67,13 @@
       "icon": "build/icon.png",
       "maintainer": "Hipona Studios",
       "syncDesktopName": true,
-      "artifactName": "Briar-${arch}.${ext}"
+      "artifactName": "GitBriar-${arch}.${ext}",
+      "desktop": {
+        "entry": {
+          "Name": "GitBriar",
+          "Comment": "Free, local Git client"
+        }
+      }
     },
     "deb": {
       "depends": [

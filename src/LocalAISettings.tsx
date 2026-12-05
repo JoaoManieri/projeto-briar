@@ -24,9 +24,9 @@ type RepoPrefs={lang:Settings['lang']|null;style:Settings['style']|null;testsWit
 const gb=(n:number|null|undefined)=>n?n>=1e9?`${(n/1e9).toFixed(n>=1e10?0:2)} GB`:`${Math.round(n/1e6)} MB`:'—';
 const DESCRIPTIONS:Record<string,string>={
   rules:msg('Regras, estrutura do código e histórico do repositório. Rápido, previsível e sempre disponível; é o fallback de todos os modelos.'),
-  t5:msg('Modelo pequeno treinado para mensagens de commit. Só gera mensagens (não agrupa). Publicado apenas em safetensors: precisa de um runtime ONNX que esta versão do Briar ainda não traz.'),
+  t5:msg('Modelo pequeno treinado para mensagens de commit. Só gera mensagens (não agrupa). Publicado apenas em safetensors: precisa de um runtime ONNX que esta versão do GitBriar ainda não traz.'),
   'qwen-0.5b':msg('Modelo de código leve. Escreve as mensagens e revisa o tipo de cada commit; o agrupamento continua com as regras.'),
-  'qwen-1.5b':msg('Modelo de código maior. Também revisa o agrupamento, sempre validado pelo Briar antes de valer.'),
+  'qwen-1.5b':msg('Modelo de código maior. Também revisa o agrupamento, sempre validado pelo GitBriar antes de valer.'),
 };
 const CAPS:Record<string,string>={messages:msg('mensagens'),classification:msg('classificação'),grouping:msg('agrupamento')};
 const REASONS:Record<string,string>={benchmark:msg('pelo resultado do benchmark neste computador'),gpu:msg('a GPU tem memória para ele'),'cpu-strong':msg('o processador e a memória dão conta'),'cpu-modest':msg('cabe com folga na memória'),'low-memory':msg('pouca memória livre para um modelo')};
@@ -102,7 +102,7 @@ export function LocalAISection({repo}:{repo:{root:string;name:string}|null}){
         <span className="grow"/>
         {active&&<span className="sc-badge ai"><BadgeCheck size={11}/>{t('Em uso')}</span>}
         {recommended&&!active&&<span className="sc-badge rec" title={t(REASONS[rec!.reason]||rec!.reason)}><Star size={11}/>{t('Recomendado')}</span>}
-        {m.status==='experimental'&&<span className="sc-badge warn" title={t('Funciona com o Briar, mas a qualidade das sugestões ainda está em avaliação.')}><FlaskConical size={11}/>{t('Experimental')}</span>}
+        {m.status==='experimental'&&<span className="sc-badge warn" title={t('Funciona com o GitBriar, mas a qualidade das sugestões ainda está em avaliação.')}><FlaskConical size={11}/>{t('Experimental')}</span>}
         {m.status==='unavailable'&&<span className="sc-badge off"><Ban size={11}/>{t('Indisponível')}</span>}
         {m.status==='custom'&&<span className="sc-badge">{t('Importado')}</span>}
       </div>
@@ -127,7 +127,7 @@ export function LocalAISection({repo}:{repo:{root:string;name:string}|null}){
         {m.source&&<><dt>{t('Origem')}</dt><dd><a href={m.source} target="_blank" rel="noreferrer">{m.source}</a></dd></>}
         {m.path&&<><dt>{t('Arquivo')}</dt><dd><code>{m.path}</code></dd></>}
         {m.context&&<><dt>{t('Contexto máximo')}</dt><dd>{m.context.toLocaleString()} tokens</dd></>}
-        {m.unavailable==='needs-onnx'&&<><dt>{t('Situação')}</dt><dd>{t('Aguardando suporte a ONNX Runtime no Briar.')}</dd></>}
+        {m.unavailable==='needs-onnx'&&<><dt>{t('Situação')}</dt><dd>{t('Aguardando suporte a ONNX Runtime no GitBriar.')}</dd></>}
         {m.benchmark&&<><dt>{t('Benchmark')}</dt><dd>{t('{date} · backend {backend}{devices}',{date:new Date(m.benchmark.date).toLocaleString(),backend:m.benchmark.backend,devices:m.benchmark.devices.length?' · '+m.benchmark.devices.join(', '):''})}</dd></>}
       </dl>}
       <div className="ai-model-actions">
@@ -170,7 +170,7 @@ export function LocalAISection({repo}:{repo:{root:string;name:string}|null}){
           {view.runtime.info.custom&&<span><code>{view.runtime.info.binary}</code></span>}</div>
         <button className="btn ghost xs" disabled={!!busy} onClick={()=>void run('rt-rm','runtime/remove')}><Trash2 size={12}/>{view.runtime.info.custom?t('Desvincular'):t('Remover')}</button>
       </div>:<>
-        <p className="set-note">{t('Os modelos GGUF rodam no llama-server do projeto llama.cpp (licença MIT). Ele não vem no instalador do Briar: baixe a versão para o seu sistema ou aponte um llama-server que você já tenha.')}</p>
+        <p className="set-note">{t('Os modelos GGUF rodam no llama-server do projeto llama.cpp (licença MIT). Ele não vem no instalador do GitBriar: baixe a versão para o seu sistema ou aponte um llama-server que você já tenha.')}</p>
         {view.runtime.supported?<div className="ai-runtime-actions">
           <select className="set-input" value={variant} onChange={e=>setVariant(e.target.value)} aria-label={t('Variante do runtime')}>{view.runtime.variants.map(v=><option key={v.id} value={v.id}>{accelName(v.accel)} · {gb(v.size)}{v.id===view.runtime.recommended?' · '+t('recomendado'):''}</option>)}</select>
           {view.runtime.download&&['queued','downloading','verifying','installing'].includes(view.runtime.download.state)
@@ -190,7 +190,7 @@ export function LocalAISection({repo}:{repo:{root:string;name:string}|null}){
     <h3>{t('Modelos')}</h3>
     <div className="ai-models">{view.models.map(modelCard)}</div>
     <div className="set-group pad ai-import">
-      <div className="set-text"><b>{t('Importar modelo GGUF')}</b><span>{t('Um arquivo .gguf de modelo de chat/instrução. O Briar confere o formato e a arquitetura; o arquivo fica onde está.')}</span></div>
+      <div className="set-text"><b>{t('Importar modelo GGUF')}</b><span>{t('Um arquivo .gguf de modelo de chat/instrução. O GitBriar confere o formato e a arquitetura; o arquivo fica onde está.')}</span></div>
       <div className="ai-path-row">
         <input className="set-input" value={importPath} onChange={e=>setImportPath(e.target.value)} placeholder={t('/caminho/para/modelo.gguf')} spellCheck={false} aria-label={t('Caminho do modelo GGUF')}/>
         {window.briar?.pickFile&&<button className="btn ghost xs" onClick={()=>void pick('gguf')}><FolderOpen size={12}/>{t('Escolher…')}</button>}
@@ -250,18 +250,18 @@ export function LocalAISection({repo}:{repo:{root:string;name:string}|null}){
       <button className="modal-close icon-btn" aria-label={t('Fechar')} onClick={()=>setAsk(null)}><X size={16}/></button>
       {ask.kind==='model'&&askModel&&<>
         <h2 id="ai-ask-title"><Download size={17}/>{t('Baixar {name}?',{name:askModel.name})}</h2>
-        <p className="modal-text">{tx('Arquivo de <b>{size}</b>, baixado de <b>{host}</b> ({license}). O Briar confere o tamanho e o SHA-256 antes de usar e guarda o modelo na pasta de dados dele.',{size:gb(askModel.size),host:'huggingface.co',license:askModel.license||'?'})}</p>
+        <p className="modal-text">{tx('Arquivo de <b>{size}</b>, baixado de <b>{host}</b> ({license}). O GitBriar confere o tamanho e o SHA-256 antes de usar e guarda o modelo na pasta de dados dele.',{size:gb(askModel.size),host:'huggingface.co',license:askModel.license||'?'})}</p>
         {askModel.status==='experimental'&&<p className="modal-text muted small">{t('Modelo experimental: as sugestões podem errar. Você sempre revisa antes de commitar.')}</p>}
         <div className="modal-actions"><button className="btn ghost" onClick={()=>setAsk(null)}>{t('Cancelar')}</button><button className="btn primary" onClick={()=>{setAsk(null);void run('dl:'+askModel.id,'model/download',{id:askModel.id});}}><Download size={13}/>{t('Baixar')}</button></div>
       </>}
       {ask.kind==='runtime'&&<>
         <h2 id="ai-ask-title"><Download size={17}/>{t('Instalar o runtime llama.cpp?')}</h2>
-        <p className="modal-text">{tx('Pacote de <b>{size}</b> da versão {tag}, baixado de <b>github.com/ggml-org/llama.cpp</b> (licença MIT). O Briar confere o SHA-256, extrai na pasta de dados dele e testa o executável.',{size:gb(variantInfo?.size||0),tag:view.runtime.tag})}</p>
+        <p className="modal-text">{tx('Pacote de <b>{size}</b> da versão {tag}, baixado de <b>github.com/ggml-org/llama.cpp</b> (licença MIT). O GitBriar confere o SHA-256, extrai na pasta de dados dele e testa o executável.',{size:gb(variantInfo?.size||0),tag:view.runtime.tag})}</p>
         <div className="modal-actions"><button className="btn ghost" onClick={()=>setAsk(null)}>{t('Cancelar')}</button><button className="btn primary" onClick={()=>{setAsk(null);void run('rt','runtime/install',{variant:ask.id});}}><Download size={13}/>{t('Instalar')}</button></div>
       </>}
       {ask.kind==='remove'&&askModel&&<>
         <h2 id="ai-ask-title"><Trash2 size={17}/>{askModel.provider==='custom'?t('Tirar {name} da lista?',{name:askModel.name}):t('Remover {name}?',{name:askModel.name})}</h2>
-        <p className="modal-text">{askModel.provider==='custom'?t('O arquivo continua onde está; o Briar só deixa de usá-lo.'):t('Apaga o arquivo do modelo ({size}) da pasta de dados do Briar. Dá para baixar de novo depois.',{size:gb(askModel.size)})}</p>
+        <p className="modal-text">{askModel.provider==='custom'?t('O arquivo continua onde está; o GitBriar só deixa de usá-lo.'):t('Apaga o arquivo do modelo ({size}) da pasta de dados do GitBriar. Dá para baixar de novo depois.',{size:gb(askModel.size)})}</p>
         <div className="modal-actions"><button className="btn ghost" onClick={()=>setAsk(null)}>{t('Cancelar')}</button><button className="btn danger" onClick={()=>{setAsk(null);void run('rm:'+askModel.id,'model/remove',{id:askModel.id});}}><Trash2 size={13}/>{askModel.provider==='custom'?t('Tirar da lista'):t('Remover')}</button></div>
       </>}
     </div></div>,document.body)}

@@ -44,7 +44,7 @@ async function checkParent(input){
 // Erros comuns do Git explicados para a pessoa; a saída original vem logo abaixo (detail, sem tradução).
 function explain(log){
  const out=log.replace(/\r/g,'\n').split('\n').map(l=>l.trim()).filter(l=>l&&!/^(?:remote: )?(?:Counting|Compressing|Receiving|Resolving|Enumerating|Total|Updating files)/.test(l)).slice(-12).join('\n');
- const hint=/could not read Username|terminal prompts disabled|Authentication failed|invalid username or password/i.test(log)?msg('O servidor pediu login. Entre com o GitHub no Briar (aba GitHub), configure a autenticação HTTPS do Git (por exemplo, gh auth setup-git) ou use a URL SSH.')
+ const hint=/could not read Username|terminal prompts disabled|Authentication failed|invalid username or password/i.test(log)?msg('O servidor pediu login. Entre com o GitHub no GitBriar (aba GitHub), configure a autenticação HTTPS do Git (por exemplo, gh auth setup-git) ou use a URL SSH.')
   :/Permission denied \(publickey/i.test(log)?msg('A chave SSH foi recusada. Verifique se ela está cadastrada na sua conta (ssh -T git@github.com) ou use a URL HTTPS.')
   :/Host key verification failed/i.test(log)?msg('O SSH ainda não conhece esse servidor. Rode uma vez no terminal, por exemplo ssh -T git@github.com, e confirme.')
   :/Repository not found|does not appear to be a git repository|not found/i.test(log)?msg('Repositório não encontrado, ou sua conta não tem acesso a ele.')

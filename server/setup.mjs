@@ -104,7 +104,7 @@ export class GitInstaller{
     catch(e){throw e.code===126||e.code===127?new GitError('A instalação foi cancelada. Para instalar pelo terminal: {command}',400,{command:plan.command}):new GitError('A instalação falhou. Tente pelo terminal: {command}',400,{command:plan.command});}
    }
    const git=await findGit();
-   if(!git.installed)throw new GitError('A instalação terminou, mas o Git não foi encontrado. Feche e abra o Briar de novo.');
+   if(!git.installed)throw new GitError('A instalação terminou, mas o Git não foi encontrado. Feche e abra o GitBriar de novo.');
    set({running:false,done:true,phase:msg('Git {version} instalado.'),vars:{version:git.version},percent:100});
   })().catch(e=>set({running:false,error:e instanceof Error?e:new Error(String(e)),phase:''}));
   return this.view(lang);
