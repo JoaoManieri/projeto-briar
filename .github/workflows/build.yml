@@ -84,6 +84,7 @@ jobs:
               release/*.AppImage
               release/*.deb
               release/latest-linux.yml
+              release/GitBriar-demo.zip
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -103,6 +104,10 @@ jobs:
       - run: npm version "$V" --no-git-tag-version --allow-same-version
       - run: npm test
       - run: npm run ${{ matrix.script }}
+      # Demonstração para o site (src/demo): a mesma interface, com repositórios de exemplo no navegador.
+      # O site baixa releases/latest/download/GitBriar-demo.zip e publica o conteúdo em /demo/.
+      - if: matrix.os == 'ubuntu-latest'
+        run: npm run build:demo && (cd dist-demo && zip -qr ../release/GitBriar-demo.zip .)
 
       # Assinatura do Windows pela SignPath Foundation. Só roda quando a variável SIGNPATH_ORGANIZATION_ID
       # existe no repositório (passo a passo em docs/assinatura-windows.md); sem ela, os instaladores saem

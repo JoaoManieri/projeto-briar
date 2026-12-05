@@ -3,6 +3,7 @@ node_modules/
 
 # Interface compilada (npm run build) e instaladores (npm run dist:*)
 dist/
+dist-demo/
 release/
 
 # Configuração local do modo navegador (caminho do clone)

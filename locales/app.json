@@ -417,5 +417,12 @@
   "E mais 1 versão desde a última vez.": ["Plus 1 more version since last time.", "Y 1 versión más desde la última vez."],
   "E mais {n} versões desde a última vez.": ["Plus {n} more versions since last time.", "Y {n} versiones más desde la última vez."],
   "Ver todas as novidades": ["See everything new", "Ver todas las novedades"],
-  "Atualizado pela Microsoft Store": ["Updated by the Microsoft Store", "Actualizado por Microsoft Store"]
+  "Atualizado pela Microsoft Store": ["Updated by the Microsoft Store", "Actualizado por Microsoft Store"],
+  "Demonstração": ["Demo", "Demostración"],
+  "Recomeçar": ["Start over", "Empezar de nuevo"],
+  "Sair da demonstração": ["Leave demo", "Salir de la demostración"],
+  "Repositórios de exemplo, só neste navegador: nada do seu computador é lido ou alterado.": ["Sample repositories that live only in this browser: nothing on your computer is read or changed.", "Repositorios de ejemplo, solo en este navegador: no se lee ni se cambia nada de tu computadora."],
+  "Volta os repositórios de exemplo ao estado inicial.": ["Resets the sample repositories to how they started.", "Devuelve los repositorios de ejemplo a su estado inicial."],
+  "Indisponível na demonstração: aqui não há acesso ao seu computador nem ao GitHub. Baixe o GitBriar para usar com os seus repositórios.": ["Not available in the demo: it has no access to your computer or to GitHub. Download GitBriar to use it with your own repositories.", "No disponible en la demostración: no tiene acceso a tu computadora ni a GitHub. Descarga GitBriar para usarlo con tus repositorios."],
+  "Na demonstração, só os repositórios de exemplo abrem. Baixe o GitBriar para abrir os seus.": ["The demo only opens the sample repositories. Download GitBriar to open your own.", "En la demostración solo se abren los repositorios de ejemplo. Descarga GitBriar para abrir los tuyos."]
 }

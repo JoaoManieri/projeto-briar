@@ -19,7 +19,7 @@ export function sourceFiles(){
   if(e.isDirectory()){if(deep)walk(path.join(dir,e.name),re,deep);}
   else if(re.test(e.name)&&e.name!=='i18n.ts')list.push(path.join(dir,e.name));
  }};
- for(const [dir,re,deep] of [['src',/\.tsx?$/,false],['server',/\.mjs$/,true],['electron',/\.(mjs|cjs)$/,false]])walk(dir,re,deep);
+ for(const [dir,re,deep] of [['src',/\.tsx?$/,true],['server',/\.mjs$/,true],['electron',/\.(mjs|cjs)$/,false]])walk(dir,re,deep);
  return list;
 }
 export function loadLocales(){

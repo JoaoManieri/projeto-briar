@@ -3,7 +3,7 @@ import {createPortal} from 'react-dom';
 import {
   Archive,ArchiveRestore,CloudDownload,FastForward,ArrowDown,ArrowDownToLine,Download,LoaderCircle,RotateCw,ArrowLeft,ArrowRight,ArrowUp,ArrowUpToLine,Check,ChevronDown,ChevronRight,ChevronsUpDown,CircleAlert,CircleHelp,Cloud,Copy,ExternalLink,
   FileCode2,Folder,FolderGit2,GitBranch,GitBranchPlus,GitCommitHorizontal,GitMerge,Laptop,LockKeyhole,Maximize2,Minus,Pencil,Plus,
-  Gift,Play,Radar,RefreshCw,Search,Send,Settings,Settings2,Sparkles,Sprout,Tag,Terminal,Trash2,TriangleAlert,Undo2,X
+  FlaskConical,Gift,Play,Radar,RefreshCw,Search,Send,Settings,Settings2,Sparkles,Sprout,Tag,Terminal,Trash2,TriangleAlert,Undo2,X
 } from 'lucide-react';
 import {ancestors,laneGeometry,layoutGraph,palette,type History,type Commit} from './history';
 import {api} from './api';
@@ -21,6 +21,7 @@ import {RadarIndicator,RadarToast,radarName,radarRef,useConflictRadar} from './C
 import {useSmartCommit,type ExecResult} from './smart-commit';
 import {ActionsIndicator,ActionsToast,useGitHubActions} from './GitHubActions';
 import {DiffCode} from './DiffCode';
+import {DEMO,DEMO_BUILD,enterDemo,exitDemo} from './demo/flag';
 
 const GitHubActionsProgress=lazy(()=>import('./GitHubActionsProgress'));
 const GitHubActionsPanel=lazy(()=>import('./GitHubActionsPanel'));
@@ -936,6 +937,13 @@ export default function App(){
   // Ícones do repositório visível (recarregar, operações, ajuda) entram no canto direito da barra superior.
   const [slot,setSlot]=useState<HTMLDivElement|null>(null);
   const showHome=home||wizard||!ws?.tabs.length;
+  // Easter egg: 5 cliques rápidos na engrenagem ligam (ou desligam) o modo demonstração (src/demo).
+  const gearClicks=useRef<number[]>([]);
+  function gearClick(){
+    const now=Date.now();gearClicks.current=[...gearClicks.current.filter(x=>now-x<2500),now];
+    if(gearClicks.current.length>=5&&!DEMO_BUILD){gearClicks.current=[];if(DEMO)exitDemo();else enterDemo();return;}
+    setSettings(v=>!v);
+  }
 
   useEffect(()=>{api('workspace').then((w:Workspace)=>{setWs(w);if(w.initialError)setError(w.initialError);}).catch(e=>setError((e as Error).message));},[]);
   const [prefsReady,setPrefsReady]=useState(false);
@@ -1013,7 +1021,7 @@ export default function App(){
   const recent=ws.recent;
   return <div className="shell">
     <header className="topbar">
-      <img className="topbar-logo" src="/favicon.svg" alt="GitBriar" title="GitBriar"/>
+      <img className="topbar-logo" src={import.meta.env.BASE_URL+'favicon.svg'} alt="GitBriar" title="GitBriar"/>
       <span className="news-anchor">
         <button className={`icon-btn round ${newsOpen?'on':''} ${changelogNews?'news':''}`} aria-label={t('Novidades')} aria-pressed={newsOpen} title={t('Novidades: o que mudou em cada versão')} onClick={()=>newsOpen?setSettings(false):openSettings('news')}><Gift size={17}/></button>
         {changelogNews&&!news&&!settings&&!wizard&&<div className="news-callout left" role="dialog" aria-labelledby="changelog-title">
@@ -1037,10 +1045,13 @@ export default function App(){
         <button className={`tab-add ${showHome&&!settings?'on':''}`} onClick={onHome} title={cloning?t('Clonando… (clique para acompanhar)'):t('Abrir ou clonar repositório em nova aba (Ctrl+T)')} aria-label={t('Nova aba')}>{cloning?<LoaderCircle size={15} className="spinning"/>:<Plus size={15}/>}</button>
       </nav>
       <span className="grow"/>
+      {DEMO&&<span className="demo-pill" title={t('Repositórios de exemplo, só neste navegador: nada do seu computador é lido ou alterado.')}><FlaskConical size={13}/>{t('Demonstração')}
+        <button onClick={()=>location.reload()} title={t('Volta os repositórios de exemplo ao estado inicial.')}><RotateCw size={12}/>{t('Recomeçar')}</button>
+        {!DEMO_BUILD&&<button onClick={exitDemo}><X size={12}/>{t('Sair da demonstração')}</button>}</span>}
       {updatePill}
       <div className="topbar-actions" ref={setSlot}/>
       <span className="news-anchor">
-        <button className={`icon-btn round ${settings?'on':''} ${news?'news':''}`} aria-label={t('Configurações')} aria-pressed={settings} title={t('Configurações (Ctrl+,)')} onClick={()=>setSettings(v=>!v)}><Settings size={17}/></button>
+        <button className={`icon-btn round ${settings?'on':''} ${news?'news':''}`} aria-label={t('Configurações')} aria-pressed={settings} title={t('Configurações (Ctrl+,)')} onClick={gearClick}><Settings size={17}/></button>
         {news&&!settings&&!wizard&&<div className="news-callout" role="dialog" aria-labelledby="news-title">
           <h3 id="news-title"><Sparkles size={15}/>{t('Novidade: Configurações')}</h3>
           <ul>

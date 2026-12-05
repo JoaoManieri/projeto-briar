@@ -63,7 +63,7 @@ export function LocalAISection({repo}:{repo:{root:string;name:string}|null}){
   const [importPath,setImportPath]=useState(''),[runtimePath,setRuntimePath]=useState('');
   const [prefs,setPrefs]=useState<RepoPrefs|null>(null);
   const alive=useRef(true);
-  useEffect(()=>()=>{alive.current=false;},[]);
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
 
   const load=()=>api('local-ai').then((v:LocalAIView)=>{if(alive.current)setView(v);}).catch(e=>setError((e as Error).message));
   useEffect(()=>{void load();},[]);
