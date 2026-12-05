@@ -1,6 +1,240 @@
 {
-  "Barra do GitHub Actions": ["GitHub Actions bar", "Barra de GitHub Actions"],
-  "Barra flutuante sobre o grafo com o progresso do workflow da branch atual. Aparece só no grafo e nos repositórios com execuções.": ["Floating bar over the graph with the current branch's workflow progress. It appears only in the graph and in repositories with runs.", "Barra flotante sobre el grafo con el progreso del workflow de la rama actual. Aparece solo en el grafo y en los repositorios con ejecuciones."],
+  "na fila": [
+    "queued",
+    "en cola"
+  ],
+  "em execução": [
+    "running",
+    "en ejecución"
+  ],
+  "concluído": [
+    "completed",
+    "completado"
+  ],
+  "encerrado": [
+    "ended",
+    "terminado"
+  ],
+  "manual": [
+    "manual",
+    "manual"
+  ],
+  "agendado": [
+    "scheduled",
+    "programado"
+  ],
+  "Expandir detalhes": [
+    "Expand details",
+    "Expandir detalles"
+  ],
+  "Recolher detalhes": [
+    "Collapse details",
+    "Contraer detalles"
+  ],
+  "Aguardando o GitHub": [
+    "Waiting for GitHub",
+    "Esperando a GitHub"
+  ],
+  "push de {sha}": [
+    "push of {sha}",
+    "push de {sha}"
+  ],
+  "nenhum workflow iniciou ainda · desiste em": [
+    "no workflow has started yet · giving up in",
+    "ningún workflow ha empezado todavía · se rinde en"
+  ],
+  "{job} falhou": [
+    "{job} failed",
+    "{job} falló"
+  ],
+  "{done}/{total} jobs": [
+    "{done}/{total} jobs",
+    "{done}/{total} jobs"
+  ],
+  "terminou {when}": [
+    "finished {when}",
+    "terminó {when}"
+  ],
+  "commit anterior": [
+    "previous commit",
+    "commit anterior"
+  ],
+  "+{n} workflow": [
+    "+{n} workflow",
+    "+{n} workflow"
+  ],
+  "+{n} workflows": [
+    "+{n} workflows",
+    "+{n} workflows"
+  ],
+  "Workflows deste commit": [
+    "Workflows for this commit",
+    "Workflows de este commit"
+  ],
+  "{event} por {actor}": [
+    "{event} by {actor}",
+    "{event} por {actor}"
+  ],
+  "execução": [
+    "run",
+    "ejecución"
+  ],
+  "tentativa {n}": [
+    "attempt {n}",
+    "intento {n}"
+  ],
+  "Jobs": [
+    "Jobs",
+    "Jobs"
+  ],
+  "passos · duração": [
+    "steps · duration",
+    "pasos · duración"
+  ],
+  "ignorado": [
+    "skipped",
+    "omitido"
+  ],
+  "termina em ~{n} min": [
+    "finishes in ~{n} min",
+    "termina en ~{n} min"
+  ],
+  "termina em menos de 1 min": [
+    "finishes in under 1 min",
+    "termina en menos de 1 min"
+  ],
+  "passou da média": [
+    "over the average",
+    "por encima del promedio"
+  ],
+  "primeira falha desde {date}": [
+    "first failure since {date}",
+    "primer fallo desde {date}"
+  ],
+  "primeira falha nas últimas {n}": [
+    "first failure in the last {n}",
+    "primer fallo en las últimas {n}"
+  ],
+  "de ~{d} estimados": [
+    "of ~{d} estimated",
+    "de ~{d} estimados"
+  ],
+  "rodando": [
+    "running",
+    "en ejecución"
+  ],
+  "até falhar · média {d}": [
+    "until it failed · average {d}",
+    "hasta fallar · promedio {d}"
+  ],
+  "até falhar": [
+    "until it failed",
+    "hasta fallar"
+  ],
+  "média {d}": [
+    "average {d}",
+    "promedio {d}"
+  ],
+  "no total": [
+    "in total",
+    "en total"
+  ],
+  "Últimas {n} em {branch}": [
+    "Last {n} on {branch}",
+    "Últimas {n} en {branch}"
+  ],
+  "As {n} anteriores passaram: a falha começou neste commit.": [
+    "The previous {n} passed: the failure started with this commit.",
+    "Las {n} anteriores pasaron: el fallo empezó en este commit."
+  ],
+  "{ok} de {n} com sucesso · média {d}": [
+    "{ok} of {n} succeeded · average {d}",
+    "{ok} de {n} con éxito · promedio {d}"
+  ],
+  "{ok} de {n} com sucesso": [
+    "{ok} of {n} succeeded",
+    "{ok} de {n} con éxito"
+  ],
+  "{job} falhou em “{step}”": [
+    "{job} failed at “{step}”",
+    "{job} falló en “{step}”"
+  ],
+  "Passo {i} de {n} · após {d}": [
+    "Step {i} of {n} · after {d}",
+    "Paso {i} de {n} · tras {d}"
+  ],
+  "Falhou após {d}": [
+    "Failed after {d}",
+    "Falló tras {d}"
+  ],
+  "Passo {i} de {n} · {d} rodando": [
+    "Step {i} of {n} · running for {d}",
+    "Paso {i} de {n} · {d} en ejecución"
+  ],
+  "{d} rodando": [
+    "running for {d}",
+    "{d} en ejecución"
+  ],
+  "{n} passos · {d}": [
+    "{n} steps · {d}",
+    "{n} pasos · {d}"
+  ],
+  "Log completo no GitHub": [
+    "Full log on GitHub",
+    "Log completo en GitHub"
+  ],
+  "Ver ao vivo no GitHub": [
+    "Watch live on GitHub",
+    "Ver en vivo en GitHub"
+  ],
+  "Passos do job {job}": [
+    "Steps of job {job}",
+    "Pasos del job {job}"
+  ],
+  "Lendo o log…": [
+    "Reading the log…",
+    "Leyendo el log…"
+  ],
+  "Não foi possível ler o log: {error}": [
+    "Couldn't read the log: {error}",
+    "No se pudo leer el log: {error}"
+  ],
+  "Últimas linhas do log": [
+    "Last lines of the log",
+    "Últimas líneas del log"
+  ],
+  "O GitHub ainda não informou os passos deste job.": [
+    "GitHub hasn't reported this job's steps yet.",
+    "GitHub todavía no informó los pasos de este job."
+  ],
+  "Se um passo falhar, as últimas linhas do log aparecem aqui.": [
+    "If a step fails, the last lines of the log show up here.",
+    "Si un paso falla, las últimas líneas del log aparecen aquí."
+  ],
+  "O GitHub indicou um endereço inesperado para o log.": [
+    "GitHub pointed to an unexpected address for the log.",
+    "GitHub indicó una dirección inesperada para el log."
+  ],
+  "Sem permissão para ler o log. Conecte o GitHub com acesso ao repositório.": [
+    "No permission to read the log. Connect GitHub with access to the repository.",
+    "Sin permiso para leer el log. Conecta GitHub con acceso al repositorio."
+  ],
+  "O log deste job não está disponível.": [
+    "This job's log isn't available.",
+    "El log de este job no está disponible."
+  ],
+  "Esse job não pertence à execução.": [
+    "That job doesn't belong to this run.",
+    "Ese job no pertenece a la ejecución."
+  ],
+  "Barra do GitHub Actions": [
+    "GitHub Actions bar",
+    "Barra de GitHub Actions"
+  ],
+  "Barra flutuante sobre o grafo com o progresso do workflow da branch atual. Aparece só no grafo e nos repositórios com execuções.": [
+    "Floating bar over the graph with the current branch's workflow progress. It appears only in the graph and in repositories with runs.",
+    "Barra flotante sobre el grafo con el progreso del workflow de la rama actual. Aparece solo en el grafo y en los repositorios con ejecuciones."
+  ],
   "Na fila": [
     "Queued",
     "En cola"
@@ -165,22 +399,6 @@
     "GitHub Actions progress",
     "Progreso de GitHub Actions"
   ],
-  "Workflow acompanhado": [
-    "Monitored workflow",
-    "Workflow seguido"
-  ],
-  "Expandir estágios": [
-    "Expand stages",
-    "Expandir etapas"
-  ],
-  "Recolher estágios": [
-    "Collapse stages",
-    "Contraer etapas"
-  ],
-  "Commit testado: {sha}": [
-    "Tested commit: {sha}",
-    "Commit probado: {sha}"
-  ],
   "O commit atual ainda não tem execução.": [
     "The current commit has no run yet.",
     "El commit actual aún no tiene ejecución."
@@ -197,14 +415,6 @@
     "{done} of {total} jobs completed",
     "{done} de {total} jobs completados"
   ],
-  "Estágios do workflow": [
-    "Workflow stages",
-    "Etapas del workflow"
-  ],
-  "Jobs podem executar em paralelo.": [
-    "Jobs can run in parallel.",
-    "Los jobs pueden ejecutarse en paralelo."
-  ],
   "Ver todos os jobs": [
     "View all jobs",
     "Ver todos los jobs"
@@ -216,14 +426,6 @@
   "Os estágios aparecem quando o GitHub disponibilizar os jobs.": [
     "Stages appear when GitHub makes the jobs available.",
     "Las etapas aparecen cuando GitHub proporciona los jobs."
-  ],
-  "Os estágios serão exibidos quando houver uma execução para acompanhar.": [
-    "Stages will appear when there is a run to monitor.",
-    "Las etapas aparecerán cuando haya una ejecución que seguir."
-  ],
-  "Commit acompanhado: {sha}": [
-    "Monitored commit: {sha}",
-    "Commit seguido: {sha}"
   ],
   "Nenhum workflow ativo neste repositório.": [
     "No active workflows in this repository.",

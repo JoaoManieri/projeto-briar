@@ -14,9 +14,47 @@ export function cleanActionsSettings(value={}){if(!value||typeof value!=='object
 const positive=value=>Number.isSafeInteger(Number(value))&&Number(value)>0;
 const safeURL=url=>typeof url==='string'&&url.startsWith('https://github.com/')?url:null;
 export function normalizeRun(r,repository){
- return {repository,id:Number(r.id),attempt:Number(r.run_attempt)||1,workflow:r.name||r.display_title||'GitHub Actions',branch:r.head_branch||'',sha:r.head_sha||'',event:r.event||'',status:r.status,conclusion:r.conclusion||null,created:r.created_at,started:r.run_started_at||null,updated:r.updated_at,url:safeURL(r.html_url)};
+ return {repository,id:Number(r.id),attempt:Number(r.run_attempt)||1,workflow:r.name||r.display_title||'GitHub Actions',branch:r.head_branch||'',sha:r.head_sha||'',event:r.event||'',status:r.status,conclusion:r.conclusion||null,created:r.created_at,started:r.run_started_at||null,updated:r.updated_at,url:safeURL(r.html_url),actor:typeof (r.triggering_actor||r.actor)?.login==='string'?String((r.triggering_actor||r.actor).login).slice(0,100):null};
 }
 export function runsForCommit(runs,repository,sha){return runs.filter(r=>r.repository===repository&&r.sha===sha);}
+const time=value=>typeof value==='string'&&!Number.isNaN(Date.parse(value))?value:null;
+
+// Log de um job: a API responde com um redirecionamento para um endereço assinado. Só seguimos para os
+// hosts de log do GitHub, sem mandar o token adiante, e guardamos no máximo `limit` bytes (o fim do log).
+const LOG_HOSTS=/(^|\.)(blob\.core\.windows\.net|actions\.githubusercontent\.com)$/i;
+export async function githubLog(token,route,{signal,api='https://api.github.com',fetcher=fetch,limit=4<<20}={}){
+ const timed=()=>signal?AbortSignal.any([signal,AbortSignal.timeout(30000)]):AbortSignal.timeout(30000);
+ const request=async(url,options)=>{try{return await fetcher(url,{...options,signal:timed()});}catch(e){if(signal?.aborted)throw e;throw new GitError('Não foi possível falar com o GitHub. Verifique a internet.',502);}};
+ let r=await request(api+route,{headers:{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'Briar-Git-Client',...(token?{Authorization:`Bearer ${token}`}:{})},redirect:'manual'});
+ if([301,302,303,307,308].includes(r.status)){
+  let target;try{target=new URL(r.headers.get('location')||'');}catch{target=null;}
+  if(!target||target.protocol!=='https:'||!LOG_HOSTS.test(target.hostname))throw new GitError('O GitHub indicou um endereço inesperado para o log.',502);
+  r=await request(target.href,{headers:{'User-Agent':'Briar-Git-Client'},redirect:'error'});
+ }
+ if(r.status===401)throw new GitError('O GitHub recusou o acesso: o token é inválido ou expirou.',401);
+ if(r.status===403)throw new GitError('Sem permissão para ler o log. Conecte o GitHub com acesso ao repositório.',403);
+ if(r.status===404||r.status===410)throw new GitError('O log deste job não está disponível.',404);
+ if(!r.ok||!r.body)throw new GitError('O GitHub respondeu com erro {status}.',502,{status:r.status});
+ const chunks=[];let size=0;
+ for await(const chunk of r.body){chunks.push(chunk);size+=chunk.length;while(size>limit&&chunks.length>1)size-=chunks.shift().length;}
+ return Buffer.concat(chunks).toString('utf8');
+}
+// Últimas linhas úteis antes do primeiro erro do job (a saída do passo que falhou), sem carimbo de hora nem cores.
+export function logTail(text,max=14){
+ const lines=String(text).replace(/\r/g,'').split('\n').map(l=>l.replace(/^\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z ?/,'').replace(/\x1b\[[0-9;?]*[A-Za-z]/g,''));
+ const useful=l=>l.trim()&&!/^##\[(group|endgroup|debug)\]/.test(l)&&!/^\[command\]/.test(l);
+ const first=lines.findIndex(l=>l.startsWith('##[error]'));
+ let picked;
+ if(first<0)picked=lines.filter(useful).slice(-max);
+ else{
+  let start=first;while(start>0&&!/^##\[(end)?group\]/.test(lines[start-1]))start--;
+  picked=[...lines.slice(start,first).filter(useful).slice(-(max-1)),lines[first]];
+ }
+ return picked.map(l=>{
+  const error=l.startsWith('##[error]'),warning=l.startsWith('##[warning]'),text=l.replace(/^##\[(error|warning|notice)\]/,'').slice(0,300);
+  return {text,kind:error||/(✖|✗|\bnot ok\b|\bfail(ed|ure|s|ing)?\b|\b\w*error\b)/i.test(text)?'error':warning?'warning':/^\s+at\s/.test(text)?'dim':'normal'};
+ });
+}
 
 // Bounded conditional cache; promises deduplicate concurrent reads. Token changes invalidate private data.
 export class ActionsClient{
@@ -48,7 +86,7 @@ export class GitHubActions{
   this.interval=options.interval||15000;this.wait=options.wait||120000;
   this.remotes=[];this.repository=null;this.branch=null;this.filter='';this.page=1;this.more=false;this.listed=[];this.context=null;this.initialized=false;
   this.workflows=new Map();this.runs=new Map();this.tracked=new Map();this.watches=new Map();this.notices=[];this.announced=new Set();this.seq=0;
-  this.error=null;this.checked=null;this.visibleUntil=0;this.disposed=false;this.controller=new AbortController();
+  this.error=null;this.checked=null;this.visibleUntil=0;this.disposed=false;this.controller=new AbortController();this.logs=new Map();
  }
  async inventory(){
   const names=(await this.repo.git(['remote'])).trim().split('\n').filter(Boolean);
@@ -182,7 +220,20 @@ export class GitHubActions{
  async jobs({repository,id,attempt,page=1},signal){
   if(!positive(id)||!positive(attempt)||!positive(page)||Number(page)>100||!this.runs.has(runKey({repository,id,attempt})))throw new GitError('Execução fora do cache. Atualize o painel.',404);
   const result=await this.client.get(`/repos/${repository}/actions/runs/${id}/attempts/${attempt}/jobs?per_page=50&page=${page}`,AbortSignal.any([this.controller.signal,signal]));
-  return {jobs:(result.data.jobs||[]).map(j=>({id:j.id,name:j.name,status:j.status,conclusion:j.conclusion,url:safeURL(j.html_url),steps:(j.steps||[]).map(s=>({number:s.number,name:s.name,status:s.status,conclusion:s.conclusion}))})),more:/rel="next"/.test(result.link)};
+  return {jobs:(result.data.jobs||[]).map(j=>({id:j.id,name:j.name,status:j.status,conclusion:j.conclusion,url:safeURL(j.html_url),started:time(j.started_at),completed:time(j.completed_at),steps:(j.steps||[]).map(s=>({number:s.number,name:s.name,status:s.status,conclusion:s.conclusion,started:time(s.started_at),completed:time(s.completed_at)}))})),more:/rel="next"/.test(result.link)};
+ }
+ // Fim do log de um job concluído da execução em cache (para mostrar onde falhou). Logs concluídos não mudam: ficam em cache.
+ async jobLog({repository,id,attempt,job},signal){
+  if(!positive(id)||!positive(attempt)||!positive(job)||!this.runs.has(runKey({repository,id,attempt})))throw new GitError('Execução fora do cache. Atualize o painel.',404);
+  const key=`${repository}/${Number(job)}`,hit=this.logs.get(key);if(hit)return hit;
+  const scope=AbortSignal.any([this.controller.signal,signal]);
+  const info=await this.client.get(`/repos/${repository}/actions/jobs/${Number(job)}`,scope);
+  if(Number(info.data.run_id)!==Number(id)||Number(info.data.run_attempt||1)!==Number(attempt))throw new GitError('Esse job não pertence à execução.',404);
+  if(info.data.status!=='completed')return {lines:[],pending:true};
+  const text=await githubLog(await this.client.token(),`/repos/${repository}/actions/jobs/${Number(job)}/logs`,{signal:scope,api:this.client.options.api,fetcher:this.client.options.fetcher});
+  const result={lines:logTail(text),pending:false};
+  this.logs.set(key,result);while(this.logs.size>16)this.logs.delete(this.logs.keys().next().value);
+  return result;
  }
  view(lang){
   return {remotes:this.remotes,repository:this.repository,branch:this.branch,filter:this.filter,page:this.page,more:this.more,
@@ -190,6 +241,6 @@ export class GitHubActions{
    notices:this.notices,checked:this.checked,busy:!!this.refreshing,following:!!(this.tracked.size||[...this.watches.values()].some(w=>Date.now()<w.until)),
    error:this.error?{message:errorText(this.error,lang),status:this.error.status||502,retryAt:this.client.retryAt||null}:null};
  }
- reset(){this.controller.abort();this.controller=new AbortController();this.client.cache.clear();this.workflows.clear();this.runs.clear();this.tracked.clear();this.notices=[];this.announced.clear();this.checked=null;this.initialized=false;this.schedule();}
- dispose(){this.disposed=true;clearTimeout(this.timer);this.controller.abort();this.runs.clear();this.workflows.clear();this.client.cache.clear();this.watches.clear();this.tracked.clear();this.announced.clear();}
+ reset(){this.controller.abort();this.controller=new AbortController();this.client.cache.clear();this.workflows.clear();this.runs.clear();this.tracked.clear();this.notices=[];this.announced.clear();this.logs.clear();this.checked=null;this.initialized=false;this.schedule();}
+ dispose(){this.disposed=true;clearTimeout(this.timer);this.controller.abort();this.runs.clear();this.workflows.clear();this.client.cache.clear();this.watches.clear();this.tracked.clear();this.announced.clear();this.logs.clear();}
 }

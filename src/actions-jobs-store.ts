@@ -1,6 +1,6 @@
 // A shared request per repository/run attempt/page, even when panel and overlay are both visible.
-export type Step={number:number;name:string;status:string;conclusion:string|null};
-export type Job={id:number;name:string;status:string;conclusion:string|null;url:string|null;steps:Step[]};
+export type Step={number:number;name:string;status:string;conclusion:string|null;started?:string|null;completed?:string|null};
+export type Job={id:number;name:string;status:string;conclusion:string|null;url:string|null;started?:string|null;completed?:string|null;steps:Step[]};
 export type JobsResult={jobs:Job[];more:boolean};
 export type JobsView=JobsResult&{loading:boolean;loaded:boolean;error:string};
 export type JobsRequest={root:string;repository:string;id:number;attempt:number;page:number};

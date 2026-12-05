@@ -11,6 +11,11 @@ import {msg} from './i18n';
 export type Release={version:string;date:string;items:string[]};
 
 export const CHANGELOG:Release[]=[
+  {version:'1.0.7',date:'2026-12-05',items:[
+    msg("Barra do GitHub Actions redesenhada: recolhida, mostra o estado, o progresso de cada job, o passo atual, o tempo corrido e quantos outros workflows rodaram no commit."),
+    msg("Expandida, ela estima quanto falta pelas últimas execuções da branch, mostra os passos do job em destaque e, quando um job falha, abre direto no passo que quebrou com as últimas linhas do log."),
+    msg("Depois de um push, a barra mostra a espera pelo GitHub com uma contagem regressiva."),
+  ]},
   {version:'1.0.6',date:'2026-12-05',items:[
     msg("Depois que o Smart Commit cria os commits, a janela fecha sozinha e um aviso no canto inferior direito resume o resultado. Clique nele para ver a lista completa."),
     msg("A barra do GitHub Actions aparece só sobre o grafo e pode ser desligada em Configurações → Grafo."),

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {GitHubActions,ActionsClient,githubRemote,normalizeRun,runKey,runsForCommit,cleanActionsSettings} from '../server/actions.mjs';
+import {GitHubActions,ActionsClient,githubRemote,normalizeRun,runKey,runsForCommit,cleanActionsSettings,githubLog,logTail} from '../server/actions.mjs';
 import {githubRead} from '../server/github.mjs';
 import {run,jobs,response,repository,sha,otherSha,prSha} from './fixtures/actions.mjs';
 
@@ -241,5 +241,57 @@ test('network failure preserves known availability; denied Actions access hides 
  try{
   await monitor.open();failure=502;await monitor.refresh({force:true});assert.equal(monitor.view().hasWorkflows,true);assert.equal(monitor.view().error.status,502);
   failure=403;await monitor.refresh({force:true});assert.equal(monitor.view().hasWorkflows,null);assert.equal(monitor.view().error.status,403);
+ }finally{monitor.dispose();}
+});
+
+test('run keeps who triggered it; jobs keep job and step times',async()=>{
+ assert.equal(normalizeRun(run({actor:{login:'dev'},triggering_actor:{login:'rerunner'}}),'fixture/briar').actor,'rerunner');
+ assert.equal(normalizeRun(run(),'fixture/briar').actor,null);
+ const timed={jobs:[{id:9,name:'Test',status:'completed',conclusion:'success',started_at:'2026-12-04T12:00:00Z',completed_at:'2026-12-04T12:01:00Z',steps:[{number:1,name:'Run',status:'completed',conclusion:'success',started_at:'2026-12-04T12:00:01Z',completed_at:'bogus'}]}]};
+ const monitor=make(async url=>response(url.includes('/jobs?')?timed:{workflow_runs:[run()]}));
+ try{
+  await monitor.open();
+  const data=await monitor.jobs({repository:'fixture/briar',id:101,attempt:1},new AbortController().signal);
+  assert.equal(data.jobs[0].started,'2026-12-04T12:00:00Z');assert.equal(data.jobs[0].completed,'2026-12-04T12:01:00Z');
+  assert.equal(data.jobs[0].steps[0].started,'2026-12-04T12:00:01Z');assert.equal(data.jobs[0].steps[0].completed,null);
+ }finally{monitor.dispose();}
+});
+
+test('log tail: output of the failing step up to the first error, without timestamps or colors',()=>{
+ const text=['2026-01-01T00:00:00.0000000Z ##[group]Run npm test','2026-01-01T00:00:00.1Z npm test','2026-01-01T00:00:00.2Z ##[endgroup]',
+  '2026-01-01T00:00:01Z ✔ ok one','2026-01-01T00:00:01Z \x1b[31m✖ stash keeps files\x1b[0m','2026-01-01T00:00:01Z   AssertionError: expected 2 to equal 3',
+  '2026-01-01T00:00:01Z       at tests/git.test.mjs:412:14','2026-01-01T00:00:02Z ##[error]Process completed with exit code 1.','2026-01-01T00:00:03Z ##[error]Later error','Post job cleanup.'].join('\n');
+ const lines=logTail(text);
+ assert.deepEqual(lines.map(l=>l.text),['✔ ok one','✖ stash keeps files','  AssertionError: expected 2 to equal 3','      at tests/git.test.mjs:412:14','Process completed with exit code 1.']);
+ assert.deepEqual(lines.map(l=>l.kind),['normal','error','error','dim','error']);
+ assert.equal(logTail(Array.from({length:40},(_,i)=>'line '+i).join('\n')).length,14);
+});
+
+test('job log: follows only GitHub log hosts without the token, keeps the tail, checks the job belongs to the run',async()=>{
+ const calls=[];
+ const fetcher=async(url,opts)=>{calls.push({url,auth:opts.headers?.Authorization||null,redirect:opts.redirect});
+  if(url.endsWith('/logs'))return new Response(null,{status:302,headers:{location:'https://pipelines.actions.githubusercontent.com/log?sig=1'}});
+  return new Response('a\nb\n##[error]boom',{status:200});};
+ assert.equal(await githubLog('tok','/repos/o/r/actions/jobs/1/logs',{fetcher,api:'https://api.test'}),'a\nb\n##[error]boom');
+ assert.equal(calls[0].auth,'Bearer tok');assert.equal(calls[0].redirect,'manual');assert.equal(calls[1].auth,null);assert.equal(calls[1].redirect,'error');
+ for(const location of ['http://pipelines.actions.githubusercontent.com/x','https://evil.example/x','https://githubusercontent.com.evil.example/x','not a url'])
+  await assert.rejects(githubLog('tok','/logs',{api:'https://api.test',fetcher:async()=>new Response(null,{status:302,headers:{location}})}),/inesperado/);
+ const big=await githubLog(null,'/logs',{api:'https://api.test',limit:10,fetcher:async()=>new Response(new ReadableStream({start(c){for(let i=0;i<5;i++)c.enqueue(new TextEncoder().encode('chunk'+i+'\n'));c.close();}}))});
+ assert.ok(big.endsWith('chunk4\n'));assert.ok(!big.includes('chunk0'));
+
+ let job={id:7,run_id:101,run_attempt:1,status:'completed'};
+ const monitor=make(async url=>{
+  if(url.includes('/actions/jobs/7/logs'))return new Response(null,{status:302,headers:{location:'https://x.blob.core.windows.net/l'}});
+  if(url.startsWith('https://x.blob.core.windows.net/'))return new Response('setup\nnpm test\n##[error]Process completed with exit code 1.');
+  if(url.includes('/actions/jobs/7'))return response(job);
+  return response({workflow_runs:[run()]});
+ });
+ try{
+  await monitor.open();const signal=new AbortController().signal;
+  const out=await monitor.jobLog({repository:'fixture/briar',id:101,attempt:1,job:7},signal);
+  assert.equal(out.pending,false);assert.equal(out.lines.at(-1).text,'Process completed with exit code 1.');
+  await assert.rejects(()=>monitor.jobLog({repository:'fixture/briar',id:999,attempt:1,job:7},signal),/cache/);
+  monitor.logs.clear();monitor.client.cache.clear();job={...job,run_id:202};
+  await assert.rejects(()=>monitor.jobLog({repository:'fixture/briar',id:101,attempt:1,job:7},signal),/pertence/);
  }finally{monitor.dispose();}
 });

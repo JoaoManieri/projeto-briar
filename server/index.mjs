@@ -255,6 +255,10 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
      const controller=new AbortController(),abort=()=>controller.abort();res.once('close',abort);
      try{return send(res,200,await actionMonitor.jobs(input,controller.signal));}finally{res.off('close',abort);}
     }
+    if(url.pathname==='/api/actions/job-log'){
+     const controller=new AbortController(),abort=()=>controller.abort();res.once('close',abort);
+     try{return send(res,200,await actionMonitor.jobLog(input,controller.signal));}finally{res.off('close',abort);}
+    }
     if(url.pathname==='/api/explorer')return send(res,200,await locateInExplorer(repo.root,input,fileManager));
     // Smart Commit: analisar não mexe no repositório; executar cria só os commits aprovados.
     if(url.pathname==='/api/smart-commit/analyze'){
