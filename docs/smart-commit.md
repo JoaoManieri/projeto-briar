@@ -4,8 +4,10 @@ O Smart Commit lê as alterações do WIP, sugere uma sequência de commits coer
 
 ## Como usar
 
-1. No painel **Alterações**, clique em **Smart Commit**. O painel do plano abre no lugar do grafo e a análise começa (dá para cancelar).
-2. Revise o plano. Em cada commit dá para:
+1. No painel **Alterações**, clique no botão **✨** ao lado do resumo do commit. Se houver algo no próximo commit (stage), ele analisa só isso; senão, analisa todas as alterações. Enquanto analisa, clicar de novo cancela.
+   - Se a sugestão for **um commit só**, o Briar preenche o resumo e a descrição (e, se nada estava preparado, marca os arquivos para o próximo commit). Revise e commite como sempre.
+   - Se a sugestão tiver **vários commits**, o plano abre numa janela por cima do app (<kbd>Esc</kbd> fecha).
+2. No plano, revise cada commit. Dá para:
    - editar tipo, escopo, resumo e descrição, e renomear o grupo;
    - mudar a ordem, juntar com o próximo, tirar do plano (as alterações continuam no WIP) ou desmarcar da execução;
    - marcar trechos e movê-los para outro commit, para um commit novo (dividir) ou para fora do plano;

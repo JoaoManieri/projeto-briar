@@ -69,7 +69,7 @@ Each check covers at most 40 pairs. Details show up to 200 conflicting files and
 
 ### Smart Commit with local AI
 
-Click **Smart Commit** in the changes panel and Briar proposes a sequence of focused commits for your work in progress: which hunks go together, the type and scope, the message (Conventional Commits or plain, in English, Spanish or Portuguese) and the order. Edit everything — move hunks between commits, split a file, merge or drop commits, rewrite messages — then approve. Nothing is committed until you confirm.
+Click **✨** next to the commit message in the changes panel. If your changes fit in one commit, Briar fills in the summary and description; otherwise it proposes a sequence of focused commits for your work in progress: which hunks go together, the type and scope, the message (Conventional Commits or plain, in English, Spanish or Portuguese) and the order. Edit everything — move hunks between commits, split a file, merge or drop commits, rewrite messages — then approve. Nothing is committed until you confirm.
 
 - **100% local.** No cloud, no API key, no code telemetry. Without a model, suggestions come from deterministic rules (code structure, imports, tests, docs, lockfiles and your repository's history).
 - **Optional local models** run through llama.cpp: Qwen2.5-Coder 0.5B and 1.5B (experimental). Briar detects your CPU, memory and GPU, recommends a model, and downloads the runtime or a model only when you ask, verifying the SHA-256. You can also import your own GGUF model.
