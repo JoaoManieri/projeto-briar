@@ -14,7 +14,8 @@
     "app": "npm run build && electron .",
     "dist:linux": "npm run build && electron-builder --linux AppImage deb --publish never",
     "dist:win": "npm run build && electron-builder --win nsis portable --publish never",
-    "dist": "npm run build && electron-builder --linux AppImage deb --win nsis portable --publish never"
+    "dist": "npm run build && electron-builder --linux AppImage deb --win nsis portable --publish never",
+    "dist:store": "npm run build && node scripts/store-build.mjs"
   },
   "devDependencies": {
     "@fontsource-variable/geist": "5.3.0",
