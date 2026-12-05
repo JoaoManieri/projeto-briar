@@ -772,7 +772,8 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
           </div>
         </>}
         </>}
-        <Suspense fallback={null}><GitHubActionsProgress root={root} actions={actions} head={s.head} branch={s.branch} active={active} onOpen={openActions}/></Suspense>
+        {/* Barra do Actions: só sobre o grafo (não no radar nem no painel do Actions) e se estiver ligada nas Configurações. */}
+        {prefs.actionsBar&&!radarOpen&&!actionsOpen&&<Suspense fallback={null}><GitHubActionsProgress root={root} actions={actions} head={s.head} branch={s.branch} active={active} onOpen={openActions}/></Suspense>}
         <footer className="statusbar"><span className="status-path" title={s.root}>{tilde(s.root)}</span><span>{s.upstream?<>↑{s.ahead} ↓{s.behind} · {s.upstream}</>:t('sem upstream')}</span><span>{autoFetching?t('buscando novidades no remoto…'):s.lastFetch?t('último fetch {date}',{date:fmtRow(s.lastFetch)}):t('fetch ainda não executado')}</span>{s.autoFetchError&&<span className="warn" title={t('O fetch automático falhou e tenta de novo em alguns minutos:\n{error}',{error:s.autoFetchError})}><TriangleAlert size={11}/>{t('fetch automático falhou')}</span>}<span className="grow"/><span>{updated?t('atualizado {time}',{time:new Date(updated).toLocaleTimeString(locale(),{hour:'2-digit',minute:'2-digit'})}):''}</span>{versionLabel}<span title={t('Servidor local em 127.0.0.1: nada sai do computador')}><LockKeyhole size={11}/>local</span></footer>
       </main>
 

@@ -1,4 +1,6 @@
 {
+  "Barra do GitHub Actions": ["GitHub Actions bar", "Barra de GitHub Actions"],
+  "Barra flutuante sobre o grafo com o progresso do workflow da branch atual. Aparece só no grafo e nos repositórios com execuções.": ["Floating bar over the graph with the current branch's workflow progress. It appears only in the graph and in repositories with runs.", "Barra flotante sobre el grafo con el progreso del workflow de la rama actual. Aparece solo en el grafo y en los repositorios con ejecuciones."],
   "Na fila": [
     "Queued",
     "En cola"

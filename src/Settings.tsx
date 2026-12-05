@@ -169,6 +169,9 @@ export function SettingsScreen({prefs,onPrefs,repo,version,initial,onClose}:{pre
       <Row title={t('Esmaecer commits fora da branch atual')} desc={t('Os commits que a branch atual não contém ficam mais apagados, e os ícones deles, um pouco menos.')}>
         <Switch label={t('Esmaecer commits fora da branch atual')} on={prefs.dimOffBranch} onChange={v=>onPrefs({dimOffBranch:v})}/>
       </Row>
+      <Row title={t('Barra do GitHub Actions')} desc={t('Barra flutuante sobre o grafo com o progresso do workflow da branch atual. Aparece só no grafo e nos repositórios com execuções.')}>
+        <Switch label={t('Barra do GitHub Actions')} on={prefs.actionsBar} onChange={v=>onPrefs({actionsBar:v})}/>
+      </Row>
     </div>
   </>;
 

@@ -5,8 +5,9 @@
 // dimOffBranch: esmaecer os commits que não estão na branch atual.
 // autoFetch: minutos entre as buscas automáticas no remoto; 0 desliga.
 // lang: 'auto' (idioma do sistema), 'pt', 'en' ou 'es'.
+// actionsBar: barra flutuante do GitHub Actions sobre o grafo.
 // settingsSeen: a pessoa já abriu (ou dispensou) o aviso da tela de Configurações; até lá a engrenagem fica destacada.
-export const PREFS_DEFAULT=Object.freeze({columns:Object.freeze({refs:true,author:true,date:true,sha:true,actions:true}),avatars:'initials',dates:'absolute',dimOffBranch:true,autoFetch:3,lang:'auto',settingsSeen:false});
+export const PREFS_DEFAULT=Object.freeze({columns:Object.freeze({refs:true,author:true,date:true,sha:true,actions:true}),avatars:'initials',dates:'absolute',dimOffBranch:true,actionsBar:true,autoFetch:3,lang:'auto',settingsSeen:false});
 export const AUTO_FETCH_CHOICES=[0,3,10,30];
 
 // Junta `input` sobre `base`, campo a campo; o que vier inválido fica como estava.
@@ -19,6 +20,7 @@ export function cleanPrefs(input,base=PREFS_DEFAULT){
   avatars:['initials','photo'].includes(p.avatars)?p.avatars:base.avatars,
   dates:['absolute','relative'].includes(p.dates)?p.dates:base.dates,
   dimOffBranch:typeof p.dimOffBranch==='boolean'?p.dimOffBranch:base.dimOffBranch,
+  actionsBar:typeof p.actionsBar==='boolean'?p.actionsBar:base.actionsBar??PREFS_DEFAULT.actionsBar,
   autoFetch:AUTO_FETCH_CHOICES.includes(p.autoFetch)?p.autoFetch:base.autoFetch,
   lang:['auto','pt','en','es'].includes(p.lang)?p.lang:base.lang,
  settingsSeen:typeof p.settingsSeen==='boolean'?p.settingsSeen:base.settingsSeen,
