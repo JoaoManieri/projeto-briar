@@ -2,6 +2,7 @@
 // - Instalador do Windows, AppImage e .deb: baixa sozinho em segundo plano e oferece "Reiniciar para atualizar"
 //   (o .deb pede a senha de administrador na hora de instalar).
 // - Executável portátil do Windows e outros casos: só avisa que há versão nova e abre a página de download.
+// - Microsoft Store: quem atualiza é a própria Store; o Briar não procura versão nem baixa nada.
 import {app,ipcMain,net,shell} from 'electron';
 import {readFileSync} from 'node:fs';
 import path from 'node:path';

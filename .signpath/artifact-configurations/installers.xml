@@ -6,7 +6,7 @@
     <pe-file path="Briar-Setup.exe">
       <authenticode-sign/>
     </pe-file>
-    <pe-file path="Briar-Portable.exe">
+    <pe-file path="GitBriar-Portable.exe">
       <authenticode-sign/>
     </pe-file>
   </zip-file>

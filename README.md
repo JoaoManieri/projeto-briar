@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="build/icon.png" width="88" alt="Briar logo">
+<img src="build/icon.png" width="88" alt="GitBriar logo">
 
-# Briar
+# GitBriar
 
 **The free, open-source Git GUI with a commit graph you'll actually enjoy using.**
 
@@ -13,21 +13,23 @@ Private repositories included. No account. No subscription. No telemetry.
 [![License: MIT](https://img.shields.io/badge/license-MIT-5bd6b0)](LICENSE)
 ![Platforms: Windows and Linux](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-5aa9ff)
 
-[**Download for Windows**](https://github.com/JoaoManieri/projeto-briar/releases/latest/download/Briar-Setup.exe) &nbsp;·&nbsp;
-[**Download for Linux**](https://github.com/JoaoManieri/projeto-briar/releases/latest/download/Briar-x86_64.AppImage) &nbsp;·&nbsp;
+<a href="https://apps.microsoft.com/detail/9NR694XNJF3D?mode=direct"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="180" alt="Get it from Microsoft"></a>
+
+[**Download for Linux**](https://github.com/JoaoManieri/projeto-briar/releases/latest/download/GitBriar-x86_64.AppImage) &nbsp;·&nbsp;
+[Portable for Windows](https://github.com/JoaoManieri/projeto-briar/releases/latest/download/GitBriar-Portable.exe) &nbsp;·&nbsp;
 [All downloads](#download) &nbsp;·&nbsp;
 [🇧🇷 Português](README.pt-BR.md)
 
 </div>
 
-![Briar showing a real project's commit graph, the work-in-progress row, the changed files grouped by folder and the commit box](docs/images/hero.png)
+![GitBriar showing a real project's commit graph, the work-in-progress row, the changed files grouped by folder and the commit box](docs/images/hero.png)
 
-## Why Briar?
+## Why GitBriar?
 
-The nicest Git GUIs tend to put the essentials behind a sign-in screen and a monthly plan: private repositories, multiple tabs, a proper merge-conflict editor. **Briar doesn't.** Every feature works on every repository you have — public, private or your company's — and the whole app is MIT-licensed.
+The nicest Git GUIs tend to put the essentials behind a sign-in screen and a monthly plan: private repositories, multiple tabs, a proper merge-conflict editor. **GitBriar doesn't.** Every feature works on every repository you have — public, private or your company's — and the whole app is MIT-licensed.
 
 - **Free for real.** Private and organization repositories work out of the box. No trial, no "Pro" tier, no seat limits.
-- **No Briar account.** Briar uses the Git and SSH credentials you already have, or signs in to GitHub through your browser. It never asks for your password.
+- **No GitBriar account.** GitBriar uses the Git and SSH credentials you already have, or signs in to GitHub through your browser. It never asks for your password.
 - **Local-first.** Your code never leaves your machine. The interface talks to Git through a server bound to `127.0.0.1` only.
 - **Real Git under the hood.** Every action runs the `git` you already have installed, and dialogs show you the exact command before it runs. No hidden magic, no proprietary repo format.
 - **Safe by default.** No force push, no `reset --hard`, no rebase. Discarded changes go to the stash first and can be undone with one click.
@@ -51,29 +53,29 @@ The nicest Git GUIs tend to put the essentials behind a sign-in screen and a mon
 ![Merge preview predicting 12 incoming commits and conflicts in 5 files before merging](docs/images/merge-preview.png)
 
 - Drag a branch onto another — in the sidebar, on the graph or on the branch picker — to merge it.
-- Before anything changes, Briar tells you how many commits are coming in and **exactly which files will conflict**.
-- Target branch simply behind on the same line? Briar fast-forwards it — even when it isn't the branch you're on, without a checkout.
-- Double-click any branch to check it out. Double-click a remote branch and Briar switches to your local copy and catches it up.
+- Before anything changes, GitBriar tells you how many commits are coming in and **exactly which files will conflict**.
+- Target branch simply behind on the same line? GitBriar fast-forwards it — even when it isn't the branch you're on, without a checkout.
+- Double-click any branch to check it out. Double-click a remote branch and GitBriar switches to your local copy and catches it up.
 
 ### Conflict Radar
 
-Open **Conflict Radar** in the repository sidebar. By default, Briar checks what would happen if local and remote-tracking branches were merged into the branch you have checked out, prioritizing local branches. In **Settings**, you can instead compare the current branch, all local branches, or selected remote-tracking branches against a fixed target, or set up custom source → target pairs. Briar suggests a fixed target from the locally known remote default or common branch names. Automatic monitoring and notifications are configurable per repository.
+Open **Conflict Radar** in the repository sidebar. By default, GitBriar checks what would happen if local and remote-tracking branches were merged into the branch you have checked out, prioritizing local branches. In **Settings**, you can instead compare the current branch, all local branches, or selected remote-tracking branches against a fixed target, or set up custom source → target pairs. GitBriar suggests a fixed target from the locally known remote default or common branch names. Automatic monitoring and notifications are configurable per repository.
 
-Briar checks committed tips when a repository opens, after a successful fetch or a ref change, and on manual refresh. It reuses results when the compared commits and relevant Git settings match. The radar uses Git's local [merge preview](https://git-scm.com/docs/git-merge-tree) without changing HEAD, the index, the working tree, or branch refs. Remote branches reflect the last fetch. A notification appears when a previously checked pair develops a new or changed conflict.
+GitBriar checks committed tips when a repository opens, after a successful fetch or a ref change, and on manual refresh. It reuses results when the compared commits and relevant Git settings match. The radar uses Git's local [merge preview](https://git-scm.com/docs/git-merge-tree) without changing HEAD, the index, the working tree, or branch refs. Remote branches reflect the last fetch. A notification appears when a previously checked pair develops a new or changed conflict.
 
 - Green means Git detected no merge conflicts. Blue means fast-forward is possible. Gray means the destination already contains the source.
 - Red marks a detected conflict in the sidebar and graph. A dashed ring marks the source branch’s tip. Click the triangle to open the analysis and inspect full paths, conflict types, commit authors, common bases, and file diffs.
 - Yellow marks an outdated or unavailable result, an error, or no common ancestor in the local history. A spinner shows a check in progress.
 
-Each check covers at most 40 pairs. Details show up to 200 conflicting files and 50 exclusive commits per side, and large patches may be shortened or unavailable. Shallow or partial clones can lack history or objects needed for a preview. Divergent tips need a Git version that supports modern `merge-tree`. Briar skips simulations that may run external merge drivers or filters. A clean result only covers Git merge conflicts. Review and test the combined code separately. The radar never performs a merge. **Open merge preview** leads to the normal confirmation for an eligible local target.
+Each check covers at most 40 pairs. Details show up to 200 conflicting files and 50 exclusive commits per side, and large patches may be shortened or unavailable. Shallow or partial clones can lack history or objects needed for a preview. Divergent tips need a Git version that supports modern `merge-tree`. GitBriar skips simulations that may run external merge drivers or filters. A clean result only covers Git merge conflicts. Review and test the combined code separately. The radar never performs a merge. **Open merge preview** leads to the normal confirmation for an eligible local target.
 
 ### Smart Commit with local AI
 
-Click **✨** next to the commit message in the changes panel. If your changes fit in one commit, Briar fills in the summary and description; otherwise it proposes a sequence of focused commits for your work in progress: which hunks go together, the type and scope, the message (Conventional Commits or plain, in English, Spanish or Portuguese) and the order. Edit everything — move hunks between commits, split a file, merge or drop commits, rewrite messages — then approve. Nothing is committed until you confirm.
+Click **✨** next to the commit message in the changes panel. If your changes fit in one commit, GitBriar fills in the summary and description; otherwise it proposes a sequence of focused commits for your work in progress: which hunks go together, the type and scope, the message (Conventional Commits or plain, in English, Spanish or Portuguese) and the order. Edit everything — move hunks between commits, split a file, merge or drop commits, rewrite messages — then approve. Nothing is committed until you confirm.
 
 - **100% local.** No cloud, no API key, no code telemetry. Without a model, suggestions come from deterministic rules (code structure, imports, tests, docs, lockfiles and your repository's history).
-- **Optional local models** run through llama.cpp: Qwen2.5-Coder 0.5B and 1.5B (experimental). Briar detects your CPU, memory and GPU, recommends a model, and downloads the runtime or a model only when you ask, verifying the SHA-256. You can also import your own GGUF model.
-- **Safe by design.** The analysis only reads the repository. Each commit is built in a temporary index, hooks and signing still apply, and Briar checks HEAD, the index and your files before every step. What you leave out stays in the working tree, and what you had staged stays staged. If a commit fails, Briar stops and undoes nothing on its own.
+- **Optional local models** run through llama.cpp: Qwen2.5-Coder 0.5B and 1.5B (experimental). GitBriar detects your CPU, memory and GPU, recommends a model, and downloads the runtime or a model only when you ask, verifying the SHA-256. You can also import your own GGUF model.
+- **Safe by design.** The analysis only reads the repository. Each commit is built in a temporary index, hooks and signing still apply, and GitBriar checks HEAD, the index and your files before every step. What you leave out stays in the working tree, and what you had staged stays staged. If a commit fails, GitBriar stops and undoes nothing on its own.
 - Model output is validated against a schema and can never add files, drop hunks or run commands; anything invalid falls back to the deterministic plan.
 
 Details, architecture and known limitations: [docs/smart-commit.md](docs/smart-commit.md) (in Portuguese).
@@ -105,11 +107,11 @@ Details, architecture and known limitations: [docs/smart-commit.md](docs/smart-c
 - **Branches**: create from any commit, delete local and/or remote, with protection against losing commits that exist nowhere else.
 - **Pull** (fast-forward or merge), **Push** (sets the upstream on the first push, never forces) and **Fetch**, plus a quiet background auto-fetch.
 - **Right-click menus** on branches, tags and commits.
-- **Operation log** with every Git command Briar ran during the session.
+- **Operation log** with every Git command GitBriar ran during the session.
 - **Automatic updates** on Windows and Linux.
 - **Settings** (gear icon, <kbd>Ctrl</kbd>+<kbd>,</kbd>): the interface language (English, Spanish or Brazilian Portuguese), the graph columns, author photos (from GitHub or Gravatar, linked to their profile in the commit panel) or initials, absolute or relative dates, your commit name and email globally or just for one repository, the auto-fetch interval, your GitHub account, the local AI for Smart Commit, the most common Git options in plain words, and an editor for every key in `~/.gitconfig` or the repository's `.git/config`.
 
-> The screenshots show the real history of *Pindorama*, an indie game whose team uses Briar every day — busy branches, weekly merges, real conflicts.
+> The screenshots show the real history of *Pindorama*, an indie game whose team uses GitBriar every day — busy branches, weekly merges, real conflicts.
 
 ## GitHub Actions
 
@@ -119,11 +121,11 @@ Open **GitHub Actions** in a repository's sidebar, or click an Actions indicator
 
 Runs show the workflow, branch/tag, event, exact commit, time, duration, status and attempt. Expand a run to see jobs and available steps; failures are highlighted. **Open on GitHub** opens the run or job logs in your browser. The graph associates results only with the chosen remote repository and exact `head_sha`; it never substitutes a previous run on the same branch. Multiple workflows and cached attempts for a commit stay inspectable. Jobs are fetched for the selected attempt only.
 
-After a successful Briar push, Actions watches the destination repository, ref and SHA for up to two minutes, because a push may not trigger a workflow. **Waiting for a run**, **No runs found** and **Status unavailable** are separate states. Pending runs continue to update after switching tabs, and success/failure produces a quiet in-app notice. Turn notices off per local repository in the panel. Existing completed runs on the initial load do not notify. Closing a repository cancels its monitoring; watches and run data are session-only, while remote and notice preferences persist.
+After a successful GitBriar push, Actions watches the destination repository, ref and SHA for up to two minutes, because a push may not trigger a workflow. **Waiting for a run**, **No runs found** and **Status unavailable** are separate states. Pending runs continue to update after switching tabs, and success/failure produces a quiet in-app notice. Turn notices off per local repository in the panel. Existing completed runs on the initial load do not notify. Closing a repository cancels its monitoring; watches and run data are session-only, while remote and notice preferences persist.
 
-The feature uses the official [workflow runs](https://docs.github.com/en/rest/actions/workflow-runs) and [attempt-specific jobs](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt) APIs, with Briar's connected GitHub account for private repositories. Fine-grained tokens need repository access and **Actions: read**; organization restrictions may require authorization. Tokens remain in the local backend. Public repositories can be queried without signing in, subject to GitHub's lower unauthenticated limits. Authentication, permission and repository-access errors appear in the panel.
+The feature uses the official [workflow runs](https://docs.github.com/en/rest/actions/workflow-runs) and [attempt-specific jobs](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt) APIs, with GitBriar's connected GitHub account for private repositories. Fine-grained tokens need repository access and **Actions: read**; organization restrictions may require authorization. Tokens remain in the local backend. Public repositories can be queried without signing in, subject to GitHub's lower unauthenticated limits. Authentication, permission and repository-access errors appear in the panel.
 
-Monitoring queries GitHub about every 15 seconds while the panel is visible or runs/pushes are being followed, then stops. Requests share a bounded ETag cache, deduplicate concurrent reads, cancel obsolete work, and back off for network errors and rate limits. Cached results remain visible as outdated on failure. Lists and jobs use 50 items per page (up to 100 pages); the session retains up to 300 run attempts, 30 push watches and 64 API cache entries per open repository. Runs are followed for up to 24 hours. Only loaded recent runs appear on the graph, so an empty result is not proof that no historical workflow ever ran. Duration uses the run's start/update timestamps. This version is read-only: dispatching, approving, cancelling, rerunning and editing workflows are outside its scope. GitHub Enterprise hosts and Actions logs inside Briar are not supported.
+Monitoring queries GitHub about every 15 seconds while the panel is visible or runs/pushes are being followed, then stops. Requests share a bounded ETag cache, deduplicate concurrent reads, cancel obsolete work, and back off for network errors and rate limits. Cached results remain visible as outdated on failure. Lists and jobs use 50 items per page (up to 100 pages); the session retains up to 300 run attempts, 30 push watches and 64 API cache entries per open repository. Runs are followed for up to 24 hours. Only loaded recent runs appear on the graph, so an empty result is not proof that no historical workflow ever ran. Duration uses the run's start/update timestamps. This version is read-only: dispatching, approving, cancelling, rerunning and editing workflows are outside its scope. GitHub Enterprise hosts and Actions logs inside GitBriar are not supported.
 
 To verify the UI without pushing anything or using a GitHub account:
 
@@ -140,26 +142,26 @@ The fixture creates disposable repositories with two GitHub remotes, multiple wo
 
 | System | Download | Notes |
 | --- | --- | --- |
-| **Windows** | [**Briar-Setup.exe**](https://github.com/JoaoManieri/projeto-briar/releases/latest/download/Briar-Setup.exe) | Installer (recommended) |
-| Windows | [Briar-Portable.exe](https://github.com/JoaoManieri/projeto-briar/releases/latest/download/Briar-Portable.exe) | Runs without installing |
-| **Linux** | [**Briar-x86_64.AppImage**](https://github.com/JoaoManieri/projeto-briar/releases/latest/download/Briar-x86_64.AppImage) | Any distribution |
-| Linux (Ubuntu/Debian) | [Briar-amd64.deb](https://github.com/JoaoManieri/projeto-briar/releases/latest/download/Briar-amd64.deb) | Shows up in your app menu |
+| **Windows** | [**Microsoft Store**](https://apps.microsoft.com/detail/9NR694XNJF3D?mode=direct) | Recommended: signed by Microsoft, updates through the Store |
+| Windows | [GitBriar-Portable.exe](https://github.com/JoaoManieri/projeto-briar/releases/latest/download/GitBriar-Portable.exe) | Runs without installing |
+| **Linux** | [**GitBriar-x86_64.AppImage**](https://github.com/JoaoManieri/projeto-briar/releases/latest/download/GitBriar-x86_64.AppImage) | Any distribution |
+| Linux (Ubuntu/Debian) | [GitBriar-amd64.deb](https://github.com/JoaoManieri/projeto-briar/releases/latest/download/GitBriar-amd64.deb) | Shows up in your app menu |
 
 Every version is on the [Releases page](https://github.com/JoaoManieri/projeto-briar/releases).
 
-On first launch, Briar gets you ready in three steps, in your system language (switch it at the top of that screen):
+On first launch, GitBriar gets you ready in three steps, in your system language (switch it at the top of that screen):
 
-1. **Git.** If it's missing, Briar installs it: through winget or the official Git for Windows installer on Windows, through your package manager on Linux.
+1. **Git.** If it's missing, GitBriar installs it: through winget or the official Git for Windows installer on Windows, through your package manager on Linux.
 2. **GitHub (optional).** Sign in through your browser, with your GitHub CLI login, or with a token.
 3. **Your name and email** for commits, suggested from your GitHub account (including the private `noreply` address).
 
 You can redo any of it later from **Set up Git and GitHub** on the start screen, or change it in **Settings** (gear icon). Push and pull use the same authentication as your terminal; with GitHub connected, `https://github.com` remotes use that account.
 
-- **Windows:** run `Briar-Setup.exe`. The executables aren't code-signed yet, so SmartScreen may warn you: click **More info → Run anyway**. Signing will come through the SignPath Foundation; see the [code signing policy](CODE_SIGNING_POLICY.md).
-- **Linux (AppImage):** `chmod +x Briar-x86_64.AppImage` and open it.
-- **Linux (.deb):** `sudo apt install ./Briar-amd64.deb`.
+- **Windows:** install from the [Microsoft Store](https://apps.microsoft.com/detail/9NR694XNJF3D?mode=direct). Microsoft signs the package, so there's no SmartScreen warning, and updates come through the Store. Prefer not to install? Download `GitBriar-Portable.exe` and run it. It isn't code-signed yet, so SmartScreen may warn you: click **More info → Run anyway**. Signing will come through the SignPath Foundation; see the [code signing policy](CODE_SIGNING_POLICY.md).
+- **Linux (AppImage):** `chmod +x GitBriar-x86_64.AppImage` and open it.
+- **Linux (.deb):** `sudo apt install ./GitBriar-amd64.deb`.
 
-Then click **Choose folder…** to open a repository you already have, or **Clone** to download one. Briar checks for updates on launch and every 4 hours; on the installer, AppImage and .deb builds the update downloads in the background and asks you to restart.
+Then click **Choose folder…** to open a repository you already have, or **Clone** to download one. The Microsoft Store keeps the Store version up to date. The other builds check for updates on launch and every 4 hours: the AppImage and .deb download the update in the background and ask you to restart, and the portable executable tells you a new version is out.
 
 ## FAQ
 
@@ -169,14 +171,14 @@ Yes. MIT license, every feature, as many private repositories as you want, no ac
 **Does it work with GitLab, Bitbucket, Azure DevOps or my own server?**
 Yes — anything `git` can talk to. GitHub additionally gets the repository list on the clone screen.
 
-**Does Briar store my password?**
-No. Push, pull and fetch go through your existing Git credential helper or SSH keys. If you connect GitHub, Briar keeps a GitHub token instead — never your password — encrypted by your OS (or in memory only, if no keychain is available), and uses it for `https://github.com` remotes.
+**Does GitBriar store my password?**
+No. Push, pull and fetch go through your existing Git credential helper or SSH keys. If you connect GitHub, GitBriar keeps a GitHub token instead — never your password — encrypted by your OS (or in memory only, if no keychain is available), and uses it for `https://github.com` remotes.
 
 **What language is the interface in?**
-English, Spanish or Brazilian Portuguese. Briar follows your system language; pick another one on the first-run screen or in **Settings → Language**, and it switches right away. The buttons keep the Git words you already know — *Pull*, *Push*, *Fetch*, *Stage*, *Merge*, *Stash* — and every dialog shows the Git command it will run. Output that comes straight from Git appears as Git writes it.
+English, Spanish or Brazilian Portuguese. GitBriar follows your system language; pick another one on the first-run screen or in **Settings → Language**, and it switches right away. The buttons keep the Git words you already know — *Pull*, *Push*, *Fetch*, *Stage*, *Merge*, *Stash* — and every dialog shows the Git command it will run. Output that comes straight from Git appears as Git writes it.
 
 **macOS?**
-There are no published macOS builds yet. Briar is plain Electron + Node, so running it from source should work, but it hasn't been tested there.
+There are no published macOS builds yet. GitBriar is plain Electron + Node, so running it from source should work, but it hasn't been tested there.
 
 ## Build from source
 
@@ -186,7 +188,7 @@ Requires **Node.js 22.13+** and **Git**.
 git clone https://github.com/JoaoManieri/projeto-briar.git
 cd projeto-briar
 npm install
-npm run app     # build the interface and open Briar in a window
+npm run app     # build the interface and open GitBriar in a window
 npm run dev     # browser mode with hot reload at http://127.0.0.1:5173
 npm test        # tests run against throwaway repositories
 ```

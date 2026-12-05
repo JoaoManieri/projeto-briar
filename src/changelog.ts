@@ -25,6 +25,10 @@ export function unseenReleases(seen:string,list:Release[]=CHANGELOG){
 }
 
 export const CHANGELOG:Release[]=[
+  {version:'1.0.9',date:'2026-12-05',items:[
+    msg("O Briar agora se chama <b>GitBriar</b>. Suas configurações, abas e repositórios salvos continuam iguais."),
+    msg("No Windows, o GitBriar chega pela <b>Microsoft Store</b>: assinado pela Microsoft, sem aviso do SmartScreen e com atualização pela própria Store. Quem prefere não instalar continua com o executável portátil."),
+  ]},
   {version:'1.0.8',date:'2026-12-05',items:[
     msg("O botão <b>Novidades</b> no canto superior esquerdo abre a lista do que mudou em cada versão. Quando sai uma versão nova, ele pulsa e um balão resume o que chegou."),
   ]},
@@ -42,9 +46,9 @@ export const CHANGELOG:Release[]=[
     msg("As listas de opções dos menus suspensos ficaram legíveis no tema escuro."),
   ]},
   {version:'1.0.4',date:'2026-12-05',items:[
-    msg("Smart Commit no painel Alterações: o Briar lê o WIP e sugere uma sequência de commits, com tipo, escopo, mensagem, ordem e o motivo de cada grupo. Nada é commitado antes da sua confirmação."),
+    msg("Smart Commit no painel Alterações: o GitBriar lê o WIP e sugere uma sequência de commits, com tipo, escopo, mensagem, ordem e o motivo de cada grupo. Nada é commitado antes da sua confirmação."),
     msg("Edite o plano antes de executar: mensagens, ordem, juntar commits, mover trechos entre commits, dividir arquivos, tirar commits do plano ou fazer um commit único."),
-    msg("O que você já tinha preparado e ficou fora do plano continua preparado. Se um commit falhar, o Briar para ali sem desfazer nada."),
+    msg("O que você já tinha preparado e ficou fora do plano continua preparado. Se um commit falhar, o GitBriar para ali sem desfazer nada."),
     msg("Configurações → IA local: hardware detectado, modelos Qwen2.5-Coder via llama.cpp (experimentais), benchmark e importação de GGUF. Tudo roda no computador, e os downloads só acontecem quando você pede."),
   ]},
   {version:'1.0.3',date:'2026-12-04',items:[
@@ -59,7 +63,7 @@ export const CHANGELOG:Release[]=[
     msg("GitHub Actions na lateral do repositório: acompanhe workflows, veja jobs e passos com falha e abra a execução no GitHub."),
     msg("Indicadores no grafo mostram as execuções do commit exato, com escolha de remoto para separar o fork do repositório de origem."),
     msg("Barra flutuante com os jobs reais do workflow como estágios, seus estados e o progresso, incluindo jobs paralelos."),
-    msg("Depois de um push, o Briar acompanha a execução e avisa sobre sucesso ou falha mesmo depois de trocar de aba. Os avisos podem ser desativados por repositório."),
+    msg("Depois de um push, o GitBriar acompanha a execução e avisa sobre sucesso ou falha mesmo depois de trocar de aba. Os avisos podem ser desativados por repositório."),
     msg("Conflict Radar: previsão de conflitos entre branches, com indicadores no grafo e detalhes de arquivos, commits e diferenças, sem alterar o trabalho local."),
     msg("Botão direito nos arquivos para copiar nomes e caminhos ou localizar o arquivo no explorador."),
   ]},

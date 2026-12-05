@@ -8,7 +8,7 @@ Only the Windows files built from this repository by its GitHub Actions workflow
 
 - `Briar.exe`, the application inside the installer;
 - `Briar-Setup.exe`, the installer;
-- `Briar-Portable.exe`, the portable executable.
+- `GitBriar-Portable.exe`, the portable executable.
 
 Every release is built from a commit on the `main` branch, on GitHub-hosted runners, from the source code in this repository. Nothing is signed from a developer's machine. Third-party components bundled by Electron keep their upstream signatures, or none; they are not re-signed under this policy.
 
