@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import {ancestors,laneGeometry,layoutGraph,palette,type History,type Commit} from './history';
 import {api} from './api';
+import {hasGraphActions} from './actions-state';
 import {ClonePanel} from './Clone';
 import {SetupWizard,type SetupState} from './Setup';
 import {SettingsScreen} from './Settings';
@@ -234,7 +235,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   const [actionsNotices,setActionsNotices]=useState<Parameters<typeof ActionsToast>[0]['notice'][]>([]);
   const actionsNotice=actionsNotices[0]||null;
   const dismissActionsNotice=()=>setActionsNotices(notices=>notices.slice(1));
-  const actions=useGitHubActions(root,active&&actionsOpen,s?.branch,notice=>setActionsNotices(notices=>[...notices,notice].slice(-20)),active);
+  const actions=useGitHubActions(root,active&&actionsOpen,s?.branch,notice=>setActionsNotices(notices=>[...notices,notice].slice(-20)),active,s?.head??null);
   useEffect(()=>{if(actions.view?.settings.notifications===false)setActionsNotices([]);},[actions.view?.settings.notifications]);
   function openActions(sha:string|null=null,run:string|null=null){setActionsSha(sha);setActionsRun(run);setActionsOpen(true);setRadarOpen(false);}
   const radar=useConflictRadar(root,active,s?.branches,s?.branch);
@@ -297,7 +298,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   // a coluna de branch/tag estreita (só as que o usuário não ajustou), para a mensagem caber.
   // O hash continua no painel do commit.
   const MSG_MIN=180,room=avail?avail-27:Infinity;
-  const show={refs:prefs.columns.refs,ci:prefs.columns.actions&&actions.view?.hasWorkflows===true,au:prefs.columns.author,dt:prefs.columns.date,sha:prefs.columns.sha};
+  const show={refs:prefs.columns.refs,ci:prefs.columns.actions&&actions.view?.hasWorkflows===true&&hasGraphActions(actions.view.runs,actions.view.repository,graphCommits.map(commit=>commit.sha),actions.view.watches),au:prefs.columns.author,dt:prefs.columns.date,sha:prefs.columns.sha};
   const eff={...col};
   const spare=()=>room-((show.refs?eff.refs:0)+eff.g+(show.ci?eff.ci:0)+(show.au?eff.au:0)+(show.dt?eff.dt:0)+(show.sha?eff.sha:0))-MSG_MIN;
   if(spare()<0&&cw.sha===undefined)show.sha=false;

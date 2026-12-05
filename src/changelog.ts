@@ -11,6 +11,9 @@ import {msg} from './i18n';
 export type Release={version:string;date:string;items:string[]};
 
 export const CHANGELOG:Release[]=[
+  {version:'1.0.3',date:'2026-12-04',items:[
+    msg("A barra de Actions fica oculta em branches sem execuções nem espera ativa, mesmo quando o repositório tem workflows cadastrados. A coluna do grafo também fica oculta quando não há resultados para os commits exibidos."),
+  ]},
   {version:'1.0.2',date:'2026-12-04',items:[
     msg("A barra de progresso fica oculta nos repositórios sem workflows ativos do GitHub Actions."),
     msg("Coluna GitHub Actions no grafo, com opção de exibir ou ocultar em Configurações → Grafo → Colunas. A escolha fica salva neste computador."),

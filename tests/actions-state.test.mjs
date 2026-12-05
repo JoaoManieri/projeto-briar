@@ -6,7 +6,7 @@ import {normalizeRun} from '../server/actions.mjs';
 import {run,sha,otherSha} from './fixtures/actions.mjs';
 const source=await readFile(new URL('../src/actions-state.ts',import.meta.url),'utf8');
 const {outputText}=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}});
-const {latestAttempts,runsForCommit,runKey,progressContext}=await import('data:text/javascript,'+encodeURIComponent(outputText));
+const {latestAttempts,runsForCommit,runKey,progressContext,canShowProgress,hasGraphActions}=await import('data:text/javascript,'+encodeURIComponent(outputText));
 
 test('graph identity uses exact repository/SHA and retains multiple workflows, independent of branch name',()=>{
  const runs=[normalizeRun(run(),'fork/repo'),normalizeRun(run({id:102}),'fork/repo'),normalizeRun(run({id:103,head_sha:otherSha}),'fork/repo'),normalizeRun(run(),'upstream/repo')];
@@ -41,4 +41,33 @@ test('progress waits for the pushed SHA rather than showing a previous success',
  assert.equal(context.waiting,true);assert.equal(context.runs.length,0);assert.equal(context.sha,otherSha);
  const expired=progressContext([], 'fork/repo',otherSha,'main',[{repository:'fork/repo',ref:'refs/heads/main',sha:otherSha,until:50,waiting:true}],100);
  assert.equal(expired.waiting,false);
+});
+
+
+test('active workflows without a run on this branch do not display an empty overlay',()=>{
+ const runs=[normalizeRun(run(),'fork/repo')];
+ const context=progressContext(runs,'fork/repo',otherSha,'feature/no-ci',[]);
+ assert.equal(context.runs.length,0);assert.equal(canShowProgress(context,true),false);
+ assert.equal(canShowProgress(progressContext([], 'fork/repo',otherSha,'main',[]),true),false);
+});
+
+test('overlay shows an applicable run or an active push wait, then hides after waiting expires',()=>{
+ const runs=[normalizeRun(run(),'fork/repo')];
+ assert.equal(canShowProgress(progressContext(runs,'fork/repo',sha,'main',[]),true),true);
+ const watches=[{repository:'fork/repo',ref:'refs/heads/feature',sha:otherSha,waiting:true,until:200}];
+ assert.equal(canShowProgress(progressContext([], 'fork/repo',otherSha,'feature',watches,100),true),true);
+ assert.equal(canShowProgress(progressContext([], 'fork/repo',otherSha,'feature',watches,201),true),false);
+ assert.equal(canShowProgress({runs,waiting:false},false),false);
+ assert.equal(canShowProgress({runs,waiting:false},null),false);
+});
+
+test('graph Actions column requires a result or live wait matching a visible commit and remote',()=>{
+ const runs=[normalizeRun(run(),'fork/repo')];
+ assert.equal(hasGraphActions(runs,'fork/repo',[otherSha],[]),false);
+ assert.equal(hasGraphActions(runs,'upstream/repo',[sha],[]),false);
+ assert.equal(hasGraphActions(runs,'fork/repo',[sha],[]),true);
+ const watches=[{repository:'fork/repo',ref:'refs/heads/main',sha:otherSha,waiting:true,until:200}];
+ assert.equal(hasGraphActions([], 'fork/repo',[otherSha],watches,100),true);
+ assert.equal(hasGraphActions([], 'fork/repo',[otherSha],watches,201),false);
+ assert.equal(hasGraphActions([], 'upstream/repo',[otherSha],watches,100),false);
 });

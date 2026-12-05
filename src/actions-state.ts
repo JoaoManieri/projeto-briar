@@ -22,3 +22,13 @@ export function progressContext(runs:Run[],repository:string|null,head:string|nu
  const candidates=newest(available.filter(run=>run.sha===sha));
  return {sha,runs:candidates,waiting:!!pending&&pending.sha===sha,previous:!!sha&&sha!==head};
 }
+
+// Registered workflows alone do not mean there is a run to show on the current screen.
+export function canShowProgress(context:{runs:Run[];waiting:boolean},hasWorkflows:boolean|null){
+ return hasWorkflows===true&&(context.runs.length>0||context.waiting);
+}
+export function hasGraphActions(runs:Run[],repository:string|null,shas:Iterable<string>,watches:ProgressWatch[],now=Date.now()){
+ const commits=new Set(shas);
+ return runs.some(run=>run.repository===repository&&commits.has(run.sha))
+  ||watches.some(watch=>watch.repository===repository&&watch.waiting&&watch.until>now&&commits.has(watch.sha));
+}

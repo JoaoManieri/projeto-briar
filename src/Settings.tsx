@@ -153,7 +153,7 @@ export function SettingsScreen({prefs,onPrefs,repo,version,onClose}:{prefs:Prefs
     <div className="col-chips" role="group" aria-label={t('Colunas do grafo')}>{COLUMNS.map(([k,label])=>k
       ?<button key={label} type="button" aria-pressed={prefs.columns[k]} className={`col-chip ${prefs.columns[k]?'on':''}`} onClick={()=>onPrefs({columns:{...prefs.columns,[k]:!prefs.columns[k]}})}>{prefs.columns[k]?<Check size={12}/>:<span className="col-chip-box"/>}{t(label)}</button>
       :<span key={label} className="col-chip fixed" title={t('Sempre visível')}><Lock size={11}/>{t(label)}</span>)}</div>
-    <p className="set-note">{t('A coluna GitHub Actions aparece apenas em repositórios com workflows ativos.')}</p>
+    <p className="set-note">{t('A coluna GitHub Actions aparece quando há execuções ou uma espera ativa nos commits do grafo.')}</p>
     <p className="set-note">{t('Grafo e Mensagem ficam sempre. Com a janela estreita, a coluna SHA sai para a mensagem caber; o hash continua no painel do commit.')}</p>
     <div className="set-group">
       <Row title={t('Autor dos commits')} desc={prefs.avatars==='photo'

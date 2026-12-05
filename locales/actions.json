@@ -234,5 +234,9 @@
   "Coluna GitHub Actions": [
     "GitHub Actions column",
     "Columna GitHub Actions"
+  ],
+  "A coluna GitHub Actions aparece quando há execuções ou uma espera ativa nos commits do grafo.": [
+    "The GitHub Actions column appears when graph commits have runs or an active wait.",
+    "La columna GitHub Actions aparece cuando los commits del grafo tienen ejecuciones o una espera activa."
   ]
 }

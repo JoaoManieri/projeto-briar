@@ -5,7 +5,7 @@ import {api} from './api';
 import {actionsJobs} from './actions-jobs';
 import {dateFormat,msg,t} from './i18n';
 
-import {latestAttempts,runKey,runsForCommit,type Run} from './actions-state';
+import {canShowProgress,latestAttempts,progressContext,runKey,runsForCommit,type Run} from './actions-state';
 export type {Run} from './actions-state';
 type Watch={repository:string;remote:string;ref:string;sha:string;until:number;waiting:boolean};
 type Notice={seq:number;run:Run};
@@ -28,10 +28,11 @@ export const duration=(run:Run)=>{
  return `${Math.floor(seconds/60)}m ${seconds%60}s`;
 };
 
-export function useGitHubActions(root:string,visible:boolean,current:string|null|undefined,notify:(notice:Notice)=>void,previewVisible=false){
+export function useGitHubActions(root:string,visible:boolean,current:string|null|undefined,notify:(notice:Notice)=>void,previewVisible=false,head:string|null=null){
  const [view,setView]=useState<View|null>(null),[error,setError]=useState(''),[tick,setTick]=useState(0);
  const request=useRef<AbortController|null>(null);
- const monitoring=visible||(previewVisible&&view?.hasWorkflows===true);
+ const context=progressContext(view?.runs||[],view?.repository||null,head,view?.branch||current||null,view?.watches||[]);
+ const monitoring=visible||(previewVisible&&canShowProgress(context,view?.hasWorkflows??null));
  const wasVisible=useRef(false),lastNotice=useRef(0),notifyRef=useRef(notify),viewRef=useRef(view),sequence=useRef(0),mounted=useRef(true);
  notifyRef.current=notify;viewRef.current=view;
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;sequence.current++;request.current?.abort();actionsJobs.disposeRoot(root);};},[]);

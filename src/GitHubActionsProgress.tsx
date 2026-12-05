@@ -2,7 +2,7 @@ import {useId,useState} from 'react';
 import {ChevronDown,ChevronUp,Clock,ExternalLink,LoaderCircle,Play,TriangleAlert} from 'lucide-react';
 import {Status,type Actions} from './GitHubActions';
 import {useActionsJobs} from './actions-jobs';
-import {progressContext,runKey} from './actions-state';
+import {canShowProgress,progressContext,runKey} from './actions-state';
 import {t} from './i18n';
 
 export default function GitHubActionsProgress({root,actions,head,branch,active,onOpen}:{root:string;actions:Actions;head:string|null;branch:string|null;active:boolean;onOpen:(sha:string|null,run?:string|null)=>void}){
@@ -10,10 +10,11 @@ export default function GitHubActionsProgress({root,actions,head,branch,active,o
  const view=actions.view;
  const context=progressContext(view?.runs||[],view?.repository||null,head,view?.branch||branch,view?.watches||[]);
  const run=context.runs.find(r=>runKey(r)===selected)||context.runs.find(r=>r.status!=='completed')||context.runs[0]||null;
- const jobs=useActionsJobs(root,run,1,active&&!collapsed&&view?.hasWorkflows===true);
+ const available=canShowProgress(context,view?.hasWorkflows??null);
+ const jobs=useActionsJobs(root,run,1,active&&!collapsed&&available);
  const done=jobs.jobs.filter(job=>job.status==='completed').length;
  const stale=actions.error||view?.error?.message||jobs.error;
- if(!active||!view?.repository||view.hasWorkflows!==true)return null;
+ if(!active||!view?.repository||!available)return null;
  const open=()=>onOpen(context.sha,run?runKey(run):null);
  return <section className={`actions-progress ${collapsed?'is-collapsed':''}`} aria-label={t('Progresso do GitHub Actions')}>
   <div className="actions-progress-head">
