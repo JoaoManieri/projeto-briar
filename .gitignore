@@ -8,6 +8,9 @@ release/
 # Configuração local do modo navegador (caminho do clone)
 .pindorama/
 
+# Anotações internas (estratégia de distribuição, ideias): ficam só neste computador
+docs/interno/
+
 # Logs e lixo de sistema/editor
 *.log
 npm-debug.log*
