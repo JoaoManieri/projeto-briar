@@ -411,5 +411,10 @@
   "Colunas do grafo e foto dos autores, com link para o perfil": ["Graph columns and author photos, linked to their profiles", "Columnas del grafo y foto de los autores, con enlace al perfil"],
   "Nome e e-mail dos commits e opções do Git": ["Commit name and email, and Git options", "Nombre y correo de los commits y opciones de Git"],
   "Agora não": ["Not now", "Ahora no"],
-  "Abrir Configurações": ["Open Settings", "Abrir Configuración"]
+  "Abrir Configurações": ["Open Settings", "Abrir Configuración"],
+  "Novidades: o que mudou em cada versão": ["What's new: what changed in each version", "Novedades: qué cambió en cada versión"],
+  "Novidades da versão {version}": ["What's new in {version}", "Novedades de la versión {version}"],
+  "E mais 1 versão desde a última vez.": ["Plus 1 more version since last time.", "Y 1 versión más desde la última vez."],
+  "E mais {n} versões desde a última vez.": ["Plus {n} more versions since last time.", "Y {n} versiones más desde la última vez."],
+  "Ver todas as novidades": ["See everything new", "Ver todas las novedades"]
 }

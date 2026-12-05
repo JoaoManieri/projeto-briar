@@ -3,7 +3,7 @@ import {createPortal} from 'react-dom';
 import {
   Archive,ArchiveRestore,CloudDownload,FastForward,ArrowDown,ArrowDownToLine,Download,LoaderCircle,RotateCw,ArrowLeft,ArrowRight,ArrowUp,ArrowUpToLine,Check,ChevronDown,ChevronRight,ChevronsUpDown,CircleAlert,CircleHelp,Cloud,Copy,ExternalLink,
   FileCode2,Folder,FolderGit2,GitBranch,GitBranchPlus,GitCommitHorizontal,GitMerge,Laptop,LockKeyhole,Maximize2,Minus,Pencil,Plus,
-  Play,Radar,RefreshCw,Search,Send,Settings,Settings2,Sparkles,Sprout,Tag,Terminal,Trash2,TriangleAlert,Undo2,X
+  Gift,Play,Radar,RefreshCw,Search,Send,Settings,Settings2,Sparkles,Sprout,Tag,Terminal,Trash2,TriangleAlert,Undo2,X
 } from 'lucide-react';
 import {ancestors,laneGeometry,layoutGraph,palette,type History,type Commit} from './history';
 import {api} from './api';
@@ -917,8 +917,12 @@ export default function App(){
   // Tela de configurações: fica por cima das abas e da tela inicial, sem fechar nada.
   const [settings,setSettings]=useState(false);
   const [settingsSection,setSettingsSection]=useState<string|undefined>();
-  useEffect(()=>{if(!settings)setSettingsSection(undefined);},[settings]);
-  const openSettings=useCallback((section:string)=>{setSettingsSection(section);setSettings(true);},[]);
+  // Seção aberta nas Configurações (a tela avisa quando muda), para marcar o botão de Novidades.
+  const [shownSection,setShownSection]=useState('');
+  useEffect(()=>{if(!settings){setSettingsSection(undefined);setShownSection('');}},[settings]);
+  // Cada pedido de seção remonta a tela nela, mesmo se a pessoa navegou para outra seção depois.
+  const [settingsOpenId,setSettingsOpenId]=useState(0);
+  const openSettings=useCallback((section:string)=>{setSettingsSection(section);setSettingsOpenId(n=>n+1);setSettings(true);},[]);
   // Preferências da interface (colunas, fotos, datas…), guardadas pelo servidor no settings.json.
   const [prefs,setPrefs]=useState<Prefs>(()=>({...PREFS_DEFAULT,lang:cachedLang()}));
   // Idioma: o escolhido nas configurações ou, em 'auto', o do sistema. t() lê o idioma do módulo i18n,
@@ -998,6 +1002,18 @@ export default function App(){
   return <div className="shell">
     <header className="topbar">
       <img className="topbar-logo" src="/favicon.svg" alt="Briar" title="Briar"/>
+      <span className="news-anchor">
+        <button className={`icon-btn round ${newsOpen?'on':''} ${changelogNews?'news':''}`} aria-label={t('Novidades')} aria-pressed={newsOpen} title={t('Novidades: o que mudou em cada versão')} onClick={()=>newsOpen?setSettings(false):openSettings('news')}><Gift size={17}/></button>
+        {changelogNews&&!news&&!settings&&!wizard&&<div className="news-callout left" role="dialog" aria-labelledby="changelog-title">
+          <h3 id="changelog-title"><Gift size={15}/>{t('Novidades da versão {version}',{version:unseen[0].version})}</h3>
+          <ul>{unseen[0].items.map(item=><li key={item}>{tx(item)}</li>)}</ul>
+          {unseen.length>1&&<p className="news-more">{unseen.length===2?t('E mais 1 versão desde a última vez.'):t('E mais {n} versões desde a última vez.',{n:unseen.length-1})}</p>}
+          <div className="news-actions">
+            <button className="btn ghost sm" onClick={seeChangelog}>{t('Agora não')}</button>
+            <button className="btn primary sm" onClick={()=>openSettings('news')}><Gift size={13}/>{t('Ver todas as novidades')}</button>
+          </div>
+        </div>}
+      </span>
       <nav className="tabs-pill" aria-label={t('Repositórios abertos')}>
         {ws.tabs.map(tab=>{const m=meta[tab.root];const on=!showHome&&!settings&&ws.active===tab.root;return <div key={tab.root} className={`tab ${on?'on':''}`} onContextMenu={event=>repositoryMenu(event,tab,on)} onKeyDown={event=>{if(isMenuKey(event))repositoryMenu(event,tab,on);}} title={`${tab.root}${m?.branch?'\n'+t('branch {name}',{name:m.branch}):''}${m?.changes?'\n'+(m.changes===1?t('{n} alteração não commitada',{n:1}):t('{n} alterações não commitadas',{n:m.changes})):''}`}>
           <button className="tab-main" aria-haspopup="menu" aria-current={on?'page':undefined} onClick={()=>activate(tab.root)} onAuxClick={e=>{if(e.button===1)void close(tab.root);}}>
@@ -1021,7 +1037,7 @@ export default function App(){
             <li>{t('Nome e e-mail dos commits e opções do Git')}</li>
           </ul>
           <div className="news-actions">
-            <button className="btn ghost sm" onClick={()=>void changePrefs({settingsSeen:true})}>{t('Agora não')}</button>
+            <button className="btn ghost sm" onClick={seeSettings}>{t('Agora não')}</button>
             <button className="btn primary sm" onClick={()=>setSettings(true)}><Settings size={13}/>{t('Abrir Configurações')}</button>
           </div>
         </div>}
@@ -1044,7 +1060,7 @@ export default function App(){
       {error&&<div className="inline-error" role="alert">{error}<button aria-label={t('Dispensar')} onClick={()=>setError('')}><X size={13}/></button></div>}
       <p className="welcome-note"><LockKeyhole size={13}/>{t('Servidor local em 127.0.0.1. Nada é enviado para hospedagem.')}{ws.tabs.length>0&&<> · {tx('<kbd>Esc</kbd> volta para a aba')}</>}<span className="grow"/><button className="linkish setup-link" disabled={cloning} onClick={openSetup} title={cloning?t('Espere o clone terminar.'):t('Instalar o Git, conectar o GitHub, nome e e-mail dos commits')}><Settings2 size={12}/>{t('Configurar Git e GitHub')}</button></p>
     </div></div>}
-    {settings&&<SettingsScreen key={settingsSection||'settings'} initial={settingsSection} prefs={prefs} onPrefs={changePrefs} repo={ws.tabs.find(t=>t.root===ws.active)||null} version={update?.current} onClose={()=>setSettings(false)}/>}
+    {settings&&<SettingsScreen key={`${settingsSection||'settings'}-${settingsOpenId}`} initial={settingsSection} prefs={prefs} onPrefs={changePrefs} repo={ws.tabs.find(t=>t.root===ws.active)||null} version={update?.current} onClose={()=>setSettings(false)} onSection={setShownSection}/>}
     {(!showHome||settings)&&error&&<div className="error-toast" role="alert"><CircleAlert size={15}/><span>{error}</span><button aria-label={t('Dispensar erro')} onClick={()=>setError('')}><X size={14}/></button></div>}
     {tabMenu&&<ContextMenu menu={tabMenu} onClose={()=>setTabMenu(null)}/>}
     {toast&&<div className="toast" role="status"><Check size={15}/>{toast}</div>}

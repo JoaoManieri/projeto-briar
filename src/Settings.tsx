@@ -114,8 +114,10 @@ function ConfigEditor({entries,onSet,onUnset}:{entries:Entry[]|null;onSet:(key:s
 // Tela de configurações: aberta pela engrenagem da barra superior (ou Ctrl+,) e fechada com Esc.
 // As preferências da interface valem na hora para todas as abas; as do Git são gravadas pelo próprio Git.
 // version: a do app instalado (undefined no modo navegador), para marcar a versão em uso nas Novidades.
-export function SettingsScreen({prefs,onPrefs,repo,version,initial,onClose}:{prefs:Prefs;onPrefs:(patch:Partial<Prefs>)=>void;repo:{root:string;name:string}|null;version?:string;initial?:string;onClose:()=>void}){
+// onSection: avisa a seção aberta (o botão de Novidades da barra superior fica marcado quando é 'news').
+export function SettingsScreen({prefs,onPrefs,repo,version,initial,onClose,onSection}:{prefs:Prefs;onPrefs:(patch:Partial<Prefs>)=>void;repo:{root:string;name:string}|null;version?:string;initial?:string;onClose:()=>void;onSection?:(section:string)=>void}){
   const [section,setSection]=useState<Section>(SECTIONS.some(([id])=>id===initial)?initial as Section:'graph');
+  useEffect(()=>{onSection?.(section);},[section,onSection]);
   const [global,setGlobal]=useState<Entry[]|null>(null);
   const [local,setLocal]=useState<Entry[]|null>(null);
   const [gh,setGh]=useState<GitHubStatus|null>(null);
