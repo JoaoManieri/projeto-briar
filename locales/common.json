@@ -1,6 +1,6 @@
 {
   "Idioma": ["Language", "Idioma"],
-  "Idioma das telas e das mensagens do Briar. O que vem direto do Git, como a saída dos comandos, aparece como o Git escreve.": ["Language for Briar's screens and messages. Anything that comes straight from Git, such as command output, appears as Git writes it.", "Idioma de las pantallas y los mensajes de Briar. Lo que viene directamente de Git, como la salida de los comandos, aparece tal como lo escribe Git."],
+  "Idioma das telas e das mensagens do GitBriar. O que vem direto do Git, como a saída dos comandos, aparece como o Git escreve.": ["Language for GitBriar's screens and messages. Anything that comes straight from Git, such as command output, appears as Git writes it.", "Idioma de las pantallas y los mensajes de GitBriar. Lo que viene directamente de Git, como la salida de los comandos, aparece tal como lo escribe Git."],
   "Automático": ["Automatic", "Automático"],
   "Segue o idioma do sistema (agora: {name}).": ["Follows the system language (currently {name}).", "Sigue el idioma del sistema (ahora: {name})."]
 }

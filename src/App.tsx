@@ -987,7 +987,7 @@ export default function App(){
   const onCloned=useCallback(async(root:string)=>{try{const w:Workspace=await api('workspace');setWs(w);setHome(false);setHomeMode('open');setToast(t('Clonado em {path}.',{path:root}));}catch(e){setError((e as Error).message);}},[]);
   // A tela inicial fica montada (só escondida) para um clone em andamento continuar sendo acompanhado.
   useEffect(()=>{if(showHome&&homeMode==='open')pathInput.current?.focus();},[showHome,homeMode]);
-  async function checkUpdate(){const u=window.briar?.update;if(!u)return;const r=await u.check().catch(e=>({status:'error',error:String(e?.message||e)}) as Update);if(r.status==='none')setToast(t('O Briar já está na versão mais nova ({version}).',{version:r.current}));else if(r.status==='error')setError(t('Não foi possível procurar atualização: {error}',{error:updateError(r)}));}
+  async function checkUpdate(){const u=window.briar?.update;if(!u)return;const r=await u.check().catch(e=>({status:'error',error:String(e?.message||e)}) as Update);if(r.status==='none')setToast(t('O GitBriar já está na versão mais nova ({version}).',{version:r.current}));else if(r.status==='error')setError(t('Não foi possível procurar atualização: {error}',{error:updateError(r)}));}
 
   // Ctrl+T: nova aba · Ctrl+Tab / Ctrl+Shift+Tab: próxima / anterior · Ctrl+,: configurações
   // Esc fecha as configurações ou, na tela inicial, volta para a aba.

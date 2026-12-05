@@ -161,7 +161,7 @@ export function SettingsScreen({prefs,onPrefs,repo,version,initial,onClose,onSec
     <p className="set-note">{t('Grafo e Mensagem ficam sempre. Com a janela estreita, a coluna SHA sai para a mensagem caber; o hash continua no painel do commit.')}</p>
     <div className="set-group">
       <Row title={t('Autor dos commits')} desc={prefs.avatars==='photo'
-        ?t('A foto da conta do GitHub ligada ao e-mail do commit ou, sem ela, a do Gravatar. Para isso o Briar consulta esses serviços pela internet; ao Gravatar vai só um código gerado a partir do e-mail. Quem não tem foto fica com as iniciais.')
+        ?t('A foto da conta do GitHub ligada ao e-mail do commit ou, sem ela, a do Gravatar. Para isso o GitBriar consulta esses serviços pela internet; ao Gravatar vai só um código gerado a partir do e-mail. Quem não tem foto fica com as iniciais.')
         :t('As iniciais do nome, sem consultar nada fora do computador.')}>
         <Seg label={t('Autor dos commits')} value={prefs.avatars} options={[['initials',t('Iniciais')],['photo',t('Foto')]]} onChange={v=>onPrefs({avatars:v})}/>
       </Row>
@@ -220,7 +220,7 @@ export function SettingsScreen({prefs,onPrefs,repo,version,initial,onClose,onSec
 
   const git=<>
     <h2>Git</h2>
-    <p className="set-lead">{t('Configurações do Git para todos os repositórios deste computador (arquivo global, ~/.gitconfig). Valem no Briar e no terminal.')}</p>
+    <p className="set-lead">{t('Configurações do Git para todos os repositórios deste computador (arquivo global, ~/.gitconfig). Valem no GitBriar e no terminal.')}</p>
     <div className="set-group">
       {CURATED.map(c=>{const v=value(global,c.key);return <Row key={c.key} title={t(c.title)} desc={<>{t(c.desc)} <code className="set-key">{c.key}</code></>}>
         {!global?<LoaderCircle size={13} className="spinning muted"/>
@@ -242,7 +242,7 @@ export function SettingsScreen({prefs,onPrefs,repo,version,initial,onClose,onSec
   const system=LANGS.find(x=>x.id===detectLang())!;
   const language=<>
     <h2>{t('Idioma')}</h2>
-    <p className="set-lead">{t('Idioma das telas e das mensagens do Briar. O que vem direto do Git, como a saída dos comandos, aparece como o Git escreve.')}</p>
+    <p className="set-lead">{t('Idioma das telas e das mensagens do GitBriar. O que vem direto do Git, como a saída dos comandos, aparece como o Git escreve.')}</p>
     <div className="lang-list" role="radiogroup" aria-label={t('Idioma')}>
       {([['auto',t('Automático'),t('Segue o idioma do sistema (agora: {name}).',{name:system.name})],...LANGS.map(x=>[x.id,x.name,null])] as [Prefs['lang'],string,string|null][]).map(([id,name,note])=>
         <button key={id} type="button" role="radio" aria-checked={prefs.lang===id} className={`lang-option ${prefs.lang===id?'on':''}`} onClick={()=>{if(prefs.lang!==id)onPrefs({lang:id});}}>
@@ -255,7 +255,7 @@ export function SettingsScreen({prefs,onPrefs,repo,version,initial,onClose,onSec
   const day=(iso:string)=>{const [y,m,d]=iso.split('-').map(Number);return dateFormat({day:'numeric',month:'long',year:'numeric'}).format(new Date(y,m-1,d));};
   const news=<>
     <h2>{t('Novidades')}</h2>
-    <p className="set-lead">{t('O que mudou em cada versão do Briar, da mais nova para a mais antiga.')}{version&&<> {t('Você está usando o Briar {version}.',{version})}</>}</p>
+    <p className="set-lead">{t('O que mudou em cada versão do GitBriar, da mais nova para a mais antiga.')}{version&&<> {t('Você está usando o GitBriar {version}.',{version})}</>}</p>
     <div className="changelog">{CHANGELOG.map(r=><section key={r.version} className={`cl-release ${r.version===version?'current':''}`} aria-labelledby={`cl-${r.version}`}>
       <div className="cl-head"><h3 id={`cl-${r.version}`}>{r.version}</h3>{r.version===version&&<span className="cl-badge">{t('esta versão')}</span>}<time dateTime={r.date}>{day(r.date)}</time></div>
       <ul>{r.items.map(item=><li key={item}>{tx(item)}</li>)}</ul>

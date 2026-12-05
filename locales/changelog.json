@@ -55,7 +55,7 @@
   "Instaladores para Windows e Linux.": ["Installers for Windows and Linux.", "Instaladores para Windows y Linux."],
 
   "Novidades": ["What's new", "Novedades"],
-  "O que mudou em cada versão do Briar, da mais nova para a mais antiga.": ["What changed in each version of Briar, newest first.", "Qué cambió en cada versión de Briar, de la más nueva a la más antigua."],
-  "Você está usando o Briar {version}.": ["You're using Briar {version}.", "Estás usando Briar {version}."],
+  "O que mudou em cada versão do GitBriar, da mais nova para a mais antiga.": ["What changed in each version of GitBriar, newest first.", "Qué cambió en cada versión de GitBriar, de la más nueva a la más antigua."],
+  "Você está usando o GitBriar {version}.": ["You're using GitBriar {version}.", "Estás usando GitBriar {version}."],
   "esta versão": ["this version", "esta versión"]
 }

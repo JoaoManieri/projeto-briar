@@ -56,7 +56,7 @@ export function SetupWizard({initial,onFinish,lang,onLang}:{initial:SetupState;o
     try{const st=await api('setup/install-git',{});setSetup(s=>({...s,install:st}));if(st.done)await reload();}
     catch(e){setError((e as Error).message);}
   }
-  async function recheck(){setBusy('recheck');setError('');try{const s=await reload();if(!s.git.installed)setError(t('O Git ainda não foi encontrado. Se acabou de instalar, feche e abra o Briar.'));}catch(e){setError((e as Error).message);}finally{setBusy('');}}
+  async function recheck(){setBusy('recheck');setError('');try{const s=await reload();if(!s.git.installed)setError(t('O Git ainda não foi encontrado. Se acabou de instalar, feche e abra o GitBriar.'));}catch(e){setError((e as Error).message);}finally{setBusy('');}}
   async function saveIdentity(){
     const id=await api('setup/identity',{name:name.trim(),email:email.trim()});
     setSetup(s=>({...s,identity:id}));setEditIdentity(false);
