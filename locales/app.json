@@ -414,12 +414,17 @@
   "E mais 1 versão desde a última vez.": ["Plus 1 more version since last time.", "Y 1 versión más desde la última vez."],
   "E mais {n} versões desde a última vez.": ["Plus {n} more versions since last time.", "Y {n} versiones más desde la última vez."],
   "Ver todas as novidades": ["See everything new", "Ver todas las novedades"],
-  "Atualizado pela Microsoft Store": ["Updated by the Microsoft Store", "Actualizado por Microsoft Store"],
   "Demonstração": ["Demo", "Demostración"],
   "Recomeçar": ["Start over", "Empezar de nuevo"],
   "Sair da demonstração": ["Leave demo", "Salir de la demostración"],
   "Repositórios de exemplo, só neste navegador: nada do seu computador é lido ou alterado.": ["Sample repositories that live only in this browser: nothing on your computer is read or changed.", "Repositorios de ejemplo, solo en este navegador: no se lee ni se cambia nada de tu computadora."],
   "Volta os repositórios de exemplo ao estado inicial.": ["Resets the sample repositories to how they started.", "Devuelve los repositorios de ejemplo a su estado inicial."],
   "Indisponível na demonstração: aqui não há acesso ao seu computador nem ao GitHub. Baixe o GitBriar para usar com os seus repositórios.": ["Not available in the demo: it has no access to your computer or to GitHub. Download GitBriar to use it with your own repositories.", "No disponible en la demostración: no tiene acceso a tu computadora ni a GitHub. Descarga GitBriar para usarlo con tus repositorios."],
-  "Na demonstração, só os repositórios de exemplo abrem. Baixe o GitBriar para abrir os seus.": ["The demo only opens the sample repositories. Download GitBriar to open your own.", "En la demostración solo se abren los repositorios de ejemplo. Descarga GitBriar para abrir los tuyos."]
+  "Na demonstração, só os repositórios de exemplo abrem. Baixe o GitBriar para abrir os seus.": ["The demo only opens the sample repositories. Download GitBriar to open your own.", "En la demostración solo se abren los repositorios de ejemplo. Descarga GitBriar para abrir los tuyos."],
+  "Abre a página do GitBriar na Microsoft Store.": ["Opens the GitBriar page in the Microsoft Store.", "Abre la página de GitBriar en Microsoft Store."],
+  "Atualizado pela Microsoft Store. Clique para procurar versão nova.": ["Updated by the Microsoft Store. Click to check for a new version.", "Actualizado por Microsoft Store. Haz clic para buscar una nueva versión."],
+  "Nova versão disponível": ["New version available", "Nueva versión disponible"],
+  "O GitBriar <b>{version}</b> já está na Microsoft Store. Você está usando a {current}.": ["GitBriar <b>{version}</b> is now in the Microsoft Store. You are using {current}.", "GitBriar <b>{version}</b> ya está en Microsoft Store. Estás usando la {current}."],
+  "A Store costuma atualizar sozinha, mas pode demorar. Na página do GitBriar dá para atualizar agora.": ["The Store usually updates on its own, but it can take a while. You can update now from the GitBriar page.", "La Store suele actualizar sola, pero puede tardar. Desde la página de GitBriar puedes actualizar ahora."],
+  "Abrir na Microsoft Store": ["Open in the Microsoft Store", "Abrir en Microsoft Store"]
 }

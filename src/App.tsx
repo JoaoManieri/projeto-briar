@@ -1019,10 +1019,15 @@ export default function App(){
   const updatePill=update&&(update.status==='downloading'?<span className="update-pill busy" title={t('A nova versão está sendo baixada em segundo plano.')}><LoaderCircle size={13} className="spinning"/>{t('Baixando {version} · {percent}%',{version:update.version||'',percent:update.percent||0})}</span>
     :update.status==='ready'?<button className="update-pill ready" onClick={()=>window.briar?.update?.install()} title={update.kind==='deb'?t('Instala a nova versão (pede a senha de administrador) e reabre o GitBriar.'):t('Fecha, instala a nova versão e reabre o GitBriar.')}><RotateCw size={13}/>{t('Reiniciar para atualizar · {version}',{version:update.version||''})}</button>
     :update.status==='installing'?<span className="update-pill busy"><LoaderCircle size={13} className="spinning"/>{t('Instalando {version}…',{version:update.version||''})}</span>
-    :update.status==='available'?<button className="update-pill ready" onClick={()=>window.briar?.update?.install()} title={t('Abre a página de download da nova versão.')}><Download size={13}/>{t('Versão {version} disponível',{version:update.version||''})}</button>
+    :update.status==='available'?<button className="update-pill ready" onClick={()=>window.briar?.update?.install()} title={update.kind==='store'?t('Abre a página do GitBriar na Microsoft Store.'):t('Abre a página de download da nova versão.')}><Download size={13}/>{t('Versão {version} disponível',{version:update.version||''})}</button>
     :null);
-  // Na Microsoft Store quem atualiza é a Store: a versão aparece, mas sem procurar atualização.
-  const versionLabel=update?.kind==='store'?<span className="status-version" title={t('Atualizado pela Microsoft Store')}><Sprout size={11}/>GitBriar {update.current}</span>:update&&update.status!=='disabled'&&<button className="status-link" onClick={checkUpdate} disabled={update.status==='checking'||update.status==='downloading'||update.status==='installing'} title={update.status==='error'?t('Falha ao procurar atualização: {error}\nClique para tentar de novo.',{error:updateError(update)}):t('Procurar atualização')}>{update.status==='checking'?<LoaderCircle size={11} className="spinning"/>:update.status==='error'?<TriangleAlert size={11}/>:<Sprout size={11}/>}GitBriar {update.current}</button>;
+  // Na Microsoft Store quem baixa e instala é a Store; o GitBriar só confere a versão publicada lá.
+  const versionLabel=update&&update.status!=='disabled'&&<button className="status-link" onClick={checkUpdate} disabled={update.status==='checking'||update.status==='downloading'||update.status==='installing'} title={update.status==='error'?t('Falha ao procurar atualização: {error}\nClique para tentar de novo.',{error:updateError(update)}):update.kind==='store'?t('Atualizado pela Microsoft Store. Clique para procurar versão nova.'):t('Procurar atualização')}>{update.status==='checking'?<LoaderCircle size={11} className="spinning"/>:update.status==='error'?<TriangleAlert size={11}/>:<Sprout size={11}/>}GitBriar {update.current}</button>;
+
+  // Versão da Microsoft Store atrás da publicada: um aviso por versão nova, com o botão para a página da Store.
+  // Dispensado ou não, a versão vai para prefs.storeUpdateSeen e o lembrete fica só no botão da barra superior.
+  const storeNotice=update?.kind==='store'&&update.status==='available'&&update.version&&prefsReady&&!wizard&&prefs.storeUpdateSeen!==update.version?update.version:'';
+  const seeStoreNotice=(open:boolean)=>{if(open)void window.briar?.update?.install();void changePrefs({storeUpdateSeen:storeNotice});};
 
   if(!ws||setup===undefined)return <div className="shell"><div className="welcome"><div className="welcome-card"><Brand/>{error?<div className="inline-error" role="alert">{error}</div>:<p className="muted">{t('Conectando ao servidor Git local…')}</p>}</div></div></div>;
 
@@ -1094,6 +1099,13 @@ export default function App(){
     {settings&&<SettingsScreen key={`${settingsSection||'settings'}-${settingsOpenId}`} initial={settingsSection} prefs={prefs} onPrefs={changePrefs} repo={ws.tabs.find(t=>t.root===ws.active)||null} version={update?.current} onClose={()=>setSettings(false)} onSection={setShownSection}/>}
     {(!showHome||settings)&&error&&<div className="error-toast" role="alert"><CircleAlert size={15}/><span>{error}</span><button aria-label={t('Dispensar erro')} onClick={()=>setError('')}><X size={14}/></button></div>}
     {tabMenu&&<ContextMenu menu={tabMenu} onClose={()=>setTabMenu(null)}/>}
+    {storeNotice&&createPortal(<div className="backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)seeStoreNotice(false);}}><div className="modal store-update" role="dialog" aria-modal="true" aria-labelledby="store-update-title">
+      <button className="modal-close icon-btn" aria-label={t('Fechar')} onClick={()=>seeStoreNotice(false)}><X size={16}/></button>
+      <h2 id="store-update-title"><Gift size={17}/>{t('Nova versão disponível')}</h2>
+      <p className="modal-text">{tx('O GitBriar <b>{version}</b> já está na Microsoft Store. Você está usando a {current}.',{version:storeNotice,current:update?.current||''})}</p>
+      <p className="modal-text muted small">{t('A Store costuma atualizar sozinha, mas pode demorar. Na página do GitBriar dá para atualizar agora.')}</p>
+      <div className="modal-actions"><button className="btn ghost" onClick={()=>seeStoreNotice(false)}>{t('Agora não')}</button><button className="btn primary" autoFocus onClick={()=>seeStoreNotice(true)}><ExternalLink size={14}/>{t('Abrir na Microsoft Store')}</button></div>
+    </div></div>,document.body)}
     {toast&&<div className="toast" role="status"><Check size={15}/>{toast}</div>}
   </div>;
 }
