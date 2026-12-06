@@ -611,6 +611,9 @@ select.set-input{appearance:auto;cursor:pointer}
 .gh-connect form{align-self:stretch;margin-top:4px}
 .gh-connect .field{margin-bottom:6px}
 .gh-connect a,.clone a{color:var(--accent)}
+.token-page{display:flex;flex-direction:column;gap:6px;align-self:stretch}
+.token-page .note{margin:0;display:block}
+.token-url{display:block;margin-top:4px;user-select:all;word-break:break-all;font-size:11px}
 .warn-note{color:var(--warn-text)}
 .gh-account{display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:8px}
 .gh-account img{border-radius:50%;background:rgba(255,255,255,.08)}

@@ -1,6 +1,7 @@
 import {useState} from 'react';
-import {ChevronDown,ChevronRight,KeyRound,LogOut,X} from 'lucide-react';
+import {Check,ChevronDown,ChevronRight,Copy,ExternalLink,KeyRound,LogOut,X} from 'lucide-react';
 import {api} from './api';
+import {openLink} from './links';
 import {t,tx} from './i18n';
 
 // Contas do GitLab (gitlab.com ou servidor próprio) e da Vercel. GitLab: o login do GitLab CLI (glab) ou um
@@ -15,6 +16,23 @@ export const gitlabSourceLabel=(s:GitLabStatus['source'])=>s==='glab'?'GitLab CL
 
 function Problem({error,onClose}:{error:string;onClose:()=>void}){
   return <div className="inline-error" role="alert">{error}<button aria-label={t('Dispensar')} onClick={onClose}><X size={13}/></button></div>;
+}
+
+// Botão que abre a página de criar token no navegador, com "Copiar link" ao lado para quando o navegador
+// não abre (sem navegador padrão, por exemplo): aí o link é copiado sozinho e o aviso diz para colar.
+function TokenPage({url,label}:{url:string;label:string}){
+  const [copied,setCopied]=useState(false);
+  const [problem,setProblem]=useState('');
+  async function copy(){try{await navigator.clipboard.writeText(url);setCopied(true);setTimeout(()=>setCopied(false),2500);return true;}catch{return false;}}
+  async function open(){
+    setProblem('');
+    try{await openLink(url);}
+    catch{setProblem((await copy())?t('O navegador não abriu, então o link foi copiado. Cole na barra de endereço do navegador.'):t('O navegador não abriu. Copie o link abaixo e cole na barra de endereço do navegador.'));}
+  }
+  return <div className="token-page">
+    <span className="input-row"><button type="button" className="btn ghost" onClick={()=>void open()}><ExternalLink size={13}/>{label}</button><button type="button" className="btn ghost" onClick={()=>void copy()} title={url}>{copied?<Check size={13}/>:<Copy size={13}/>}{copied?t('Link copiado'):t('Copiar link')}</button></span>
+    {problem&&<p className="note warn-note">{problem} <code className="token-url">{url}</code></p>}
+  </div>;
 }
 
 // Conectar o GitLab. O servidor fica em "Outro servidor" (gitlab.com por padrão).
@@ -37,9 +55,10 @@ export function GitLabConnect({status,onConnected,onForget,intro}:{status:GitLab
     <button className="linkish small more-toggle" onClick={()=>setCustom(c=>!c)}>{custom?<ChevronDown size={12}/>:<ChevronRight size={12}/>}{t('Servidor: {host}',{host:server})}</button>
     {custom&&<label className="field"><span>{t('Endereço do servidor do GitLab')}</span><input value={host} onChange={e=>setHost(e.target.value)} placeholder="gitlab.suaempresa.com" spellCheck={false} autoComplete="off"/></label>}
     {status.glab&&server===status.host&&<button className="btn primary" disabled={busy} onClick={()=>connect('glab')}><GitLabMark size={14}/>{t('Usar o login do GitLab CLI')}</button>}
+    <TokenPage url={tokens} label={t('Criar token no GitLab')}/>
     <form onSubmit={e=>{e.preventDefault();void connect('token');}}>
       <label className="field"><span>{status.glab&&server===status.host?t('Ou um token de acesso pessoal'):t('Token de acesso pessoal')}</span><span className="input-row"><input type="password" value={token} onChange={e=>setToken(e.target.value)} placeholder="glpat-…" autoComplete="off" spellCheck={false}/><button className="btn ghost" type="submit" disabled={busy||!token.trim()}><KeyRound size={13}/>{t('Conectar')}</button></span></label>
-      <p className="muted small">{tx('Crie em <a>{host}</a> com os escopos <code>api</code>, <code>read_repository</code> e <code>write_repository</code> (<code>read_api</code> no lugar de <code>api</code> basta se você não for publicar projetos novos pelo GitBriar).',{host:server+'/-/user_settings/personal_access_tokens'},{a:c=><a href={tokens} target="_blank" rel="noreferrer">{c}</a>})} {status.canStore?t('O token fica guardado cifrado neste computador.'):t('O token vale até fechar o GitBriar.')}{!status.glab&&<> {tx('Com o <a>GitLab CLI</a> logado (<code>glab auth login</code>), nem precisa de token.',undefined,{a:c=><a href="https://gitlab.com/gitlab-org/cli" target="_blank" rel="noreferrer">{c}</a>})}</>}</p>
+      <p className="muted small">{tx('O botão acima já abre o formulário com os escopos <code>api</code>, <code>read_repository</code> e <code>write_repository</code> marcados (<code>read_api</code> no lugar de <code>api</code> basta se você não for publicar projetos novos pelo GitBriar).')} {status.canStore?t('O token fica guardado cifrado neste computador.'):t('O token vale até fechar o GitBriar.')}{!status.glab&&<> {tx('Com o <a>GitLab CLI</a> logado (<code>glab auth login</code>), nem precisa de token.',undefined,{a:c=><a href="https://gitlab.com/gitlab-org/cli" target="_blank" rel="noreferrer">{c}</a>})}</>}</p>
     </form>
     {status.source&&!status.connected&&onForget&&<button className="linkish small" onClick={onForget}>{t('Esquecer a conexão salva')}</button>}
     {error&&<Problem error={error} onClose={()=>setError('')}/>}
@@ -58,9 +77,10 @@ export function VercelConnect({status,onConnected,onForget,intro}:{status:Vercel
   return <div className="gh-connect">
     {status.error&&<p className="note warn-note">{status.error}</p>}
     {intro&&<p className="modal-text">{intro}</p>}
+    <TokenPage url="https://vercel.com/account/settings/tokens" label={t('Criar token na Vercel')}/>
     <form onSubmit={e=>{e.preventDefault();void connect();}}>
       <label className="field"><span>{t('Token da Vercel')}</span><span className="input-row"><input type="password" value={token} onChange={e=>setToken(e.target.value)} placeholder={t('Cole o token aqui')} autoComplete="off" spellCheck={false}/><button className="btn ghost" type="submit" disabled={busy||!token.trim()}><KeyRound size={13}/>{t('Conectar')}</button></span></label>
-      <p className="muted small">{tx('Crie em <a>vercel.com/account/settings/tokens</a>, com acesso à conta ou ao time dos projetos.',undefined,{a:c=><a href="https://vercel.com/account/settings/tokens" target="_blank" rel="noreferrer">{c}</a>})} {t('O GitBriar só lê os projetos e os deploys; nunca cria, promove nem cancela nada.')} {status.canStore?t('O token fica guardado cifrado neste computador.'):t('O token vale até fechar o GitBriar.')}</p>
+      <p className="muted small">{t('Dê ao token acesso à conta ou ao time dos projetos.')} {t('O GitBriar só lê os projetos e os deploys; nunca cria, promove nem cancela nada.')} {status.canStore?t('O token fica guardado cifrado neste computador.'):t('O token vale até fechar o GitBriar.')}</p>
     </form>
     {status.source&&!status.connected&&onForget&&<button className="linkish small" onClick={onForget}>{t('Esquecer a conexão salva')}</button>}
     {error&&<Problem error={error} onClose={()=>setError('')}/>}

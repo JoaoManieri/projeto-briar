@@ -127,10 +127,6 @@
     "Paste the token here",
     "Pega el token aquí"
   ],
-  "Crie em <a>vercel.com/account/settings/tokens</a>, com acesso à conta ou ao time dos projetos.": [
-    "Create one at <a>vercel.com/account/settings/tokens</a>, with access to the projects' account or team.",
-    "Créalo en <a>vercel.com/account/settings/tokens</a>, con acceso a la cuenta o al equipo de los proyectos."
-  ],
   "O GitBriar só lê os projetos e os deploys; nunca cria, promove nem cancela nada.": [
     "GitBriar only reads projects and deployments; it never creates, promotes or cancels anything.",
     "GitBriar solo lee los proyectos y los deploys; nunca crea, promueve ni cancela nada."
@@ -267,10 +263,6 @@
     "Vercel answered with error {status}.",
     "Vercel respondió con error {status}."
   ],
-  "Crie em <a>{host}</a> com os escopos <code>api</code>, <code>read_repository</code> e <code>write_repository</code> (<code>read_api</code> no lugar de <code>api</code> basta se você não for publicar projetos novos pelo GitBriar).": [
-    "Create one at <a>{host}</a> with the <code>api</code>, <code>read_repository</code> and <code>write_repository</code> scopes (<code>read_api</code> instead of <code>api</code> is enough if you won't publish new projects from GitBriar).",
-    "Créalo en <a>{host}</a> con los alcances <code>api</code>, <code>read_repository</code> y <code>write_repository</code> (<code>read_api</code> en lugar de <code>api</code> basta si no vas a publicar proyectos nuevos desde GitBriar)."
-  ],
   "Publicado no GitLab.": [
     "Published to GitLab.",
     "Publicado en GitLab."
@@ -338,5 +330,37 @@
   "O GitLab mandou uma resposta inválida ao criar o projeto.": [
     "GitLab sent an invalid response while creating the project.",
     "GitLab envió una respuesta no válida al crear el proyecto."
+  ],
+  "O navegador não abriu, então o link foi copiado. Cole na barra de endereço do navegador.": [
+    "The browser didn't open, so the link was copied. Paste it into your browser's address bar.",
+    "El navegador no se abrió, así que se copió el enlace. Pégalo en la barra de direcciones del navegador."
+  ],
+  "O navegador não abriu. Copie o link abaixo e cole na barra de endereço do navegador.": [
+    "The browser didn't open. Copy the link below and paste it into your browser's address bar.",
+    "El navegador no se abrió. Copia el enlace de abajo y pégalo en la barra de direcciones del navegador."
+  ],
+  "Link copiado": [
+    "Link copied",
+    "Enlace copiado"
+  ],
+  "Copiar link": [
+    "Copy link",
+    "Copiar enlace"
+  ],
+  "Criar token no GitLab": [
+    "Create token on GitLab",
+    "Crear token en GitLab"
+  ],
+  "O botão acima já abre o formulário com os escopos <code>api</code>, <code>read_repository</code> e <code>write_repository</code> marcados (<code>read_api</code> no lugar de <code>api</code> basta se você não for publicar projetos novos pelo GitBriar).": [
+    "The button above opens the form with the <code>api</code>, <code>read_repository</code> and <code>write_repository</code> scopes already checked (<code>read_api</code> instead of <code>api</code> is enough if you won't publish new projects from GitBriar).",
+    "El botón de arriba abre el formulario con los alcances <code>api</code>, <code>read_repository</code> y <code>write_repository</code> ya marcados (<code>read_api</code> en lugar de <code>api</code> basta si no vas a publicar proyectos nuevos desde GitBriar)."
+  ],
+  "Criar token na Vercel": [
+    "Create token on Vercel",
+    "Crear token en Vercel"
+  ],
+  "Dê ao token acesso à conta ou ao time dos projetos.": [
+    "Give the token access to the account or team that owns the projects.",
+    "Dale al token acceso a la cuenta o al equipo de los proyectos."
   ]
 }
