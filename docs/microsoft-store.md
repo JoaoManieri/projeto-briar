@@ -7,7 +7,7 @@ O repositório já está pronto:
 - `package.json` → `build.appx`: id do aplicativo, cor de fundo, idiomas e nome do arquivo.
 - [`build/appx/`](../build/appx/): imagens dos blocos e do logo da Store, feitas a partir de `build/icon.png`.
 - [`scripts/store-build.mjs`](../scripts/store-build.mjs): gera o `.appx` com a identidade do Partner Center.
-- [`.github/workflows/build.yml`](../.github/workflows/build.yml): gera o `.appx` no runner do Windows quando a variável `MSSTORE_IDENTITY_NAME` existe.
+- [`.github/workflows/build.yml`](../.github/workflows/build.yml): gera o `.appx` no runner do Windows quando a variável `MSSTORE_IDENTITY_NAME` existe e, com `MSSTORE_SUBMIT=true`, envia para a Store (veja "Envio automático").
 - [`electron/updater.mjs`](../electron/updater.mjs): na versão da Store (`process.windowsStore`), o Briar não procura nem baixa atualizações.
 
 ## 1. Identidade do pacote
