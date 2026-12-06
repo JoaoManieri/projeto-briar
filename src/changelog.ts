@@ -25,6 +25,12 @@ export function unseenReleases(seen:string,list:Release[]=CHANGELOG){
 }
 
 export const CHANGELOG:Release[]=[
+  {version:'1.0.15',date:'2026-12-06',items:[
+    msg("<b>GitLab</b> integrado: conecte pelo GitLab CLI ou com um token, no gitlab.com ou num servidor próprio, e clone, faça fetch, pull e push sem digitar senha."),
+    msg("O painel de <b>CI/CD</b> acompanha também os pipelines do GitLab CI e os deploys da <b>Vercel</b> de cada commit, com aviso ao terminar e as linhas do log quando o build falha."),
+    msg("Um repositório sem remoto pode ser publicado no GitHub ou no <b>GitLab</b>, na sua conta ou num grupo."),
+    msg("Na versão da Microsoft Store, um aviso mostra quando sai uma versão nova na Store, com um botão que abre a página do GitBriar lá."),
+  ]},
   {version:'1.0.9',date:'2026-12-05',items:[
     msg("O Briar agora se chama <b>GitBriar</b>. Suas configurações, abas e repositórios salvos continuam iguais."),
     msg("No Windows, o GitBriar chega pela <b>Microsoft Store</b>: assinado pela Microsoft, sem aviso do SmartScreen e com atualização pela própria Store. Quem prefere não instalar continua com o executável portátil."),
