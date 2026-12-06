@@ -456,6 +456,13 @@ export class GitRepository {
   if(delLocal)await this.git(['branch','-D','--',local.name],{audit:true});
   return delRemote&&delLocal?reply(msg('Apagada: {remote} e {local} (local).'),{remote:remote.full,local:local.name}):delRemote?reply(msg('Apagada: {remote}.'),{remote:remote.full}):reply(msg('Apagada: {local} (local).'),{local:local.name});
  });}
+ // Liga o repositório a um remoto novo (publicar no GitHub), só se ainda não existe remoto com esse nome.
+ async addRemote(name,url){return this.mutate(async()=>{
+  if(typeof name!=='string'||!/^[\w.-]{1,100}$/.test(name)||name.startsWith('-'))throw new GitError('Nome de remoto inválido.');
+  if(typeof url!=='string'||!url||url.length>2000||url.startsWith('-')||/[\s\0]/.test(url))throw new GitError('URL inválida.');
+  if((await this.git(['remote'])).split('\n').includes(name))throw new GitError('Já existe um remoto {name}.',409,{name});
+  await this.git(['remote','add',name,url],{audit:true});
+ });}
  async push(){return this.mutate(async()=>{
   const s=await this.status();
   if(!s.branch)throw new GitError('Selecione uma branch antes do push.');

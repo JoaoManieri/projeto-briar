@@ -43,6 +43,8 @@ export class LocalAI{
  catalog(){return [...MODELS,...this.custom.map(c=>({...c,provider:'custom',status:'custom'}))];}
  find(id){return modelById(id)||(this.custom.find(c=>c.id===id)?{...this.custom.find(c=>c.id===id),provider:'custom',status:'custom'}:null);}
  async installed(m){if(m.provider==='none')return true;if(m.provider==='llama'||m.provider==='custom')return exists(this.modelPath(m));return false;}
+ // Há um modelo de IA ativo pronto para usar (instalado, com runtime)? Não carrega nada.
+ async ready(){const m=this.find(this.settings.model);if(!m||m.provider==='none'||m.status==='unavailable')return false;return !!this.runtimeInfo&&await exists(this.runtimeInfo.binary)&&await this.installed(m);}
  async hardware(refresh=false){this.hw=await this.detect({refresh});return this.hw;}
 
  async view(){

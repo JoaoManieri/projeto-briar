@@ -21,6 +21,7 @@ import {RadarIndicator,RadarToast,radarName,radarRef,useConflictRadar} from './C
 import {useSmartCommit,type ExecResult} from './smart-commit';
 import {ActionsIndicator,ActionsToast,useGitHubActions} from './GitHubActions';
 import {DiffCode} from './DiffCode';
+import {PublishGitHub,type PublishInput} from './PublishGitHub';
 import {DEMO,DEMO_BUILD,enterDemo,exitDemo} from './demo/flag';
 
 const GitHubActionsProgress=lazy(()=>import('./GitHubActionsProgress'));
@@ -34,7 +35,7 @@ type BranchRef={name:string;sha:string;remote:boolean;upstream?:string|null;ahea
 type Stash={sha:string;index:number;base:string|null;untracked:boolean;date:string;branch:string|null;message:string};
 type Status={root:string;lastTag:string|null;branch:string|null;head:string|null;files:FileState[];merging:{message:string;source?:string|null}|null;branches:BranchRef[];tags:{name:string;sha:string}[];upstream:string|null;ahead:number;behind:number;remote:string|null;remotes:string[];lastFetch:string|null;autoFetchError:string|null;stashes:Stash[];indexFingerprint:string;conflicted:boolean;audit:{command:string;output:string;date:string;success:boolean}[]};
 type State={status:Status|null;history:(History&{truncated?:boolean})|null;initialError:string};
-type Dialog='operations'|'help'|'branch'|'merge'|'push'|'pull'|'discard'|'tag'|'delete-branch'|'delete-tag'|'stash'|'stash-branch'|null;
+type Dialog='operations'|'help'|'branch'|'merge'|'push'|'publish'|'pull'|'discard'|'tag'|'delete-branch'|'delete-tag'|'stash'|'stash-branch'|null;
 // Próxima versão a partir da última tag: v1.0.4 → v1.0.5 (soma 1 no último número), sem repetir uma existente.
 function nextTag(last:string|null,existing:string[]){
   const bump=(t:string)=>{const m=/(\d+)(?!.*\d)/.exec(t);if(!m)return t+'.1';return t.slice(0,m.index)+String(Number(m[1])+1).padStart(m[1].length,'0')+t.slice(m.index+m[1].length);};
@@ -438,6 +439,10 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   async function runMerge(){const dest=preview?.into||into||s?.branch||'';const r=await action('merge',{branch:target,into:into||undefined},t('{branch} integrada em {into}.',{branch:target,into:dest}));if(r){setDialog(null);afterMerge(r,r.output?.message||(r.output?.fastForward?t('{into} avançou até {branch} (fast-forward).',{branch:target,into:dest}):t('{branch} integrada em {into}.',{branch:target,into:dest}))+(preview?.intoRemote?' '+t('Faça Push para publicar.'):''));}}
   async function runPull(){const r=await action('pull',{mode:pullMode},t('Branch atualizada.'));if(r){setDialog(null);afterMerge(r,t('Branch atualizada.'));}}
   async function runPush(){if(await action('push',{},t('Push concluído.'))){actions.reload();setDialog(null);}}
+  // Publicou mas o push falhou (ou ligaram um remoto por fora): segue no diálogo de Push comum, com o erro.
+  useEffect(()=>{if(dialog==='publish'&&s?.remotes.length)setDialog('push');},[dialog,s?.remotes.length]);
+  // Sem remoto, o Push abre a publicação no GitHub: cria o projeto, liga como origin e envia a branch.
+  async function runPublish(input:PublishInput){if(await action('publish/github',input,t('Publicado no GitHub.'))){actions.reload();setDialog(null);}}
   async function runBranch(e:React.FormEvent){e.preventDefault();const from=branchFrom==='selected'&&shownCommit?shownCommit.sha:undefined;if(await action('branch',{name:branchName,from,checkout:branchCheckout},t('Branch {name} criada.',{name:branchName.trim()}))){setDialog(null);setSelected('');}}
   async function resolve(path:string,side:'ours'|'theirs'|'mark'|'content',content?:string){const ok=await action('resolve',{path,side,content},side==='mark'||side==='content'?t('{path} resolvido.',{path}):side==='ours'?t('Mantida a sua versão.'):t('Mantida a versão recebida.'));if(ok){const next=conflicts.find(f=>f.path!==path);setChoice(next?{path:next.path,staged:false,conflicted:true}:{path,staged:true});}}
 
@@ -726,7 +731,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
           <span className="grow"/>
           <div className="actions-pill" role="toolbar" aria-label={t('Ações do repositório')}>
             {act(<ArrowDownToLine size={15}/>,'Pull',openPull,{badge:s.behind,disabled:!s.remotes.length,title:s.upstream?t('Trazer commits de {upstream}',{upstream:s.upstream}):t('A branch não acompanha um remoto')})}
-            {act(<ArrowUpToLine size={15}/>,'Push',()=>setDialog('push'),{badge:s.ahead,disabled:!s.remotes.length||!s.branch,title:t('Enviar commits ao remoto')})}
+            {act(<ArrowUpToLine size={15}/>,'Push',()=>setDialog(s.remotes.length?'push':'publish'),{badge:s.ahead,disabled:!s.branch,title:s.remotes.length?t('Enviar commits ao remoto'):t('Sem remoto: publicar no GitHub')})}
             {act(<RefreshCw size={15} className={busy==='fetch'||(autoFetching&&!busy)?'spinning':''}/>,'Fetch',()=>action('fetch',{},t('Referências remotas atualizadas.')),{disabled:!s.remotes.length,title:t('Buscar novidades do remoto (git fetch --prune)')})}
             <span className="act-sep"/>
             {act(<GitBranchPlus size={15}/>,t('Branch'),()=>openBranch(false),{disabled:!s.head,iconOnly:true,title:t('Nova branch')})}
@@ -823,6 +828,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
         <pre className="cmd">{preview?.inPlace?`git update-ref refs/heads/${preview.into} ${target}`:ffOk?`git merge --ff-only ${target}`:`${preview?.needsCheckout?`git switch ${preview.into}\n`:''}git merge --no-edit ${target}`}</pre>
         <div className="modal-actions"><button className="btn ghost" onClick={()=>setDialog(null)} disabled={!!busy}>{t('Cancelar')}</button><button className="btn primary" disabled={!!busy||!target||!preview||!!previewError||(s.files.some(f=>!f.untracked)&&!ffOk)||preview.incoming===0} onClick={runMerge}>{busy==='merge'?t('Integrando…'):ffOk?<><FastForward size={13}/>Fast-forward</>:(preview?.hasConflicts||preview?.conflicts.length)?t('Fazer merge e resolver conflitos'):t('Fazer merge')}</button></div></>}
       {dialog==='push'&&<><h2 id="dialog-title"><ArrowUpToLine size={17}/>{tx('Push de <hl>{branch}</hl>',{branch:s.branch},{hl:c=><span className="hl">{c}</span>})}</h2><p className="modal-text">{!s.upstream?t('A branch ainda não existe no remoto. Ela será criada e passará a ser acompanhada (upstream).'):s.ahead?(s.ahead===1?t('{n} commit será enviado para {upstream}.',{n:1,upstream:s.upstream}):t('{n} commits serão enviados para {upstream}.',{n:s.ahead,upstream:s.upstream})):t('Nenhum commit local novo em relação a {upstream} (desde o último fetch).',{upstream:s.upstream})}</p>{s.behind>0&&<div className="inline-error">{s.behind===1?t('O remoto tem {n} commit que você não tem. Faça pull primeiro.',{n:1}):t('O remoto tem {n} commits que você não tem. Faça pull primeiro.',{n:s.behind})}</div>}<pre className="cmd">{pushCmd}</pre><p className="muted small">{t('Usa a autenticação Git/SSH já configurada no computador. Nunca faz force push.')}</p><div className="modal-actions"><button className="btn ghost" onClick={()=>setDialog(null)} disabled={!!busy}>{t('Cancelar')}</button><button className="btn primary" data-autofocus disabled={!!busy||s.behind>0} onClick={runPush}>{busy==='push'?t('Enviando…'):'Push'}</button></div></>}
+      {dialog==='publish'&&<PublishGitHub root={root} branch={s.branch} hasCommits={!!s.head} busy={busy==='publish/github'} onPublish={runPublish} onCancel={()=>setDialog(null)} onSettings={()=>{setDialog(null);onSettings('ai');}}/>}
       {dialog==='pull'&&<><h2 id="dialog-title"><ArrowDownToLine size={17}/>{tx('Pull em <hl>{branch}</hl>',{branch:s.branch},{hl:c=><span className="hl">{c}</span>})}</h2><p className="modal-text">{!s.upstream?t('Esta branch não acompanha um remoto. Faça push primeiro.'):s.ahead&&s.behind?t('Históricos divergentes: {ahead} commits locais e {behind} remotos. É preciso um merge.',{ahead:s.ahead,behind:s.behind}):s.behind?(s.behind===1?t('{n} commit remoto para trazer de {upstream}.',{n:1,upstream:s.upstream}):t('{n} commits remotos para trazer de {upstream}.',{n:s.behind,upstream:s.upstream})):t('Nada novo conhecido em {upstream}. O pull também consulta o remoto.',{upstream:s.upstream})}</p>
         <label className="radio"><input type="radio" checked={pullMode==='ff'} onChange={()=>setPullMode('ff')}/><span><b>{t('Somente fast-forward')}</b> <span className="muted">{t('— seguro, falha se houver divergência')}</span></span></label>
         <label className="radio"><input type="radio" checked={pullMode==='merge'} onChange={()=>setPullMode('merge')}/><span><b>{t('Pull com merge')}</b> <span className="muted">{t('— integra commits divergentes; pode gerar conflitos')}</span></span></label>
@@ -869,6 +875,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
         <p>{tx('<b>Botão direito</b> numa branch, tag ou commit abre o menu: criar tag (já sugere o próximo número), push de tag e apagar branch ou tag, local ou no remoto.')}</p>
         <p>{tx('<b>Stash:</b> <b>Stash</b> (na barra de ações acima do grafo ou no painel de alterações) guarda as alterações e limpa o WIP. Os stashes ficam na lateral: clique num deles para ver os arquivos e as opções (<b>Pop</b>, <b>Aplicar</b>, <b>Branch</b>, <b>Apagar</b>). <b>Pop</b>, ao lado do Stash, traz de volta o mais recente. Se der conflito, o stash continua guardado.')}</p>
         <p>{tx('<b>Pull / Push / Fetch:</b> usam a autenticação Git já configurada. Com o GitHub conectado no GitBriar, remotos <code>https://github.com</code> usam essa conta. Nunca há force push.')}</p>
+        <p>{tx('<b>Publicar:</b> num repositório que só existe neste computador (sem remoto), o <b>Push</b> abre a publicação no GitHub: escolha a conta, o nome e a visibilidade — ou peça para a IA local preencher — e o GitBriar cria o projeto, liga como <code>origin</code> e envia a branch.')}</p>
         <p>{tx('<b>Clonar:</b> no <b>+</b> da barra de abas (<kbd>Ctrl</kbd>+<kbd>T</kbd>), escolha <b>Clonar</b>. Cole a URL, ou entre com o GitHub (pelo navegador, pelo GitHub CLI ou com um token) e escolha na lista. O clone abre numa aba nova.')}</p>
         <p>{tx('<b>Configurar Git e GitHub:</b> na tela inicial, instala o Git se faltar, conecta a conta do GitHub e define o nome e o e-mail dos commits.')}</p>
         <p>{tx('<kbd>/</kbd> busca · <kbd>↑</kbd><kbd>↓</kbd> navegam · <kbd>esc</kbd> fecha.')}</p></div></>}

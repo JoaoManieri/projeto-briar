@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 import {readFile,writeFile,mkdir,realpath} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {homedir} from 'node:os';
-import {GitRepository,GitError} from './git.mjs';
+import {GitRepository,GitError,reply} from './git.mjs';
 import {CloneJobs} from './clone.mjs';
 import {ghCliToken,ghCliProtocol,githubUser,githubRepos,githubEmails,validToken,DeviceLogin} from './github.mjs';
 import {findGit,installPlan,gitIdentity,setGitIdentity,GitInstaller} from './setup.mjs';
@@ -17,6 +17,7 @@ import {locateInExplorer} from './explorer.mjs';
 import {langOf,errorText,msg,tr} from './i18n.mjs';
 import {LocalAI} from './smart-commit/ai/manager.mjs';
 import {SmartCommit} from './smart-commit/index.mjs';
+import {checkPublish,createGitHubRepo,githubOwners,repoContext,ruleSuggestion,aiSuggestion} from './publish.mjs';
 const project=path.resolve(fileURLToPath(new URL('../',import.meta.url)));
 const RADAR_ACTIONS=new Set(['commit','switch','pull','push','branch','branch-delete','merge','fast-forward','merge-abort','stash-branch']);
 // Vários repositórios abertos ao mesmo tempo (abas). Cada pedido da interface diz qual aba é
@@ -30,7 +31,8 @@ const RADAR_ACTIONS=new Set(['commit','switch','pull','push','branch','branch-de
 // oauth (testes): opções do DeviceLogin, como {base, clientId, unit}.
 // aiDir: pasta dos modelos e do runtime da IA local (padrão: local-ai/ ao lado do settings.json).
 // aiOptions (testes): {fetchImpl, hardware} repassados ao LocalAI.
-export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,persist=true,configPath,distPath,secrets,oauth,fileManager,actionsOptions,aiDir,aiOptions}={}){
+// publishOptions (testes): {api, fetcher} da API do GitHub usada para criar repositórios.
+export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,persist=true,configPath,distPath,secrets,oauth,fileManager,actionsOptions,aiDir,aiOptions,publishOptions}={}){
  const config=configPath||path.join(project,'.pindorama','settings.json');
  // initialError: {path, error} do primeiro repositório salvo que não abriu (sai traduzido em startError).
  const open=new Map();let active=null,recent=[],initialError=null;
@@ -169,6 +171,16 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
      if(!radar)throw new GitError('Essa aba não está mais aberta.',404);
      return send(res,200,radar.view());
     }
+    // Publicar no GitHub (repositório sem remoto): contas onde dá para criar, sugestão de nome e descrição
+    // por regra e se há IA local pronta para sugerir.
+    if(url.pathname==='/api/publish/github'&&req.method==='GET'){
+     if(!repo)throw key?new GitError('Essa aba não está mais aberta.',404):new GitError('Abra um clone local primeiro.');
+     const [token,ctx,ai]=await Promise.all([githubToken(),repoContext(repo),localAI.ready().catch(()=>false)]);
+     const base={suggestion:ruleSuggestion(ctx),ai,protocol:github?.source==='gh'&&await ghCliProtocol()==='ssh'?'ssh':'https'};
+     if(!token)return send(res,200,{...base,connected:false,owners:[]});
+     const user=await githubUserFor(token);
+     return send(res,200,{...base,connected:true,owners:await githubOwners(token,user,publishOptions)});
+    }
     if(url.pathname==='/api/local-ai'&&req.method==='GET')return send(res,200,await localAI.view());
     if(url.pathname==='/api/local-ai/settings'&&req.method==='GET')return send(res,200,localAI.settings);
     if(url.pathname==='/api/smart-commit/progress'&&req.method==='GET'){if(!repo)throw new GitError('Essa aba não está mais aberta.',404);return send(res,200,smartCommit.progress(repo.root));}
@@ -258,6 +270,33 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
     if(url.pathname==='/api/actions/job-log'){
      const controller=new AbortController(),abort=()=>controller.abort();res.once('close',abort);
      try{return send(res,200,await actionMonitor.jobLog(input,controller.signal));}finally{res.off('close',abort);}
+    }
+    if(url.pathname==='/api/publish/suggest'){
+     const controller=new AbortController(),abort=()=>controller.abort(new Error('cancelled'));res.once('close',abort);
+     try{return send(res,200,await aiSuggestion(repo,localAI,{lang,signal:controller.signal}));}
+     catch(e){if(!controller.signal.aborted&&e?.code&&!(e instanceof GitError))throw new GitError('A IA local não conseguiu sugerir ({code}).',500,{code:String(e.code).slice(0,60)});throw e;}
+     finally{res.off('close',abort);}
+    }
+    // Cria o repositório no GitHub, liga como origin e envia a branch atual (com upstream). Sem commits,
+    // só cria e liga: o push fica para depois do primeiro commit.
+    if(url.pathname==='/api/publish/github'){
+     const token=await githubToken();if(!token)throw new GitError('Conecte o GitHub primeiro.',401);
+     const data=checkPublish(input);
+     const before=await repo.status(lang);
+     if(before.remotes.length)throw new GitError('Este repositório já tem remoto configurado. Use o Push.',409);
+     const user=await githubUserFor(token);
+     const created=await createGitHubRepo(token,{...data,user:user.login},publishOptions);
+     ghCache.repos=null;
+     try{await repo.addRemote('origin',input.protocol==='ssh'?created.ssh:created.https);}
+     finally{radar.schedule();}
+     const done=extra=>send(res,200,{ok:true,output:{...extra,url:created.htmlUrl,fullName:created.fullName}});
+     if(!before.head||!before.branch)return done(localized(reply(msg('{name} criado no GitHub e ligado como origin. Faça o primeiro commit e depois o Push.'),{name:created.fullName}),lang));
+     let out;
+     try{out=await repo.push();}
+     catch(e){throw new GitError('{name} foi criado no GitHub e ligado como origin, mas o push falhou. Tente de novo pelo botão Push.\n\n{output}',409,{name:created.fullName,output:e.message});}
+     finally{radar.schedule();}
+     if(out?.pushed&&actionMonitors.get(repo.root)===actionMonitor)void actionMonitor.pushed(out.pushed);
+     return done(localized(reply(msg('Publicado em {name}.'),{name:created.fullName}),lang));
     }
     if(url.pathname==='/api/explorer')return send(res,200,await locateInExplorer(repo.root,input,fileManager));
     // Smart Commit: analisar não mexe no repositório; executar cria só os commits aprovados.
