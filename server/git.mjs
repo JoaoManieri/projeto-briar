@@ -18,11 +18,14 @@ export function reply(text,vars,extra){const out={...extra,message:fill(text,var
 export function withConfig(env,pairs){const n=Number(env.GIT_CONFIG_COUNT)||0;const next={...env,GIT_CONFIG_COUNT:String(n+pairs.length)};pairs.forEach(([k,v],i)=>{next[`GIT_CONFIG_KEY_${n+i}`]=k;next[`GIT_CONFIG_VALUE_${n+i}`]=v;});return next;}
 // Token do GitHub como cabeçalho HTTP, só para https://github.com/ (nunca na URL nem em disco).
 export const withGitHubToken=(env,token)=>withConfig(env,[['http.https://github.com/.extraheader',`AUTHORIZATION: basic ${Buffer.from('x-access-token:'+token).toString('base64')}`]]);
+// Token do GitLab, só para https://<servidor do GitLab conectado>/ (usuário oauth2: vale para token pessoal e OAuth).
+export const withGitLabToken=(env,host,token)=>withConfig(env,[[`http.https://${host}/.extraheader`,`AUTHORIZATION: basic ${Buffer.from('oauth2:'+token).toString('base64')}`]]);
 const NETWORK=new Set(['fetch','pull','push','ls-remote']);
 export class GitRepository {
  // githubToken (opcional): async ()=>token|null. Com ele, comandos de rede autenticam em https://github.com/
  // com a conta conectada no Briar; remotos SSH e de outros servidores seguem com a autenticação do sistema.
- constructor(root){this.root=root;this.lastFetch=null;this.audit=[];this.tail=Promise.resolve();this.auto={running:null,failedAt:0,error:null};this.githubToken=null;}
+ // gitlabAuth (opcional): async ()=>({host, token})|null, o mesmo para https://<servidor do GitLab>/.
+ constructor(root){this.root=root;this.lastFetch=null;this.audit=[];this.tail=Promise.resolve();this.auto={running:null,failedAt:0,error:null};this.githubToken=null;this.gitlabAuth=null;}
  static async open(input){
   if(typeof input!=='string'||!input.trim()||input.includes('\0'))throw new GitError('Informe o caminho de um clone Git local.');
   let root;try{root=await realpath(path.resolve(input==='~'?homedir():input.startsWith('~/')?path.join(homedir(),input.slice(2)):input));}catch{throw new GitError('A pasta não existe ou não pode ser lida.');}
@@ -37,8 +40,11 @@ export class GitRepository {
  }
  async envFor(args,extra={}){
   const env={...process.env,GIT_TERMINAL_PROMPT:'0',GIT_PAGER:'cat',LC_ALL:'C',...extra};
-  const token=NETWORK.has(args[0])&&this.githubToken?await this.githubToken():null;
-  return token?withGitHubToken(env,token):env;
+  const network=NETWORK.has(args[0]);
+  const token=network&&this.githubToken?await this.githubToken():null;
+  const gitlab=network&&this.gitlabAuth?await this.gitlabAuth():null;
+  const out=token?withGitHubToken(env,token):env;
+  return gitlab?.token&&gitlab.host?withGitLabToken(out,gitlab.host,gitlab.token):out;
  }
  record(command,output,success){this.audit.unshift({command,output:output.slice(0,12000),success,date:new Date().toISOString()});this.audit=this.audit.slice(0,20);}
  mutate(fn){const result=this.tail.then(fn);this.tail=result.catch(()=>{});return result;}

@@ -7,7 +7,7 @@ import {stat,readdir} from 'node:fs/promises';
 import path from 'node:path';
 import {homedir} from 'node:os';
 import {randomUUID} from 'node:crypto';
-import {GitError,withGitHubToken} from './git.mjs';
+import {GitError,withGitHubToken,withGitLabToken} from './git.mjs';
 import {msg,tr,errorText} from './i18n.mjs';
 
 export const expandHome=p=>p==='~'?homedir():/^~[\\/]/.test(p)?path.join(homedir(),p.slice(2)):p;
@@ -44,7 +44,7 @@ async function checkParent(input){
 // Erros comuns do Git explicados para a pessoa; a saída original vem logo abaixo (detail, sem tradução).
 function explain(log){
  const out=log.replace(/\r/g,'\n').split('\n').map(l=>l.trim()).filter(l=>l&&!/^(?:remote: )?(?:Counting|Compressing|Receiving|Resolving|Enumerating|Total|Updating files)/.test(l)).slice(-12).join('\n');
- const hint=/could not read Username|terminal prompts disabled|Authentication failed|invalid username or password/i.test(log)?msg('O servidor pediu login. Entre com o GitHub no GitBriar (aba GitHub), configure a autenticação HTTPS do Git (por exemplo, gh auth setup-git) ou use a URL SSH.')
+ const hint=/could not read Username|terminal prompts disabled|Authentication failed|invalid username or password/i.test(log)?msg('O servidor pediu login. Conecte o GitHub ou o GitLab no GitBriar, configure a autenticação HTTPS do Git (por exemplo, gh auth setup-git) ou use a URL SSH.')
   :/Permission denied \(publickey/i.test(log)?msg('A chave SSH foi recusada. Verifique se ela está cadastrada na sua conta (ssh -T git@github.com) ou use a URL HTTPS.')
   :/Host key verification failed/i.test(log)?msg('O SSH ainda não conhece esse servidor. Rode uma vez no terminal, por exemplo ssh -T git@github.com, e confirme.')
   :/Repository not found|does not appear to be a git repository|not found/i.test(log)?msg('Repositório não encontrado, ou sua conta não tem acesso a ele.')
@@ -60,7 +60,8 @@ const jobError=(e,lang)=>e?errorText(e,lang)+(e.detail?'\n\n'+e.detail:''):null;
 export class CloneJobs{
  constructor(){this.jobs=new Map();}
  // token: só usado para https://github.com/…, via cabeçalho HTTP no ambiente do processo (nunca na URL).
- async start({url,parent,name,token}={},onDone,lang){
+ // gitlab: {host, token} da conta do GitLab, só para https://<host>/….
+ async start({url,parent,name,token,gitlab}={},onDone,lang){
   const source=parseCloneUrl(url);
   const dir=await checkParent(parent);
   const folder=checkName(name||repoName(source));
@@ -71,6 +72,7 @@ export class CloneJobs{
   const job={id,url:source,dest,parent:dir,phase:msg('Conectando…'),percent:null,detail:'',done:false,error:null,root:null};
   let env={...process.env,GIT_TERMINAL_PROMPT:'0',LC_ALL:'C',GIT_ALLOW_PROTOCOL:'https:http:ssh:git:file'};
   if(token&&/^https:\/\/github\.com\//i.test(source))env=withGitHubToken(env,token);
+  if(gitlab?.token&&gitlab.host&&source.toLowerCase().startsWith(`https://${gitlab.host}/`))env=withGitLabToken(env,gitlab.host,gitlab.token);
   let log='',cancelled=false;
   const child=spawn('git',['clone','--progress','--',source,dest],{cwd:dir,env,stdio:['ignore','pipe','pipe'],windowsHide:true});
   const progress=chunk=>{
