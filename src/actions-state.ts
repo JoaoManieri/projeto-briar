@@ -1,5 +1,6 @@
 // Shared commit/run identity rules, independent of UI rendering and request timing.
-export type Run={repository:string;id:number;attempt:number;workflow:string;branch:string;sha:string;event:string;status:string;conclusion:string|null;created:string;started:string|null;updated:string;url:string|null;actor?:string|null};
+// provider: de onde veio (sem ele, GitHub). site: endereço do deploy da Vercel. error: motivo da falha do deploy.
+export type Run={provider?:'github'|'gitlab'|'vercel';site?:string|null;error?:string|null;repository:string;id:number|string;attempt:number;workflow:string;branch:string;sha:string;event:string;status:string;conclusion:string|null;created:string;started:string|null;updated:string;url:string|null;actor?:string|null};
 export const runKey=(r:Run)=>`${r.repository}/${r.id}/${r.attempt}`;
 export function runsForCommit(runs:Run[],repository:string|null,sha:string){return runs.filter(r=>r.repository===repository&&r.sha===sha);}
 export function latestAttempts(runs:Run[]){
@@ -8,11 +9,13 @@ export function latestAttempts(runs:Run[]){
  return [...latest.values()];
 }
 
+const compareIds=(a:number|string,b:number|string)=>typeof a==='number'&&typeof b==='number'?a-b:String(a).localeCompare(String(b));
+
 export type ProgressWatch={repository:string;ref:string;sha:string;until:number;waiting:boolean};
 // An overlay may keep following the last pushed commit while local work advances. Always expose its SHA.
 export function progressContext(runs:Run[],repository:string|null,head:string|null,branch:string|null,watches:ProgressWatch[],now=Date.now()){
  const available=latestAttempts(runs.filter(run=>run.repository===repository));
- const newest=(items:Run[])=>items.sort((a,b)=>Date.parse(b.created)-Date.parse(a.created)||b.id-a.id);
+ const newest=(items:Run[])=>items.sort((a,b)=>Date.parse(b.created)-Date.parse(a.created)||compareIds(b.id,a.id));
  const headRuns=available.filter(run=>run.sha===head);
  const watched=watches.filter(w=>w.repository===repository&&(w.sha===head||w.ref==='refs/heads/'+branch)).sort((a,b)=>b.until-a.until);
  const pending=watched.find(w=>w.waiting&&now<w.until);

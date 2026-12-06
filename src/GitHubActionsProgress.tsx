@@ -1,6 +1,6 @@
 import {useEffect,useId,useMemo,useState} from 'react';
-import {CheckCircle2,ChevronDown,ChevronUp,Clock,ExternalLink,GitCommitHorizontal,LoaderCircle,MinusCircle,TriangleAlert,XCircle} from 'lucide-react';
-import {type Actions} from './GitHubActions';
+import {CheckCircle2,ChevronDown,ChevronUp,Clock,ExternalLink,GitCommitHorizontal,Globe,LoaderCircle,MinusCircle,TriangleAlert,XCircle} from 'lucide-react';
+import {openIn,type Actions,type Provider} from './GitHubActions';
 import {useActionsJobs,type Job} from './actions-jobs';
 import {canShowProgress,currentStep,failed,focusJob,formatDuration,itemElapsed,jobFraction,progressContext,runElapsed,runHistory,runKey,type Run} from './actions-state';
 import {api} from './api';
@@ -32,7 +32,7 @@ function ago(iso:string,now:number){
  for(const [unit,n] of [['day',86400],['hour',3600],['minute',60]] as [Intl.RelativeTimeFormatUnit,number][])if(Math.abs(s)>=n)return relativeFormat().format(Math.round(s/n),unit);
  return relativeFormat().format(0,'minute');
 }
-const EVENTS:Record<string,string>={push:'push',pull_request:'pull request',workflow_dispatch:msg('manual'),schedule:msg('agendado'),release:'release'};
+const EVENTS:Record<string,string>={push:'push',pull_request:'pull request',workflow_dispatch:msg('manual'),schedule:msg('agendado'),release:'release',merge_request_event:'merge request',web:msg('manual'),production:msg('produção'),preview:'preview'};
 
 // Log do job que falhou: um pedido por job concluído (o servidor também guarda em cache).
 type LogLine={text:string;kind:'error'|'warning'|'dim'|'normal'};
@@ -88,19 +88,19 @@ export default function GitHubActionsProgress({root,actions,head,branch,active,o
  // Sem execução ainda: espera depois do push, com contagem regressiva até desistir.
  if(!run){
   const left=context.until?Math.max(0,Math.ceil((context.until-now)/1000)):null;
-  return <section className="actions-progress is-collapsed" aria-label={t('Progresso do GitHub Actions')}>
+  return <section className="actions-progress is-collapsed" aria-label={t('Progresso do CI/CD')}>
    <div className="ap-head">
     <StateIcon tone={stale?'neutral':'waiting'} size={18}/>
-    <span className="ap-title"><b>{stale?t('Status indisponível'):context.waiting?t('Aguardando o GitHub'):t('Nenhuma execução encontrada')}</b><span className="mono">{branch||view.branch||'—'} · {t('push de {sha}',{sha:sha8})}</span></span>
+    <span className="ap-title"><b>{stale?t('Status indisponível'):context.waiting?(view.provider==='gitlab'&&view.hasPipelines!==false?t('Aguardando o GitLab'):view.hasPipelines===false&&view.deploys?.length?t('Aguardando a Vercel'):t('Aguardando o GitHub')):t('Nenhuma execução encontrada')}</b><span className="mono">{branch||view.branch||'—'} · {t('push de {sha}',{sha:sha8})}</span></span>
     <span className="ap-wait-bar" aria-hidden/>
-    {context.waiting&&left!=null&&<><span className="ap-muted ap-wide">{t('nenhum workflow iniciou ainda · desiste em')}</span><span className="mono ap-count">{Math.floor(left/60)}:{String(left%60).padStart(2,'0')}</span></>}
+    {context.waiting&&left!=null&&<><span className="ap-muted ap-wide">{view.provider==='github'&&view.hasPipelines!==false?t('nenhum workflow iniciou ainda · desiste em'):t('nada começou ainda · desiste em')}</span><span className="mono ap-count">{Math.floor(left/60)}:{String(left%60).padStart(2,'0')}</span></>}
    </div>
   </section>;
  }
 
  const segments=total?jobs.jobs.map(job=>{const k=toneOf(job);return <span key={job.id} className={`ap-seg ${k}`} title={job.name}>{k==='running'&&<span style={{width:`${Math.max(8,jobFraction(job)*100)}%`}}/>}</span>;}):<span className={`ap-seg ${tone}`}>{tone==='running'&&<span style={{width:'30%'}}/>}</span>;
 
- return <section className={`actions-progress ${collapsed?'is-collapsed':''} tone-${tone}`} aria-label={t('Progresso do GitHub Actions')}>
+ return <section className={`actions-progress ${collapsed?'is-collapsed':''} tone-${tone}`} aria-label={t('Progresso do CI/CD')}>
   <div className="ap-head">
    <StateIcon tone={tone} size={18}/>
    <span className="ap-title"><b className={tone}>{run.workflow} · {runLabel(run)}</b><span className="mono">{run.branch||branch||'—'} · {sha8}</span></span>
@@ -120,9 +120,10 @@ export default function GitHubActionsProgress({root,actions,head,branch,active,o
      {context.runs.map(item=><button key={runKey(item)} aria-pressed={runKey(item)===runKey(run)} onClick={()=>setSelected(runKey(item))} title={`${item.workflow} · ${t('Tentativa {n}',{n:item.attempt})}`}><StateIcon tone={toneOf(item)} size={14}/>{item.workflow}<span className="mono ap-faint">{formatDuration(runElapsed(item,now))}</span></button>)}
     </div>
     <span className="grow"/>
-    <span className="ap-meta"><GitCommitHorizontal size={14}/><span className="mono">{sha8}</span>· {run.actor?t('{event} por {actor}',{event:(EVENTS[run.event]?t(EVENTS[run.event]):run.event||t('execução')),actor:run.actor}):(EVENTS[run.event]?t(EVENTS[run.event]):run.event||t('execução'))} · {t('tentativa {n}',{n:run.attempt})}</span>
+    <span className="ap-meta"><GitCommitHorizontal size={14}/><span className="mono">{sha8}</span>· {run.actor?t('{event} por {actor}',{event:(EVENTS[run.event]?t(EVENTS[run.event]):run.event||t('execução')),actor:run.actor}):(EVENTS[run.event]?t(EVENTS[run.event]):run.event||t('execução'))} {(!run.provider||run.provider==='github')&&<>· {t('tentativa {n}',{n:run.attempt})}</>}</span>
     <button className="ap-btn" onClick={open}>{t('Ver execução')}</button>
-    {run.url&&<a className="ap-btn icon" href={run.url} target="_blank" rel="noreferrer" title={t('Abrir no GitHub')} aria-label={t('Abrir no GitHub')}><ExternalLink size={14}/></a>}
+    {run.site&&<a className="ap-btn icon" href={run.site} target="_blank" rel="noreferrer" title={t('Abrir o site')} aria-label={t('Abrir o site')}><Globe size={14}/></a>}
+    {run.url&&<a className="ap-btn icon" href={run.url} target="_blank" rel="noreferrer" title={openIn(run.provider)} aria-label={openIn(run.provider)}><ExternalLink size={14}/></a>}
    </div>
 
    {stale&&<p className="ap-warning" role="status"><TriangleAlert size={12}/>{stale}{jobs.loaded?' · '+t('Resultados desatualizados'):''}<button className="btn ghost xs" onClick={jobs.refresh} disabled={jobs.loading}>{t('Tentar novamente')}</button></p>}
@@ -130,7 +131,7 @@ export default function GitHubActionsProgress({root,actions,head,branch,active,o
    <Summary run={run} jobs={jobs.jobs} history={history} ms={ms} now={now}/>
 
    {total>0&&focus?<div className="ap-grid">
-    <JobCard job={focus} now={now} log={log}/>
+    <JobCard job={focus} now={now} log={log} provider={run.provider||'github'}/>
     <div className="ap-card ap-jobs">
      <div className="ap-jobs-head"><span>{t('Jobs')}</span><span className="ap-faint">{t('passos · duração')}</span></div>
      {jobs.jobs.map(job=>{const steps=job.steps.length,ok=job.steps.filter(s=>s.status==='completed').length,sel=job.id===focus.id;
@@ -142,7 +143,7 @@ export default function GitHubActionsProgress({root,actions,head,branch,active,o
     </div>
    </div>
    :jobs.loading?<p className="ap-message" role="status"><LoaderCircle size={13} className="spinning"/>{t('Carregando estágios…')}</p>
-   :!stale&&<p className="ap-message">{t('Os estágios aparecem quando o GitHub disponibilizar os jobs.')}</p>}
+   :!stale&&<p className="ap-message">{!run.provider||run.provider==='github'?t('Os estágios aparecem quando o GitHub disponibilizar os jobs.'):t('Os jobs aparecem quando o serviço disponibilizar.')}</p>}
   </div>}
  </section>;
 }
@@ -185,22 +186,25 @@ function Summary({run,jobs,history,ms,now}:{run:Run;jobs:Job[];history:ReturnTyp
  </div>;
 }
 
-function JobCard({job,now,log}:{job:Job;now:number;log:LogState}){
+// Jobs do GitLab e o build da Vercel não têm passos: o log do que falhou aparece direto no card.
+function JobCard({job,now,log,provider}:{job:Job;now:number;log:LogState;provider:Provider}){
  const step=currentStep(job.steps),idx=step?job.steps.indexOf(step)+1:0,n=job.steps.length,bad=failed(job),running=job.status==='in_progress';
  const title=bad&&step?t('{job} falhou em “{step}”',{job:job.name,step:step.name}):job.name;
  const sub=bad?(step?t('Passo {i} de {n} · após {d}',{i:idx,n,d:formatDuration(itemElapsed(job,now))}):t('Falhou após {d}',{d:formatDuration(itemElapsed(job,now))}))
   :running?(step?t('Passo {i} de {n} · {d} rodando',{i:idx,n,d:formatDuration(itemElapsed(job,now))}):t('{d} rodando',{d:formatDuration(itemElapsed(job,now))}))
-  :job.status==='completed'?t('{n} passos · {d}',{n,d:formatDuration(itemElapsed(job,now))}):t('Na fila');
+  :job.status==='completed'?(n?t('{n} passos · {d}',{n,d:formatDuration(itemElapsed(job,now))}):t('Duração: {duration}',{duration:formatDuration(itemElapsed(job,now))})):t('Na fila');
+ const logView=log.loading?<p className="ap-message"><LoaderCircle size={13} className="spinning"/>{t('Lendo o log…')}</p>
+  :log.error?<p className="ap-message">{t('Não foi possível ler o log: {error}',{error:log.error})}</p>
+  :log.lines.length>0&&<div className="ap-log" role="log" aria-label={t('Últimas linhas do log')}>{log.lines.map((l,i)=><div key={i} className={l.kind}>{l.text}</div>)}</div>;
+ const where=provider==='gitlab'?{full:t('Log completo no GitLab'),live:t('Ver ao vivo no GitLab')}:provider==='vercel'?{full:t('Log completo na Vercel'),live:t('Ver ao vivo na Vercel')}:{full:t('Log completo no GitHub'),live:t('Ver ao vivo no GitHub')};
  return <div className={`ap-card ap-job ${bad?'bad':''}`}>
   <div className="ap-job-head"><StateIcon tone={toneOf(job)} size={18}/><span className="ap-title"><b>{title}</b><span>{sub}</span></span>
-   {job.url&&<a className={`ap-btn ${bad?'danger':''}`} href={job.url} target="_blank" rel="noreferrer"><ExternalLink size={14}/>{bad?t('Log completo no GitHub'):running?t('Ver ao vivo no GitHub'):t('Abrir no GitHub')}</a>}</div>
+   {job.url&&<a className={`ap-btn ${bad?'danger':''}`} href={job.url} target="_blank" rel="noreferrer"><ExternalLink size={14}/>{bad?where.full:running?where.live:openIn(provider)}</a>}</div>
   {n>0?<ol className="ap-steps" aria-label={t('Passos do job {job}',{job:job.name})}>
    {job.steps.map(s=>{const k=toneOf(s),cur=s===step;return [
     <li key={s.number} className={`${cur?'cur '+k:''} ${k==='queued'||k==='neutral'?'dim':''}`}><StateIcon tone={k} size={14}/><span className="ap-step-name">{s.name}</span>{s.started&&<span className="mono ap-muted">{formatDuration(itemElapsed(s,now))}</span>}</li>,
-    cur&&bad?<li key={s.number+'log'} className="ap-log-row">{log.loading?<p className="ap-message"><LoaderCircle size={13} className="spinning"/>{t('Lendo o log…')}</p>
-     :log.error?<p className="ap-message">{t('Não foi possível ler o log: {error}',{error:log.error})}</p>
-     :log.lines.length>0&&<div className="ap-log" role="log" aria-label={t('Últimas linhas do log')}>{log.lines.map((l,i)=><div key={i} className={l.kind}>{l.text}</div>)}</div>}</li>:null];})}
-  </ol>:<p className="ap-message">{t('O GitHub ainda não informou os passos deste job.')}</p>}
+    cur&&bad?<li key={s.number+'log'} className="ap-log-row">{logView}</li>:null];})}
+  </ol>:bad?<div className="ap-log-row">{logView}</div>:provider==='github'&&<p className="ap-message">{t('O GitHub ainda não informou os passos deste job.')}</p>}
   {running&&<p className="ap-faint ap-foot">{t('Se um passo falhar, as últimas linhas do log aparecem aqui.')}</p>}
  </div>;
 }
