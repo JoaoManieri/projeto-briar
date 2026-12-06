@@ -202,6 +202,10 @@ jobs:
     needs: publish
     if: vars.MSSTORE_IDENTITY_NAME != '' && vars.MSSTORE_SUBMIT == 'true'
     runs-on: windows-latest
+    # Este job roda uma action de fora e lida com a credencial da Store: o GITHUB_TOKEN (GH_TOKEN, lá
+    # em cima) fica só com leitura dos artefatos, sem poder mexer no código nem nas Releases.
+    permissions:
+      actions: read
     defaults:
       run:
         shell: pwsh
@@ -210,7 +214,8 @@ jobs:
         with:
           name: briar-store
           path: store
-      - uses: microsoft/microsoft-store-apppublisher@v1.1
+      # Fixada pelo commit (v1.4), não pela tag: uma tag pode ser movida para outro código.
+      - uses: microsoft/microsoft-store-apppublisher@cc9910a8d59f2eb55cbb83df0a3800cf3b5300e0 # v1.4
       - env:
           MSSTORE_TENANT_ID: ${{ secrets.MSSTORE_TENANT_ID }}
           MSSTORE_SELLER_ID: ${{ secrets.MSSTORE_SELLER_ID }}
