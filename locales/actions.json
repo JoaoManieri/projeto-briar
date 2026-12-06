@@ -406,9 +406,5 @@
   "Nenhum workflow ativo neste repositório.": [
     "No active workflows in this repository.",
     "No hay workflows activos en este repositorio."
-  ],
-  "A coluna GitHub Actions aparece apenas em repositórios com workflows ativos.": [
-    "The GitHub Actions column only appears in repositories with active workflows.",
-    "La columna GitHub Actions solo aparece en repositorios con workflows activos."
   ]
 }
