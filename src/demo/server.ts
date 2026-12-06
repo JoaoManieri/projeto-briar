@@ -62,6 +62,8 @@ function setIdentity(list:[string,string][],id:{name:string;email:string}){
 }
 const workspace=()=>{const d=demo!;return {tabs:d.open.map(root=>({root,name:d.all.get(root)!.repo.name})),active:d.active,recent:[...d.all.values()].map(({repo})=>({root:repo.root,name:repo.name,open:d.open.includes(repo.root)})),cloneDir:'/home/demo/Projetos',initialError:''};};
 const githubStatus=()=>({gh:false,oauth:false,canStore:false,protocol:'https',source:null,connected:false,user:null});
+const gitlabStatus=()=>({glab:false,canStore:false,host:'gitlab.com',protocol:'https',source:null,connected:false,user:null});
+const vercelStatus=()=>({canStore:false,source:null,connected:false,user:null});
 const setupState=()=>({needed:false,done:true,git:{installed:true,version:'2.47.1'},identity:demo!.identity,plan:null,install:{running:false,phase:'',percent:null,error:null,done:false},platform:'linux'});
 
 function handle(route:string,body:any,repoKey:string|undefined,signal?:AbortSignal):unknown{
@@ -78,7 +80,10 @@ function handle(route:string,body:any,repoKey:string|undefined,signal?:AbortSign
       case 'github/device':return {state:'idle'};
       case 'github/identity':return {name:null,emails:[]};
       case 'github/repos':throw new GitError('Conecte o GitHub primeiro.',401);
-      case 'publish/github':throw unavailable();
+      case 'gitlab':return gitlabStatus();
+      case 'gitlab/repos':throw new GitError('Conecte o GitLab primeiro.',401);
+      case 'vercel':return vercelStatus();
+      case 'publish/github':case 'publish/gitlab':throw unavailable();
       case 'setup':return setupState();
       case 'prefs':return d.prefs;
       case 'git-config':{const scope=q.get('scope');if(scope==='local')return {scope,entries:entries(localConfig(needRepo().repo))};return {scope,entries:entries(d.global)};}
@@ -103,10 +108,12 @@ function handle(route:string,body:any,repoKey:string|undefined,signal?:AbortSign
     case 'workspace/activate':if(!d.open.includes(body.root))throw new GitError('Essa aba não está aberta.',404);d.active=body.root;return {ok:true,workspace:workspace()};
     case 'workspace/close':{const i=d.open.indexOf(body.root);if(i>=0){d.open.splice(i,1);if(d.active===body.root)d.active=d.open[Math.min(i,d.open.length-1)]||null;d.smart.discard(body.root);}return {ok:true,workspace:workspace()};}
     case 'workspace/forget':return {ok:true,workspace:workspace()};
-    case 'clone/start':case 'publish/github':case 'publish/suggest':case 'github/connect':case 'github/device/start':case 'setup/install-git':case 'explorer':throw unavailable();
+    case 'clone/start':case 'publish/github':case 'publish/gitlab':case 'publish/suggest':case 'github/connect':case 'gitlab/connect':case 'vercel/connect':case 'github/device/start':case 'setup/install-git':case 'explorer':throw unavailable();
     case 'clone/cancel':return {state:'idle'};
     case 'github/device/cancel':return {state:'idle'};
     case 'github/disconnect':return githubStatus();
+    case 'gitlab/disconnect':return gitlabStatus();
+    case 'vercel/disconnect':return vercelStatus();
     case 'setup/identity':{const id=checkIdentity(body);d.identity=id;setIdentity(d.global,id);for(const e of d.all.values())e.repo.me=id;return id;}
     case 'setup/done':return setupState();
     case 'prefs':d.prefs=cleanPrefs(body,d.prefs as any) as Prefs;return d.prefs;

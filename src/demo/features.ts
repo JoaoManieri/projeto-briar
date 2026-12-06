@@ -302,7 +302,7 @@ export class DemoActions{
     const runs=this.plans.filter(p=>p.start<=now).map(p=>this.run(p,now));
     for(const p of this.plans)if(p.live&&!this.announced.has(p.id)){const r=this.run(p,now);if(r.status==='completed'&&this.settings.notifications){this.announced.add(p.id);this.notices.push({seq:p.id,run:r});this.notices=this.notices.slice(-20);}}
     const listed=runs.filter(r=>!this.filter||r.branch===this.filter).sort((a,b)=>Date.parse(b.created)-Date.parse(a.created)).slice(0,50).map(r=>`${r.repository}/${r.id}/${r.attempt}`);
-    return {remotes:[{name:this.repo.remote,repository:this.repository,pushRepository:this.repository}],repository:this.repository,hasWorkflows:true,branch:current,filter:this.filter,page:1,more:false,
+    return {remotes:[{name:this.repo.remote,repository:this.repository,pushRepository:this.repository}],repository:this.repository,provider:'github',hasWorkflows:true,hasPipelines:true,deploys:[],branch:current,filter:this.filter,page:1,more:false,
       settings:this.settings,runs,watches:this.watches.map(w=>({...w,waiting:w.waiting&&now<w.until})),notices:this.notices,listed,checked:iso(now),
       following:runs.some(r=>r.status!=='completed'),busy:false,error:null};
   }
