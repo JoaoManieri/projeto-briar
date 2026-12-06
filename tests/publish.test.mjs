@@ -6,7 +6,7 @@ import {promisify} from 'node:util';
 import os from 'node:os';
 import path from 'node:path';
 import {GitRepository} from '../server/git.mjs';
-import {cleanRepoName,cleanDescription,checkPublish,createGitHubRepo,githubWrite,repoContext,ruleSuggestion,parseSuggestion,suggestPrompt,aiSuggestion} from '../server/publish.mjs';
+import {cleanRepoName,cleanDescription,checkPublish,createGitHubRepo,githubWrite,createGitLabProject,gitlabWrite,gitlabNamespaces,repoContext,ruleSuggestion,parseSuggestion,suggestPrompt,aiSuggestion} from '../server/publish.mjs';
 const exec=promisify(execFile);
 Object.assign(process.env,{GIT_CONFIG_COUNT:'1',GIT_CONFIG_KEY_0:'core.autocrlf',GIT_CONFIG_VALUE_0:'false',GIT_CONFIG_NOSYSTEM:'1'});
 const git=async(p,...args)=>(await exec('git',['-C',p,...args],{encoding:'utf8'})).stdout.trim();
@@ -98,4 +98,41 @@ test('addRemote liga o origin e o push cria o upstream',async()=>{
  await repo.push();
  const s=await repo.status();
  assert.equal(s.upstream,'origin/main');assert.equal(s.ahead,0);
+});
+
+test('GitLab: dono pode ser grupo com subgrupos; nome não começa com "-" nem "."',()=>{
+ assert.equal(checkPublish({owner:'acme/web/front',name:'proj'},'gitlab').owner,'acme/web/front');
+ assert.throws(()=>checkPublish({owner:'acme/web/front',name:'proj'}),/GitHub/,'no GitHub, dono com barra não vale');
+ assert.throws(()=>checkPublish({owner:'acme/../x',name:'proj'},'gitlab'),/GitLab/);
+ assert.throws(()=>checkPublish({owner:'',name:'proj'},'gitlab'),/GitLab/);
+ assert.throws(()=>checkPublish({owner:'acme',name:'-proj'},'gitlab'));
+ assert.throws(()=>checkPublish({owner:'acme',name:'proj.atom'},'gitlab'));
+});
+
+test('criar no GitLab: na conta ou no grupo pelo id; endereços conferidos; erros explicados',async()=>{
+ const seen=[];
+ const ok={path_with_namespace:'acme/web/proj',web_url:'https://gitlab.com/acme/web/proj',http_url_to_repo:'https://gitlab.com/acme/web/proj.git',ssh_url_to_repo:'git@gitlab.com:acme/web/proj.git',visibility:'private'};
+ const r=await createGitLabProject('tok',{namespace:{login:'acme/web',id:42},name:'proj',description:'Um app',private:true},{fetcher:fakeFetch(201,ok,seen)});
+ assert.deepEqual(r,{fullName:'acme/web/proj',htmlUrl:'https://gitlab.com/acme/web/proj',https:'https://gitlab.com/acme/web/proj.git',ssh:'git@gitlab.com:acme/web/proj.git',private:true});
+ assert.equal(seen[0].url,'https://gitlab.com/api/v4/projects');assert.equal(seen[0].init.headers.Authorization,'Bearer tok');
+ assert.deepEqual(JSON.parse(seen[0].init.body),{name:'proj',path:'proj',namespace_id:42,description:'Um app',visibility:'private',initialize_with_readme:false});
+ await createGitLabProject('tok',{namespace:{login:'ana',id:null},name:'proj',private:false},{fetcher:fakeFetch(201,{...ok,visibility:'public'},seen)});
+ assert.deepEqual(JSON.parse(seen[1].init.body),{name:'proj',path:'proj',visibility:'public',initialize_with_readme:false});
+ // Servidor próprio com porta: https com porta, SSH sem.
+ const own={...ok,web_url:'https://git.corp.example:8443/a/p',http_url_to_repo:'https://git.corp.example:8443/a/p.git',ssh_url_to_repo:'ssh://git@git.corp.example:2222/a/p.git'};
+ assert.equal((await createGitLabProject('t',{namespace:{id:null},name:'p'},{host:'git.corp.example:8443',fetcher:fakeFetch(201,own,seen)})).ssh,'ssh://git@git.corp.example:2222/a/p.git');
+ assert.equal(seen[2].url,'https://git.corp.example:8443/api/v4/projects');
+ await assert.rejects(()=>createGitLabProject('t',{namespace:{id:null},name:'p'},{fetcher:fakeFetch(201,{...ok,http_url_to_repo:'https://evil.invalid/x.git'})}),/resposta inválida/);
+ await assert.rejects(()=>gitlabWrite('t','/projects',{},{fetcher:fakeFetch(400,{message:{name:['has already been taken'],path:['has already been taken']}})}),/Já existe um projeto/);
+ await assert.rejects(()=>gitlabWrite('t','/projects',{},{fetcher:fakeFetch(403,{message:'403 Forbidden'})}),/não deixou criar/);
+ await assert.rejects(()=>gitlabWrite('t','/projects',{},{fetcher:fakeFetch(401,{})}),/token é inválido/);
+ await assert.rejects(()=>gitlabWrite('t','/projects',{},{fetcher:fakeFetch(400,{message:{visibility_level:['is restricted']}})}),/visibility_level is restricted/);
+});
+
+test('grupos do GitLab onde dá para criar, depois da conta; falha na lista não impede publicar na conta',async()=>{
+ const seen=[];
+ const owners=await gitlabNamespaces('tok',{login:'ana',avatar:null},{fetcher:fakeFetch(200,[{id:7,full_path:'acme/web',avatar_url:null},{id:0,full_path:'bad'},{id:8,full_path:'../x'}],seen)});
+ assert.deepEqual(owners,[{login:'ana',org:false,avatar:null,id:null},{login:'acme/web',org:true,avatar:null,id:7}]);
+ assert.match(seen[0].url,/\/groups\?min_access_level=30/);
+ assert.deepEqual(await gitlabNamespaces('tok',{login:'ana'},{fetcher:fakeFetch(500,{})}),[{login:'ana',org:false,avatar:null,id:null}]);
 });
