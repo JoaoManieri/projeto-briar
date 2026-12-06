@@ -34,6 +34,28 @@ Esses valores não são secretos (vão dentro do pacote publicado). No GitHub, c
 
 No Partner Center, abra o app → **Iniciar envio** → **Pacotes** e envie o `.appx`. A versão do pacote acompanha a da Release (`1.0.8` vira `1.0.8.0`); cada envio precisa de uma versão maior que a anterior.
 
+### Envio automático pelo GitHub Actions
+
+Com o app já publicado na Store, o job `store` do workflow **Instaladores** envia o pacote sozinho depois que a Release do GitHub sai. Ele usa o Microsoft Store Developer CLI (`msstore`), que só aceita `.msix`: o job copia o `.appx` com essa extensão (é o mesmo pacote). A certificação da Microsoft continua valendo; o job não espera por ela.
+
+Configuração, uma vez só:
+
+1. No Partner Center, **Configurações da conta → Gerenciamento de locatários**: associe um diretório do Microsoft Entra ID ou crie um novo (sem custo).
+2. No [portal do Entra](https://entra.microsoft.com), **Registros de aplicativo → Novo registro** (ex.: `gitbriar-store-ci`). Em **Certificados e segredos**, crie um segredo do cliente e copie o valor na hora.
+3. No Partner Center, **Configurações da conta → Gerenciamento de usuários → Aplicativos do Microsoft Entra**: adicione esse registro com a função **Gerente**.
+4. No GitHub, **Settings → Secrets and variables → Actions**:
+
+| Onde | Nome | Valor |
+|---|---|---|
+| Secrets | `MSSTORE_TENANT_ID` | ID do locatário (Entra → Visão geral) |
+| Secrets | `MSSTORE_CLIENT_ID` | ID do aplicativo (cliente) do registro |
+| Secrets | `MSSTORE_CLIENT_SECRET` | o segredo criado no passo 2 |
+| Secrets | `MSSTORE_SELLER_ID` | Seller ID (Partner Center → Configurações da conta → Configurações do desenvolvedor) |
+| Variables | `MSSTORE_SUBMIT` | `true` (liga o envio; apague para voltar ao envio manual) |
+| Variables | `MSSTORE_PRODUCT_ID` | opcional; padrão `9NR694XNJF3D` |
+
+O segredo do cliente expira (o Entra oferece até 24 meses): quando o job começar a falhar no `msstore reconfigure`, crie outro e troque o `MSSTORE_CLIENT_SECRET`.
+
 ## 4. O que testar antes do primeiro envio
 
 O pacote MSIX roda com confiança total, mas redireciona a gravação na AppData para uma pasta do pacote. Num Windows, instale a versão da Store (ou um pacote de teste) e confira:

@@ -163,7 +163,8 @@ jobs:
 
       # Pacote da Microsoft Store (.appx). Só roda quando a variável MSSTORE_IDENTITY_NAME existe no
       # repositório (passo a passo em docs/microsoft-store.md). O .appx não vai para a Release: sem a
-      # assinatura da Store ele não instala. Baixe o artefato briar-store desta execução e envie pelo Partner Center.
+      # assinatura da Store ele não instala. Com MSSTORE_SUBMIT=true o job store o envia sozinho; sem ela,
+      # baixe o artefato briar-store desta execução e envie pelo Partner Center.
       - if: runner.os == 'Windows' && vars.MSSTORE_IDENTITY_NAME != ''
         env:
           MSSTORE_IDENTITY_NAME: ${{ vars.MSSTORE_IDENTITY_NAME }}
@@ -191,3 +192,37 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: gh release edit "v${{ needs.version.outputs.version }}" --draft=false --latest
+
+  # Envio automático do pacote para a Microsoft Store pelo Microsoft Store Developer CLI (msstore).
+  # Só roda com a variável MSSTORE_SUBMIT=true e os segredos MSSTORE_TENANT_ID, MSSTORE_SELLER_ID,
+  # MSSTORE_CLIENT_ID e MSSTORE_CLIENT_SECRET (passo a passo em docs/microsoft-store.md). Vem depois do
+  # publish: a Store só recebe a versão quando a Release do GitHub já saiu inteira. O envio entra na
+  # certificação da Microsoft, que leva de horas a alguns dias; o job não espera por ela.
+  store:
+    needs: publish
+    if: vars.MSSTORE_IDENTITY_NAME != '' && vars.MSSTORE_SUBMIT == 'true'
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: briar-store
+          path: store
+      - uses: microsoft/microsoft-store-apppublisher@v1.1
+      - env:
+          MSSTORE_TENANT_ID: ${{ secrets.MSSTORE_TENANT_ID }}
+          MSSTORE_SELLER_ID: ${{ secrets.MSSTORE_SELLER_ID }}
+          MSSTORE_CLIENT_ID: ${{ secrets.MSSTORE_CLIENT_ID }}
+          MSSTORE_CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
+        run: msstore reconfigure --tenantId $env:MSSTORE_TENANT_ID --sellerId $env:MSSTORE_SELLER_ID --clientId $env:MSSTORE_CLIENT_ID --clientSecret $env:MSSTORE_CLIENT_SECRET
+      # O msstore só aceita .msix; o .appx do electron-builder é o mesmo pacote, então basta a extensão.
+      - env:
+          PRODUCT_ID: ${{ vars.MSSTORE_PRODUCT_ID || '9NR694XNJF3D' }}
+        run: |
+          $appx = Get-ChildItem store/*.appx | Select-Object -First 1
+          if (-not $appx) { throw 'Nenhum .appx no artefato briar-store.' }
+          $msix = [IO.Path]::ChangeExtension($appx.FullName, '.msix')
+          Copy-Item $appx.FullName $msix
+          msstore publish $msix -id $env:PRODUCT_ID
