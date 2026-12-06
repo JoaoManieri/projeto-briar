@@ -12,12 +12,14 @@ import {listConfig,setConfig,unsetConfig,setScopedIdentity} from './config.mjs';
 import {cleanPrefs,PREFS_DEFAULT} from './prefs.mjs';
 import {cleanRadarSettings,ConflictRadar,RadarQueue} from './conflict-radar.mjs';
 import {GitHubActions,cleanActionsSettings} from './actions.mjs';
+import {GITLAB_HOST,cleanHost,glabToken,glabProtocol,gitlabUser,gitlabRepos,validGitLabToken} from './gitlab.mjs';
+import {vercelUser,validVercelToken} from './vercel.mjs';
 import {Avatars} from './avatars.mjs';
 import {locateInExplorer} from './explorer.mjs';
 import {langOf,errorText,msg,tr} from './i18n.mjs';
 import {LocalAI} from './smart-commit/ai/manager.mjs';
 import {SmartCommit} from './smart-commit/index.mjs';
-import {checkPublish,createGitHubRepo,githubOwners,repoContext,ruleSuggestion,aiSuggestion} from './publish.mjs';
+import {checkPublish,createGitHubRepo,githubOwners,createGitLabProject,gitlabNamespaces,repoContext,ruleSuggestion,aiSuggestion} from './publish.mjs';
 const project=path.resolve(fileURLToPath(new URL('../',import.meta.url)));
 const RADAR_ACTIONS=new Set(['commit','switch','pull','push','branch','branch-delete','merge','fast-forward','merge-abort','stash-branch']);
 // Vários repositórios abertos ao mesmo tempo (abas). Cada pedido da interface diz qual aba é
@@ -31,8 +33,9 @@ const RADAR_ACTIONS=new Set(['commit','switch','pull','push','branch','branch-de
 // oauth (testes): opções do DeviceLogin, como {base, clientId, unit}.
 // aiDir: pasta dos modelos e do runtime da IA local (padrão: local-ai/ ao lado do settings.json).
 // aiOptions (testes): {fetchImpl, hardware} repassados ao LocalAI.
-// publishOptions (testes): {api, fetcher} da API do GitHub usada para criar repositórios.
-export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,persist=true,configPath,distPath,secrets,oauth,fileManager,actionsOptions,aiDir,aiOptions,publishOptions}={}){
+// publishOptions (testes): {api, fetcher} da API do GitHub usada para criar repositórios (as do GitLab vêm de gitlabOptions).
+// gitlabOptions / vercelOptions (testes): {api, fetcher} das APIs do GitLab e da Vercel usadas pelas contas.
+export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,persist=true,configPath,distPath,secrets,oauth,fileManager,actionsOptions,aiDir,aiOptions,publishOptions,gitlabOptions={},vercelOptions={}}={}){
  const config=configPath||path.join(project,'.pindorama','settings.json');
  // initialError: {path, error} do primeiro repositório salvo que não abriu (sai traduzido em startError).
  const open=new Map();let active=null,recent=[],initialError=null;
@@ -47,7 +50,7 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
  function addRepo(repo){
   if(open.has(repo.root))return;
   open.set(repo.root,repo);
-  actionMonitors.set(repo.root,new GitHubActions(repo,()=>githubToken(),actionsPrefs.get(repo.root),actionsOptions));
+  actionMonitors.set(repo.root,new GitHubActions(repo,()=>githubToken(),actionsPrefs.get(repo.root),{...actionsOptions,gitlab:{token:()=>gitlabToken().catch(()=>null),host:()=>gitlabHost()},vercel:{token:()=>vercelToken().catch(()=>null)}}));
   const radar=new ConflictRadar(repo,radarPrefs.get(repo.root),radarQueue);
   radars.set(repo.root,radar);
   radar.schedule({inventory:!radar.settings.automatic});
@@ -55,7 +58,8 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
  // No Windows, acha o Git recém-instalado que ainda não está no PATH deste processo.
  await findGit();
  // fetch/pull/push em remotos https://github.com usam a conta conectada no Briar (ver GitRepository.git).
- const openRepo=async p=>{const r=await GitRepository.open(p);r.githubToken=()=>githubToken().catch(()=>null);return r;};
+ // O mesmo para o servidor do GitLab conectado (gitlab.com ou instância própria).
+ const openRepo=async p=>{const r=await GitRepository.open(p);r.githubToken=()=>githubToken().catch(()=>null);r.gitlabAuth=async()=>{const token=await gitlabToken().catch(()=>null);return token?{host:gitlabHost(),token}:null;};return r;};
  const wanted=repoPath?[repoPath]:Array.isArray(saved.tabs)?saved.tabs:saved.repository?[saved.repository]:[];
  recent=(Array.isArray(saved.recent)?saved.recent:saved.repository?[saved.repository]:[]).filter(p=>typeof p==='string');
  for(const p of wanted){try{addRepo(await openRepo(p));}catch(e){initialError={path:p,error:e};}}
@@ -67,12 +71,17 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
  let cloneDir=typeof saved.cloneDir==='string'?saved.cloneDir:null,cloneProtocol=['ssh','https'].includes(saved.cloneProtocol)?saved.cloneProtocol:null;
  // github: {source:'gh'} | {source:'oauth'|'token', token: cifrado pelo cofre do sistema (ou null)}
  let github=saved.github?.source==='gh'?{source:'gh'}:['oauth','token'].includes(saved.github?.source)&&typeof saved.github.token==='string'?{source:saved.github.source,token:saved.github.token}:null;
+ // gitlab: {source:'glab', host} | {source:'token', host, token cifrado} · vercel: {source:'token', token cifrado}
+ let gitlab=['glab','token'].includes(saved.gitlab?.source)?{source:saved.gitlab.source,host:(()=>{try{return cleanHost(saved.gitlab.host);}catch{return GITLAB_HOST;}})(),token:typeof saved.gitlab.token==='string'?saved.gitlab.token:null}:null;
+ if(gitlab?.source==='token'&&!gitlab.token)gitlab=null;
+ let vercel=saved.vercel?.source==='token'&&typeof saved.vercel.token==='string'?{source:'token',token:saved.vercel.token}:null;
  let setupDone=saved.setupDone===true;
  // Instalação de antes da escolha de idioma: continua em português; instalação nova segue o sistema.
  const older=!!(saved.setupDone||(Array.isArray(saved.tabs)&&saved.tabs.length));
  let prefs=cleanPrefs(saved.prefs,{...PREFS_DEFAULT,lang:older?'pt':'auto'});
  const installer=new GitInstaller();
  let sessionToken=null;const ghCache={token:null,user:null,repos:null,emails:null,at:0};
+ let gitlabSession=null,vercelSession=null;const glCache={key:null,user:null,repos:null,at:0},vcCache={token:null,user:null};
  const canStore=()=>{try{return !!secrets?.available();}catch{return false;}};
  // Pasta sugerida para clonar: a última usada, senão a pasta do último repositório aberto, senão ~/Projetos.
  const defaultCloneDir=()=>{if(cloneDir&&existsSync(cloneDir))return cloneDir;const last=recent[0]&&path.dirname(recent[0]);if(last&&existsSync(last))return last;for(const d of ['Projetos','Projects','projects']){const p=path.join(homedir(),d);if(existsSync(p))return p;}return homedir();};
@@ -81,7 +90,7 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
   if(!persist)return Promise.resolve();
   const result=saveTail.then(async()=>{
    await mkdir(path.dirname(config),{recursive:true});
-   await writeFile(config,JSON.stringify({tabs:[...open.keys()],active,recent,cloneDir,cloneProtocol,github:github?.source==='gh'?{source:'gh'}:github?.token?{source:github.source,token:github.token}:undefined,setupDone:setupDone||undefined,prefs,githubActions:actionsPrefs.size?Object.fromEntries(actionsPrefs):undefined,conflictRadar:radarPrefs.size?Object.fromEntries(radarPrefs):undefined,smartCommit:smartCommit.state()},null,2),{mode:0o600});
+   await writeFile(config,JSON.stringify({tabs:[...open.keys()],active,recent,cloneDir,cloneProtocol,github:github?.source==='gh'?{source:'gh'}:github?.token?{source:github.source,token:github.token}:undefined,gitlab:gitlab?.source==='glab'?{source:'glab',host:gitlab.host}:gitlab?.token?{source:'token',host:gitlab.host,token:gitlab.token}:undefined,vercel:vercel?.token?{source:'token',token:vercel.token}:undefined,setupDone:setupDone||undefined,prefs,githubActions:actionsPrefs.size?Object.fromEntries(actionsPrefs):undefined,conflictRadar:radarPrefs.size?Object.fromEntries(radarPrefs):undefined,smartCommit:smartCommit.state()},null,2),{mode:0o600});
   });
   saveTail=result.catch(()=>{});
   return result;
@@ -105,6 +114,39 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
   const token=github.source==='gh'?cli:await githubToken();
   if(!token)return {...base,error:github.source==='gh'?tr(msg('O GitHub CLI não está mais logado. Rode gh auth login no terminal ou conecte de outro jeito.'),lang):tr(msg('O login salvo não pôde ser lido. Conecte de novo.'),lang)};
   try{return {...base,connected:true,user:await githubUserFor(token)};}catch(e){return {...base,error:errorText(e,lang)};}
+ }
+ // GitLab: token do glab (lido a cada uso, como o do gh) ou token colado (cifrado pelo cofre do sistema;
+ // sem cofre, vale até fechar o Briar).
+ const gitlabHost=()=>gitlab?.host||GITLAB_HOST;
+ async function gitlabToken(){
+  if(gitlab?.source==='glab')return glabToken(gitlab.host);
+  if(gitlab?.source==='token'){if(gitlabSession)return gitlabSession;if(gitlab.token&&canStore()){try{return gitlabSession=secrets.decrypt(gitlab.token);}catch{return null;}}}
+  return null;
+ }
+ async function gitlabUserFor(token,host=gitlabHost()){const key=host+'\n'+token;if(glCache.key!==key)Object.assign(glCache,{key,user:null,repos:null,at:0});if(!glCache.user)glCache.user=await gitlabUser(token,{host,...gitlabOptions});return glCache.user;}
+ const resetMonitors=()=>{for(const monitor of actionMonitors.values())monitor.reset();};
+ async function gitlabStatus(lang){
+  const host=gitlabHost(),[cli,cliProtocol]=await Promise.all([glabToken(host),glabProtocol(host)]);
+  const base={glab:!!cli,canStore:canStore(),host,protocol:cloneProtocol||cliProtocol||'https',source:gitlab?.source||null,connected:false,user:null};
+  if(!gitlab)return base;
+  const token=gitlab.source==='glab'?cli:await gitlabToken();
+  if(!token)return {...base,error:gitlab.source==='glab'?tr(msg('O GitLab CLI não está mais logado nesse servidor. Rode glab auth login no terminal ou conecte com um token.'),lang):tr(msg('O login salvo não pôde ser lido. Conecte de novo.'),lang)};
+  try{return {...base,connected:true,user:await gitlabUserFor(token,host)};}catch(e){return {...base,error:errorText(e,lang)};}
+ }
+ // Vercel: token colado, cifrado como os outros.
+ async function vercelToken(){
+  if(!vercel)return null;
+  if(vercelSession)return vercelSession;
+  if(vercel.token&&canStore()){try{return vercelSession=secrets.decrypt(vercel.token);}catch{return null;}}
+  return null;
+ }
+ async function vercelUserFor(token){if(vcCache.token!==token)Object.assign(vcCache,{token,user:null});if(!vcCache.user)vcCache.user=await vercelUser(token,vercelOptions);return vcCache.user;}
+ async function vercelStatus(lang){
+  const base={canStore:canStore(),connected:false,user:null,source:vercel?.source||null};
+  if(!vercel)return base;
+  const token=await vercelToken();
+  if(!token)return {...base,error:tr(msg('O login salvo não pôde ser lido. Conecte de novo.'),lang)};
+  try{return {...base,connected:true,user:await vercelUserFor(token)};}catch(e){return {...base,error:errorText(e,lang)};}
  }
  // Primeiro uso: o assistente aparece se falta o Git, se falta nome/e-mail dos commits, ou se é uma
  // instalação nova (sem repositórios salvos) e o GitHub ainda não foi conectado. Sem Git, aparece sempre.
@@ -146,6 +188,14 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
      if(!ghCache.emails)ghCache.emails=await githubEmails(token,user);
      return send(res,200,{name:user.name||user.login,emails:ghCache.emails});
     }
+    if(url.pathname==='/api/gitlab'&&req.method==='GET')return send(res,200,await gitlabStatus(lang));
+    if(url.pathname==='/api/gitlab/repos'&&req.method==='GET'){
+     const token=await gitlabToken();if(!token)throw new GitError('Conecte o GitLab primeiro.',401);
+     await gitlabUserFor(token);
+     if(!glCache.repos||url.searchParams.has('refresh')||Date.now()-glCache.at>60000){glCache.repos=await gitlabRepos(token,{host:gitlabHost(),...gitlabOptions});glCache.at=Date.now();}
+     return send(res,200,{repos:glCache.repos});
+    }
+    if(url.pathname==='/api/vercel'&&req.method==='GET')return send(res,200,await vercelStatus(lang));
     if(url.pathname==='/api/setup'&&req.method==='GET')return send(res,200,await setupState(lang));
     if(url.pathname==='/api/prefs'&&req.method==='GET')return send(res,200,prefs);
     // Configurações do Git: scope=global (~/.gitconfig) ou local (o repositório da aba).
@@ -181,6 +231,15 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
      const user=await githubUserFor(token);
      return send(res,200,{...base,connected:true,owners:await githubOwners(token,user,publishOptions)});
     }
+    // O mesmo para o GitLab: a conta e os grupos onde a pessoa pode criar projetos.
+    if(url.pathname==='/api/publish/gitlab'&&req.method==='GET'){
+     if(!repo)throw key?new GitError('Essa aba não está mais aberta.',404):new GitError('Abra um clone local primeiro.');
+     const [token,ctx,ai]=await Promise.all([gitlabToken(),repoContext(repo),localAI.ready().catch(()=>false)]);
+     const base={suggestion:ruleSuggestion(ctx),ai,host:gitlabHost(),protocol:gitlab?.source==='glab'&&await glabProtocol(gitlabHost())==='ssh'?'ssh':'https'};
+     if(!token)return send(res,200,{...base,connected:false,owners:[]});
+     const user=await gitlabUserFor(token);
+     return send(res,200,{...base,connected:true,owners:(await gitlabNamespaces(token,user,{host:gitlabHost(),...gitlabOptions})).map(({id,...o})=>o)});
+    }
     if(url.pathname==='/api/local-ai'&&req.method==='GET')return send(res,200,await localAI.view());
     if(url.pathname==='/api/local-ai/settings'&&req.method==='GET')return send(res,200,localAI.settings);
     if(url.pathname==='/api/smart-commit/progress'&&req.method==='GET'){if(!repo)throw new GitError('Essa aba não está mais aberta.',404);return send(res,200,smartCommit.progress(repo.root));}
@@ -206,7 +265,8 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
     if(url.pathname==='/api/clone/start'){
      if(['ssh','https'].includes(input.protocol))cloneProtocol=input.protocol;
      const token=/^https:\/\/github\.com\//i.test(String(input.url||'').trim())?await githubToken().catch(()=>null):null;
-     const job=await clones.start({url:input.url,parent:input.parent,name:input.name,token},async dest=>{const r=await openRepo(dest);addRepo(r);active=r.root;remember(r.root);initialError=null;await save();return r.root;},lang);
+     const lab=String(input.url||'').trim().toLowerCase().startsWith(`https://${gitlabHost()}/`)?await gitlabToken().catch(()=>null):null;
+     const job=await clones.start({url:input.url,parent:input.parent,name:input.name,token,gitlab:lab?{host:gitlabHost(),token:lab}:null},async dest=>{const r=await openRepo(dest);addRepo(r);active=r.root;remember(r.root);initialError=null;await save();return r.root;},lang);
      cloneDir=path.dirname(job.dest);await save();
      return send(res,200,job);
     }
@@ -221,6 +281,24 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
     if(url.pathname==='/api/github/device/start')return send(res,200,await device.start(lang));
     if(url.pathname==='/api/github/device/cancel')return send(res,200,device.cancel());
     if(url.pathname==='/api/github/disconnect'){device.cancel();for(const monitor of actionMonitors.values())monitor.reset();github=null;sessionToken=null;Object.assign(ghCache,{token:null,user:null,repos:null,emails:null,at:0});await save();return send(res,200,await githubStatus(lang));}
+    // GitLab: glab (CLI) ou token pessoal, em gitlab.com ou num servidor próprio.
+    if(url.pathname==='/api/gitlab/connect'){
+     const host=cleanHost(input.host);
+     if(input.source==='glab'){const token=await glabToken(host);if(!token)throw new GitError('O GitLab CLI não está instalado ou não está logado nesse servidor. Rode glab auth login no terminal, ou conecte com um token.');await gitlabUserFor(token,host);gitlab={source:'glab',host,token:null};gitlabSession=null;}
+     else if(input.source==='token'){const token=String(input.token||'').trim();if(!validGitLabToken(token))throw new GitError('Esse token não parece válido. Copie de novo o token gerado no GitLab.');await gitlabUserFor(token,host);gitlabSession=token;gitlab={source:'token',host,token:canStore()?secrets.encrypt(token):null};}
+     else throw new GitError('Forma de conexão inválida.');
+     resetMonitors();await save();
+     return send(res,200,await gitlabStatus(lang));
+    }
+    if(url.pathname==='/api/gitlab/disconnect'){gitlab=null;gitlabSession=null;Object.assign(glCache,{key:null,user:null,repos:null,at:0});resetMonitors();await save();return send(res,200,await gitlabStatus(lang));}
+    if(url.pathname==='/api/vercel/connect'){
+     const token=String(input.token||'').trim();
+     if(!validVercelToken(token))throw new GitError('Esse token não parece válido. Copie de novo o token criado na Vercel.');
+     await vercelUserFor(token);vercelSession=token;vercel={source:'token',token:canStore()?secrets.encrypt(token):null};
+     resetMonitors();await save();
+     return send(res,200,await vercelStatus(lang));
+    }
+    if(url.pathname==='/api/vercel/disconnect'){vercel=null;vercelSession=null;Object.assign(vcCache,{token:null,user:null});resetMonitors();await save();return send(res,200,await vercelStatus(lang));}
     if(url.pathname==='/api/setup/install-git')return send(res,200,await installer.start(lang));
     if(url.pathname==='/api/setup/identity')return send(res,200,await setGitIdentity(input));
     if(url.pathname==='/api/prefs'){prefs=cleanPrefs(input,prefs);await save();return send(res,200,prefs);}
@@ -277,23 +355,35 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
      catch(e){if(!controller.signal.aborted&&e?.code&&!(e instanceof GitError))throw new GitError('A IA local não conseguiu sugerir ({code}).',500,{code:String(e.code).slice(0,60)});throw e;}
      finally{res.off('close',abort);}
     }
-    // Cria o repositório no GitHub, liga como origin e envia a branch atual (com upstream). Sem commits,
-    // só cria e liga: o push fica para depois do primeiro commit.
-    if(url.pathname==='/api/publish/github'){
-     const token=await githubToken();if(!token)throw new GitError('Conecte o GitHub primeiro.',401);
-     const data=checkPublish(input);
+    // Cria o repositório no GitHub ou no GitLab, liga como origin e envia a branch atual (com upstream).
+    // Sem commits, só cria e liga: o push fica para depois do primeiro commit.
+    if(url.pathname==='/api/publish/github'||url.pathname==='/api/publish/gitlab'){
+     const lab=url.pathname.endsWith('/gitlab');
+     const token=lab?await gitlabToken():await githubToken();
+     if(!token)throw lab?new GitError('Conecte o GitLab primeiro.',401):new GitError('Conecte o GitHub primeiro.',401);
+     const data=checkPublish(input,lab?'gitlab':'github');
      const before=await repo.status(lang);
      if(before.remotes.length)throw new GitError('Este repositório já tem remoto configurado. Use o Push.',409);
-     const user=await githubUserFor(token);
-     const created=await createGitHubRepo(token,{...data,user:user.login},publishOptions);
-     ghCache.repos=null;
+     let created;
+     if(lab){
+      // O grupo vem da lista do próprio GitLab (o id nunca vem da interface).
+      const host=gitlabHost(),user=await gitlabUserFor(token);
+      const namespace=(await gitlabNamespaces(token,user,{host,...gitlabOptions})).find(o=>o.login.toLowerCase()===data.owner.toLowerCase());
+      if(!namespace)throw new GitError('Escolha a conta ou o grupo do GitLab.');
+      created=await createGitLabProject(token,{...data,namespace},{host,...gitlabOptions});
+      glCache.repos=null;
+     }else{
+      const user=await githubUserFor(token);
+      created=await createGitHubRepo(token,{...data,user:user.login},publishOptions);
+      ghCache.repos=null;
+     }
      try{await repo.addRemote('origin',input.protocol==='ssh'?created.ssh:created.https);}
      finally{radar.schedule();}
      const done=extra=>send(res,200,{ok:true,output:{...extra,url:created.htmlUrl,fullName:created.fullName}});
-     if(!before.head||!before.branch)return done(localized(reply(msg('{name} criado no GitHub e ligado como origin. Faça o primeiro commit e depois o Push.'),{name:created.fullName}),lang));
+     if(!before.head||!before.branch)return done(localized(lab?reply(msg('{name} criado no GitLab e ligado como origin. Faça o primeiro commit e depois o Push.'),{name:created.fullName}):reply(msg('{name} criado no GitHub e ligado como origin. Faça o primeiro commit e depois o Push.'),{name:created.fullName}),lang));
      let out;
      try{out=await repo.push();}
-     catch(e){throw new GitError('{name} foi criado no GitHub e ligado como origin, mas o push falhou. Tente de novo pelo botão Push.\n\n{output}',409,{name:created.fullName,output:e.message});}
+     catch(e){throw lab?new GitError('{name} foi criado no GitLab e ligado como origin, mas o push falhou. Tente de novo pelo botão Push.\n\n{output}',409,{name:created.fullName,output:e.message}):new GitError('{name} foi criado no GitHub e ligado como origin, mas o push falhou. Tente de novo pelo botão Push.\n\n{output}',409,{name:created.fullName,output:e.message});}
      finally{radar.schedule();}
      if(out?.pushed&&actionMonitors.get(repo.root)===actionMonitor)void actionMonitor.pushed(out.pushed);
      return done(localized(reply(msg('Publicado em {name}.'),{name:created.fullName}),lang));
