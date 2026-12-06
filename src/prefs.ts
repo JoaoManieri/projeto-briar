@@ -10,5 +10,6 @@ export type Prefs={
   lang:'auto'|Lang;
   settingsSeen:boolean; // já abriu ou dispensou o aviso das Configurações
   changelogSeen:string; // última versão das Novidades já vista ('' = nenhuma)
+  storeUpdateSeen:string; // Microsoft Store: última versão nova cujo aviso já foi visto ('' = nenhuma)
 };
-export const PREFS_DEFAULT:Prefs={columns:{refs:true,author:true,date:true,sha:true,actions:true},avatars:'initials',dates:'absolute',dimOffBranch:true,actionsBar:true,autoFetch:3,lang:'auto',settingsSeen:false,changelogSeen:''};
+export const PREFS_DEFAULT:Prefs={columns:{refs:true,author:true,date:true,sha:true,actions:true},avatars:'initials',dates:'absolute',dimOffBranch:true,actionsBar:true,autoFetch:3,lang:'auto',settingsSeen:false,changelogSeen:'',storeUpdateSeen:''};
