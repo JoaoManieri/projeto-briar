@@ -227,14 +227,6 @@
     "That job doesn't belong to this run.",
     "Ese job no pertenece a la ejecución."
   ],
-  "Barra do GitHub Actions": [
-    "GitHub Actions bar",
-    "Barra de GitHub Actions"
-  ],
-  "Barra flutuante sobre o grafo com o progresso do workflow da branch atual. Aparece só no grafo e nos repositórios com execuções.": [
-    "Floating bar over the graph with the current branch's workflow progress. It appears only in the graph and in repositories with runs.",
-    "Barra flotante sobre el grafo con el progreso del workflow de la rama actual. Aparece solo en el grafo y en los repositorios con ejecuciones."
-  ],
   "Na fila": [
     "Queued",
     "En cola"
@@ -295,10 +287,6 @@
     "Waiting for a run",
     "Esperando ejecución"
   ],
-  "GitHub Actions: {n} execuções": [
-    "GitHub Actions: {n} runs",
-    "GitHub Actions: {n} ejecuciones"
-  ],
   "Nenhuma execução encontrada": [
     "No runs found",
     "No se encontraron ejecuciones"
@@ -335,10 +323,6 @@
     "Refresh",
     "Actualizar"
   ],
-  "Acompanhamento somente leitura. Consulte os logs no GitHub.": [
-    "Read-only monitoring. View logs on GitHub.",
-    "Seguimiento de solo lectura. Consulta los registros en GitHub."
-  ],
   "Repositório remoto": [
     "Remote repository",
     "Repositorio remoto"
@@ -367,10 +351,6 @@
     "Next query after {date}",
     "Próxima consulta después de {date}"
   ],
-  "Este clone não tem um remoto do GitHub compatível.": [
-    "This clone has no supported GitHub remote.",
-    "Este clon no tiene un remoto de GitHub compatible."
-  ],
   "O push pode não disparar um workflow. A espera termina em até dois minutos.": [
     "A push may not trigger a workflow. Waiting ends within two minutes.",
     "Un push puede no iniciar un workflow. La espera termina en un máximo de dos minutos."
@@ -394,10 +374,6 @@
   "Repositório ou execução inacessível. Conecte o GitHub e confira o acesso ao repositório privado.": [
     "Repository or run inaccessible. Connect GitHub and check access to the private repository.",
     "Repositorio o ejecución inaccesible. Conecta GitHub y comprueba el acceso al repositorio privado."
-  ],
-  "Progresso do GitHub Actions": [
-    "GitHub Actions progress",
-    "Progreso de GitHub Actions"
   ],
   "O commit atual ainda não tem execução.": [
     "The current commit has no run yet.",
@@ -434,13 +410,5 @@
   "A coluna GitHub Actions aparece apenas em repositórios com workflows ativos.": [
     "The GitHub Actions column only appears in repositories with active workflows.",
     "La columna GitHub Actions solo aparece en repositorios con workflows activos."
-  ],
-  "Coluna GitHub Actions": [
-    "GitHub Actions column",
-    "Columna GitHub Actions"
-  ],
-  "A coluna GitHub Actions aparece quando há execuções ou uma espera ativa nos commits do grafo.": [
-    "The GitHub Actions column appears when graph commits have runs or an active wait.",
-    "La columna GitHub Actions aparece cuando los commits del grafo tienen ejecuciones o una espera activa."
   ]
 }

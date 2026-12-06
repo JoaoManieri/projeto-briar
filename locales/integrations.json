@@ -1,0 +1,342 @@
+{
+  "Coluna CI/CD": [
+    "CI/CD column",
+    "Columna CI/CD"
+  ],
+  "<b>Pull / Push / Fetch:</b> usam a autenticação Git já configurada. Com o GitHub ou o GitLab conectado no GitBriar, remotos <code>https://</code> desses servidores usam essa conta. Nunca há force push.": [
+    "<b>Pull / Push / Fetch:</b> use the Git authentication already set up. With GitHub or GitLab connected in GitBriar, <code>https://</code> remotes on those servers use that account. There is never a force push.",
+    "<b>Pull / Push / Fetch:</b> usan la autenticación de Git ya configurada. Con GitHub o GitLab conectado en GitBriar, los remotos <code>https://</code> de esos servidores usan esa cuenta. Nunca hay force push."
+  ],
+  "<b>Clonar:</b> no <b>+</b> da barra de abas (<kbd>Ctrl</kbd>+<kbd>T</kbd>), escolha <b>Clonar</b>. Cole a URL, ou entre com o GitHub ou o GitLab e escolha na lista. O clone abre numa aba nova.": [
+    "<b>Clone:</b> in the tab bar's <b>+</b> (<kbd>Ctrl</kbd>+<kbd>T</kbd>), choose <b>Clone</b>. Paste the URL, or sign in with GitHub or GitLab and pick from the list. The clone opens in a new tab.",
+    "<b>Clonar:</b> en el <b>+</b> de la barra de pestañas (<kbd>Ctrl</kbd>+<kbd>T</kbd>), elige <b>Clonar</b>. Pega la URL, o entra con GitHub o GitLab y elige de la lista. El clon se abre en una pestaña nueva."
+  ],
+  "<b>CI/CD:</b> o painel da lateral acompanha o GitHub Actions ou o GitLab CI do remoto e os deploys da Vercel ligados ao repositório (conecte as contas em <b>Configurações → Contas e remoto</b>). Depois de um push, o GitBriar espera a execução começar e avisa quando ela termina.": [
+    "<b>CI/CD:</b> the sidebar panel follows the remote's GitHub Actions or GitLab CI and the Vercel deployments linked to the repository (connect the accounts in <b>Settings → Accounts and remote</b>). After a push, GitBriar waits for the run to start and lets you know when it finishes.",
+    "<b>CI/CD:</b> el panel lateral sigue GitHub Actions o GitLab CI del remoto y los deploys de Vercel vinculados al repositorio (conecta las cuentas en <b>Configuración → Cuentas y remoto</b>). Después de un push, GitBriar espera a que la ejecución empiece y avisa cuando termina."
+  ],
+  "Clonar do GitHub, do GitLab ou de uma URL": [
+    "Clone from GitHub, GitLab or a URL",
+    "Clonar de GitHub, de GitLab o de una URL"
+  ],
+  "Consultando o GitLab…": [
+    "Checking GitLab…",
+    "Consultando GitLab…"
+  ],
+  "Conecte sua conta do GitLab para escolher entre os seus projetos, inclusive os privados e os dos seus grupos.": [
+    "Connect your GitLab account to choose from your projects, including private ones and your groups' projects.",
+    "Conecta tu cuenta de GitLab para elegir entre tus proyectos, incluidos los privados y los de tus grupos."
+  ],
+  "Projetos do GitLab": [
+    "GitLab projects",
+    "Proyectos de GitLab"
+  ],
+  "Abrir no GitLab": [
+    "Open on GitLab",
+    "Abrir en GitLab"
+  ],
+  "Abrir na Vercel": [
+    "Open on Vercel",
+    "Abrir en Vercel"
+  ],
+  "CI/CD: {n} execuções": [
+    "CI/CD: {n} runs",
+    "CI/CD: {n} ejecuciones"
+  ],
+  "Acompanhamento somente leitura. Os logs completos ficam no serviço de cada execução.": [
+    "Read-only monitoring. Full logs stay on each run's service.",
+    "Seguimiento de solo lectura. Los logs completos quedan en el servicio de cada ejecución."
+  ],
+  "Deploys da Vercel: {projects}": [
+    "Vercel deployments: {projects}",
+    "Deploys de Vercel: {projects}"
+  ],
+  "Este clone não tem um remoto do GitHub ou do GitLab compatível.": [
+    "This clone has no compatible GitHub or GitLab remote.",
+    "Este clon no tiene un remoto de GitHub o GitLab compatible."
+  ],
+  "Nenhuma pipeline neste projeto do GitLab (sem .gitlab-ci.yml).": [
+    "No pipelines in this GitLab project (no .gitlab-ci.yml).",
+    "Ningún pipeline en este proyecto de GitLab (sin .gitlab-ci.yml)."
+  ],
+  "produção": [
+    "production",
+    "producción"
+  ],
+  "Abrir o site": [
+    "Open the site",
+    "Abrir el sitio"
+  ],
+  "Progresso do CI/CD": [
+    "CI/CD progress",
+    "Progreso de CI/CD"
+  ],
+  "Aguardando o GitLab": [
+    "Waiting for GitLab",
+    "Esperando a GitLab"
+  ],
+  "Aguardando a Vercel": [
+    "Waiting for Vercel",
+    "Esperando a Vercel"
+  ],
+  "nada começou ainda · desiste em": [
+    "nothing has started yet · giving up in",
+    "nada ha empezado todavía · se rinde en"
+  ],
+  "Os jobs aparecem quando o serviço disponibilizar.": [
+    "Jobs show up once the service makes them available.",
+    "Los jobs aparecen cuando el servicio los publique."
+  ],
+  "Log completo no GitLab": [
+    "Full log on GitLab",
+    "Log completo en GitLab"
+  ],
+  "Ver ao vivo no GitLab": [
+    "Watch live on GitLab",
+    "Ver en vivo en GitLab"
+  ],
+  "Log completo na Vercel": [
+    "Full log on Vercel",
+    "Log completo en Vercel"
+  ],
+  "Ver ao vivo na Vercel": [
+    "Watch live on Vercel",
+    "Ver en vivo en Vercel"
+  ],
+  "Servidor: {host}": [
+    "Server: {host}",
+    "Servidor: {host}"
+  ],
+  "Endereço do servidor do GitLab": [
+    "GitLab server address",
+    "Dirección del servidor de GitLab"
+  ],
+  "Usar o login do GitLab CLI": [
+    "Use the GitLab CLI sign-in",
+    "Usar el inicio de sesión de GitLab CLI"
+  ],
+  "Com o <a>GitLab CLI</a> logado (<code>glab auth login</code>), nem precisa de token.": [
+    "With the <a>GitLab CLI</a> signed in (<code>glab auth login</code>), you don't even need a token.",
+    "Con <a>GitLab CLI</a> con sesión iniciada (<code>glab auth login</code>), ni siquiera necesitas un token."
+  ],
+  "Token da Vercel": [
+    "Vercel token",
+    "Token de Vercel"
+  ],
+  "Cole o token aqui": [
+    "Paste the token here",
+    "Pega el token aquí"
+  ],
+  "Crie em <a>vercel.com/account/settings/tokens</a>, com acesso à conta ou ao time dos projetos.": [
+    "Create one at <a>vercel.com/account/settings/tokens</a>, with access to the projects' account or team.",
+    "Créalo en <a>vercel.com/account/settings/tokens</a>, con acceso a la cuenta o al equipo de los proyectos."
+  ],
+  "O GitBriar só lê os projetos e os deploys; nunca cria, promove nem cancela nada.": [
+    "GitBriar only reads projects and deployments; it never creates, promotes or cancels anything.",
+    "GitBriar solo lee los proyectos y los deploys; nunca crea, promueve ni cancela nada."
+  ],
+  "Contas e remoto": [
+    "Accounts and remote",
+    "Cuentas y remoto"
+  ],
+  "CI/CD": [
+    "CI/CD",
+    "CI/CD"
+  ],
+  "A coluna CI/CD aparece quando há execuções do GitHub Actions ou do GitLab CI, deploys da Vercel ou uma espera ativa nos commits do grafo.": [
+    "The CI/CD column shows up when the graph's commits have GitHub Actions or GitLab CI runs, Vercel deployments or an active wait.",
+    "La columna CI/CD aparece cuando los commits del grafo tienen ejecuciones de GitHub Actions o GitLab CI, deploys de Vercel o una espera activa."
+  ],
+  "Barra de CI/CD": [
+    "CI/CD bar",
+    "Barra de CI/CD"
+  ],
+  "Barra flutuante sobre o grafo com o progresso do workflow, da pipeline ou do deploy da branch atual. Aparece só no grafo e nos repositórios com execuções.": [
+    "Floating bar over the graph with the progress of the current branch's workflow, pipeline or deployment. Shows only on the graph and in repositories with runs.",
+    "Barra flotante sobre el grafo con el progreso del workflow, del pipeline o del deploy de la rama actual. Aparece solo en el grafo y en los repositorios con ejecuciones."
+  ],
+  "Contas usadas para clonar, fazer fetch, pull e push por HTTPS, acompanhar o CI/CD e achar as fotos dos autores (GitHub).": [
+    "Accounts used to clone, fetch, pull and push over HTTPS, follow CI/CD and find the authors' photos (GitHub).",
+    "Cuentas usadas para clonar, hacer fetch, pull y push por HTTPS, seguir el CI/CD y encontrar las fotos de los autores (GitHub)."
+  ],
+  "Contas usadas para clonar, fazer fetch, pull e push por HTTPS e acompanhar o CI/CD.": [
+    "Accounts used to clone, fetch, pull and push over HTTPS and follow CI/CD.",
+    "Cuentas usadas para clonar, hacer fetch, pull y push por HTTPS y seguir el CI/CD."
+  ],
+  "Conta do GitLab": [
+    "GitLab account",
+    "Cuenta de GitLab"
+  ],
+  "Para clonar da lista de projetos, fazer fetch, pull e push em https:// sem configurar mais nada e acompanhar o GitLab CI de cada commit.": [
+    "To clone from your project list, fetch, pull and push over https:// with nothing else to set up, and follow each commit's GitLab CI.",
+    "Para clonar desde la lista de proyectos, hacer fetch, pull y push por https:// sin configurar nada más y seguir el GitLab CI de cada commit."
+  ],
+  "deploys no painel de CI/CD": [
+    "deployments in the CI/CD panel",
+    "deploys en el panel de CI/CD"
+  ],
+  "Para acompanhar no grafo os deploys de cada commit, como o Actions: preview ou produção, aviso quando termina e as linhas de erro do build. Vale para os projetos da Vercel ligados ao repositório no GitHub ou no GitLab.": [
+    "To follow each commit's deployments on the graph, like Actions: preview or production, a notice when it finishes and the build's error lines. Works for Vercel projects linked to the repository on GitHub or GitLab.",
+    "Para seguir en el grafo los deploys de cada commit, como Actions: preview o producción, aviso cuando termina y las líneas de error del build. Vale para los proyectos de Vercel vinculados al repositorio en GitHub o GitLab."
+  ],
+  "O servidor indicou um endereço inesperado para o log.": [
+    "The server pointed to an unexpected address for the log.",
+    "El servidor indicó una dirección inesperada para el log."
+  ],
+  "Sem permissão para ler o log deste job.": [
+    "No permission to read this job's log.",
+    "Sin permiso para leer el log de este job."
+  ],
+  "O servidor respondeu com erro {status} ao ler o log.": [
+    "The server answered with error {status} while reading the log.",
+    "El servidor respondió con error {status} al leer el log."
+  ],
+  "Limite de consultas ao GitLab atingido. Tente de novo em alguns minutos.": [
+    "GitLab request limit reached. Try again in a few minutes.",
+    "Se alcanzó el límite de consultas a GitLab. Inténtalo de nuevo en unos minutos."
+  ],
+  "Limite de consultas à Vercel atingido. Tente de novo em alguns minutos.": [
+    "Vercel request limit reached. Try again in a few minutes.",
+    "Se alcanzó el límite de consultas a Vercel. Inténtalo de nuevo en unos minutos."
+  ],
+  "Não foi possível falar com o GitLab. Verifique a internet e o endereço do servidor.": [
+    "Couldn't reach GitLab. Check your internet connection and the server address.",
+    "No se pudo contactar con GitLab. Revisa la conexión a internet y la dirección del servidor."
+  ],
+  "O servidor pediu login. Conecte o GitHub ou o GitLab no GitBriar, configure a autenticação HTTPS do Git (por exemplo, gh auth setup-git) ou use a URL SSH.": [
+    "The server asked for a sign-in. Connect GitHub or GitLab in GitBriar, set up Git's HTTPS authentication (for example, gh auth setup-git) or use the SSH URL.",
+    "El servidor pidió iniciar sesión. Conecta GitHub o GitLab en GitBriar, configura la autenticación HTTPS de Git (por ejemplo, gh auth setup-git) o usa la URL SSH."
+  ],
+  "Endereço do GitLab inválido. Use só o nome do servidor, como gitlab.com ou gitlab.suaempresa.com.": [
+    "Invalid GitLab address. Use just the server name, like gitlab.com or gitlab.yourcompany.com.",
+    "Dirección de GitLab no válida. Usa solo el nombre del servidor, como gitlab.com o gitlab.tuempresa.com."
+  ],
+  "O GitLab recusou o acesso: o token é inválido ou expirou.": [
+    "GitLab refused access: the token is invalid or has expired.",
+    "GitLab rechazó el acceso: el token no es válido o caducó."
+  ],
+  "Sem permissão no GitLab. Confira se o token tem o escopo read_api (ou api).": [
+    "No permission on GitLab. Check that the token has the read_api (or api) scope.",
+    "Sin permiso en GitLab. Revisa que el token tenga el alcance read_api (o api)."
+  ],
+  "Projeto ou pipeline inacessível no GitLab. Confira o acesso da conta conectada.": [
+    "GitLab project or pipeline is unreachable. Check the connected account's access.",
+    "Proyecto o pipeline inaccesible en GitLab. Revisa el acceso de la cuenta conectada."
+  ],
+  "O GitLab respondeu com erro {status}.": [
+    "GitLab answered with error {status}.",
+    "GitLab respondió con error {status}."
+  ],
+  "O GitLab CLI não está mais logado nesse servidor. Rode glab auth login no terminal ou conecte com um token.": [
+    "The GitLab CLI is no longer signed in to that server. Run glab auth login in the terminal or connect with a token.",
+    "GitLab CLI ya no tiene sesión en ese servidor. Ejecuta glab auth login en la terminal o conecta con un token."
+  ],
+  "Conecte o GitLab primeiro.": [
+    "Connect GitLab first.",
+    "Conecta GitLab primero."
+  ],
+  "O GitLab CLI não está instalado ou não está logado nesse servidor. Rode glab auth login no terminal, ou conecte com um token.": [
+    "The GitLab CLI isn't installed or isn't signed in to that server. Run glab auth login in the terminal, or connect with a token.",
+    "GitLab CLI no está instalado o no tiene sesión en ese servidor. Ejecuta glab auth login en la terminal, o conecta con un token."
+  ],
+  "Esse token não parece válido. Copie de novo o token gerado no GitLab.": [
+    "That token doesn't look valid. Copy the token generated on GitLab again.",
+    "Ese token no parece válido. Copia de nuevo el token generado en GitLab."
+  ],
+  "Esse token não parece válido. Copie de novo o token criado na Vercel.": [
+    "That token doesn't look valid. Copy the token created on Vercel again.",
+    "Ese token no parece válido. Copia de nuevo el token creado en Vercel."
+  ],
+  "Não foi possível falar com a Vercel. Verifique a internet.": [
+    "Couldn't reach Vercel. Check your internet connection.",
+    "No se pudo contactar con Vercel. Revisa la conexión a internet."
+  ],
+  "A Vercel recusou o acesso: o token é inválido ou expirou.": [
+    "Vercel refused access: the token is invalid or has expired.",
+    "Vercel rechazó el acceso: el token no es válido o caducó."
+  ],
+  "Sem permissão na Vercel. Confira o escopo do token (conta ou time).": [
+    "No permission on Vercel. Check the token's scope (account or team).",
+    "Sin permiso en Vercel. Revisa el alcance del token (cuenta o equipo)."
+  ],
+  "Projeto ou deploy inacessível na Vercel.": [
+    "Vercel project or deployment is unreachable.",
+    "Proyecto o deploy inaccesible en Vercel."
+  ],
+  "A Vercel respondeu com erro {status}.": [
+    "Vercel answered with error {status}.",
+    "Vercel respondió con error {status}."
+  ],
+  "Crie em <a>{host}</a> com os escopos <code>api</code>, <code>read_repository</code> e <code>write_repository</code> (<code>read_api</code> no lugar de <code>api</code> basta se você não for publicar projetos novos pelo GitBriar).": [
+    "Create one at <a>{host}</a> with the <code>api</code>, <code>read_repository</code> and <code>write_repository</code> scopes (<code>read_api</code> instead of <code>api</code> is enough if you won't publish new projects from GitBriar).",
+    "Créalo en <a>{host}</a> con los alcances <code>api</code>, <code>read_repository</code> y <code>write_repository</code> (<code>read_api</code> en lugar de <code>api</code> basta si no vas a publicar proyectos nuevos desde GitBriar)."
+  ],
+  "Publicado no GitLab.": [
+    "Published to GitLab.",
+    "Publicado en GitLab."
+  ],
+  "Sem remoto: publicar no GitHub ou no GitLab": [
+    "No remote: publish to GitHub or GitLab",
+    "Sin remoto: publicar en GitHub o en GitLab"
+  ],
+  "<b>Publicar:</b> num repositório que só existe neste computador (sem remoto), o <b>Push</b> abre a publicação no GitHub ou no GitLab: escolha a conta (ou organização, ou grupo), o nome e a visibilidade — ou peça para a IA local preencher — e o GitBriar cria o projeto, liga como <code>origin</code> e envia a branch.": [
+    "<b>Publish:</b> in a repository that only exists on this computer (no remote), <b>Push</b> opens publishing to GitHub or GitLab: choose the account (or organization, or group), the name and the visibility — or ask the local AI to fill them in — and GitBriar creates the project, links it as <code>origin</code> and pushes the branch.",
+    "<b>Publicar:</b> en un repositorio que solo existe en este equipo (sin remoto), <b>Push</b> abre la publicación en GitHub o en GitLab: elige la cuenta (u organización, o grupo), el nombre y la visibilidad — o pide a la IA local que los rellene — y GitBriar crea el proyecto, lo vincula como <code>origin</code> y envía la rama."
+  ],
+  "Publicar no GitLab": [
+    "Publish to GitLab",
+    "Publicar en GitLab"
+  ],
+  "Este repositório ainda não tem remoto: ele só existe neste computador. Crie o projeto no GitLab e o GitBriar já liga e envia a branch.": [
+    "This repository has no remote yet: it only exists on this computer. Create the project on GitLab and GitBriar links it and pushes the branch.",
+    "Este repositorio todavía no tiene remoto: solo existe en este equipo. Crea el proyecto en GitLab y GitBriar lo vincula y envía la rama."
+  ],
+  "Onde publicar": [
+    "Where to publish",
+    "Dónde publicar"
+  ],
+  "Conecte sua conta do GitLab para criar o projeto.": [
+    "Connect your GitLab account to create the project.",
+    "Conecta tu cuenta de GitLab para crear el proyecto."
+  ],
+  "{name} (grupo)": [
+    "{name} (group)",
+    "{name} (grupo)"
+  ],
+  "Nome do projeto": [
+    "Project name",
+    "Nombre del proyecto"
+  ],
+  "Criar no GitLab": [
+    "Create on GitLab",
+    "Crear en GitLab"
+  ],
+  "Escolha a conta ou o grupo do GitLab.": [
+    "Choose the GitLab account or group.",
+    "Elige la cuenta o el grupo de GitLab."
+  ],
+  "{name} criado no GitLab e ligado como origin. Faça o primeiro commit e depois o Push.": [
+    "{name} created on GitLab and linked as origin. Make the first commit and then Push.",
+    "{name} creado en GitLab y vinculado como origin. Haz el primer commit y después Push."
+  ],
+  "{name} foi criado no GitLab e ligado como origin, mas o push falhou. Tente de novo pelo botão Push.\n\n{output}": [
+    "{name} was created on GitLab and linked as origin, but the push failed. Try again with the Push button.\n\n{output}",
+    "{name} se creó en GitLab y se vinculó como origin, pero el push falló. Inténtalo de nuevo con el botón Push.\n\n{output}"
+  ],
+  "Já existe um projeto com esse nome nesse lugar do GitLab. Escolha outro nome.": [
+    "A project with that name already exists there on GitLab. Choose another name.",
+    "Ya existe un proyecto con ese nombre en ese lugar de GitLab. Elige otro nombre."
+  ],
+  "O GitLab não deixou criar o projeto ali. Confira se a conta pode criar projetos nesse grupo e se o token tem o escopo api.": [
+    "GitLab didn't allow creating the project there. Check that the account can create projects in that group and that the token has the api scope.",
+    "GitLab no permitió crear el proyecto ahí. Revisa si la cuenta puede crear proyectos en ese grupo y si el token tiene el alcance api."
+  ],
+  "O GitLab recusou: {reason}": [
+    "GitLab refused: {reason}",
+    "GitLab rechazó: {reason}"
+  ],
+  "O GitLab mandou uma resposta inválida ao criar o projeto.": [
+    "GitLab sent an invalid response while creating the project.",
+    "GitLab envió una respuesta no válida al crear el proyecto."
+  ]
+}
