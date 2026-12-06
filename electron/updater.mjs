@@ -2,12 +2,14 @@
 // - Instalador do Windows, AppImage e .deb: baixa sozinho em segundo plano e oferece "Reiniciar para atualizar"
 //   (o .deb pede a senha de administrador na hora de instalar).
 // - Executável portátil do Windows e outros casos: só avisa que há versão nova e abre a página de download.
-// - Microsoft Store: quem atualiza é a própria Store; o Briar não procura versão nem baixa nada.
+// - Microsoft Store: quem baixa e instala é a própria Store. O GitBriar só compara a sua versão com a publicada
+//   no catálogo da Store e, se estiver atrás, avisa e abre a página do app na Store.
 import {app,ipcMain,net,shell} from 'electron';
 import {readFileSync} from 'node:fs';
 import path from 'node:path';
 import updater from 'electron-updater';
 import {msg} from '../server/i18n.mjs';
+import {newer,storeAppLink,storeCatalogUrl,storeVersion,storeWebLink} from './store-catalog.mjs';
 
 const {autoUpdater}=updater;
 const REPO='JoaoManieri/projeto-briar';
@@ -27,18 +29,10 @@ function installKind(){
   return 'manual';
 }
 
-// Compara "1.2.3" com "1.10.0"; ignora o "v" e sufixos como "-beta".
-export function newer(a,b){
-  const parts=v=>String(v).replace(/^v/,'').split('-')[0].split('.').map(n=>parseInt(n,10)||0);
-  const x=parts(a),y=parts(b);
-  for(let i=0;i<Math.max(x.length,y.length);i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)>(y[i]||0);}
-  return false;
-}
-
 export function setupUpdates(getWindow){
   const kind=installKind();
   const auto=['nsis','appimage','deb'].includes(kind);
-  let state={current:app.getVersion(),kind,auto,status:kind==='dev'||kind==='store'?'disabled':'idle'};
+  let state={current:app.getVersion(),kind,auto,status:kind==='dev'?'disabled':'idle'};
   let busy=false;
   const set=patch=>{state={...state,...patch};getWindow()?.webContents.send('briar:update',state);};
   // error vai para a interface, que não está neste processo e mostra com t(error): texto fixo do Briar
@@ -60,10 +54,17 @@ export function setupUpdates(getWindow){
   }
 
   async function check(){
-    if(kind==='dev'||kind==='store'||busy||state.status==='downloading'||state.status==='ready')return state;
+    if(kind==='dev'||busy||state.status==='downloading'||state.status==='ready')return state;
     busy=true;
     try{
       if(auto){await autoUpdater.checkForUpdates();}
+      else if(kind==='store'){
+        set({status:'checking',error:undefined,detail:undefined});
+        const res=await net.fetch(storeCatalogUrl(),{headers:{Accept:'application/json'}});
+        if(!res.ok)throw new UpdateError(msg('A Microsoft Store respondeu com erro.'),`HTTP ${res.status}`);
+        const latest=storeVersion(await res.json());
+        set(latest&&newer(latest,state.current)?{status:'available',version:latest,checkedAt:Date.now()}:{status:'none',checkedAt:Date.now()});
+      }
       else{
         set({status:'checking',error:undefined,detail:undefined});
         const res=await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`,{headers:{Accept:'application/vnd.github+json'}});
@@ -78,13 +79,13 @@ export function setupUpdates(getWindow){
 
   ipcMain.handle('briar:update-state',()=>state);
   ipcMain.handle('briar:update-check',()=>check());
-  ipcMain.handle('briar:update-install',()=>{
-    if(kind==='store')return;
+  ipcMain.handle('briar:update-install',async()=>{
+    if(kind==='store'){await shell.openExternal(storeAppLink()).catch(()=>shell.openExternal(storeWebLink()));return;}
     if(state.status==='ready'){set({status:'installing'});setImmediate(()=>autoUpdater.quitAndInstall(false,true));}
     else shell.openExternal(RELEASE_PAGE);
   });
 
-  if(kind!=='dev'&&kind!=='store'){
+  if(kind!=='dev'){
     setTimeout(check,5000);
     setInterval(check,EVERY).unref?.();
   }
