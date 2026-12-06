@@ -3,6 +3,7 @@ import {Check,CircleAlert,Cpu,FileCog,GitGraph,Languages,LoaderCircle,Lock,LogOu
 const LocalAISection=lazy(()=>import('./LocalAISettings').then(m=>({default:m.LocalAISection})));
 import {api} from './api';
 import {GitHubConnect,GitHubMark,sourceLabel,type GitHubStatus} from './GitHub';
+import {AccountRow,GitLabConnect,GitLabMark,VercelConnect,VercelMark,gitlabSourceLabel,type GitLabStatus,type VercelStatus} from './Integrations';
 import type {Prefs} from './prefs';
 import {LANGS,dateFormat,detectLang,msg,t,tx} from './i18n';
 import {CHANGELOG} from './changelog';
@@ -16,13 +17,13 @@ type Suggest={name:string|null;emails:{email:string;noreply?:boolean;primary?:bo
 const SECTIONS:[Section,string,ReactNode][]=[
   ['graph',msg('Grafo'),<GitGraph size={15}/>],
   ['identity',msg('Nome e e-mail'),<UserRound size={15}/>],
-  ['remote',msg('GitHub e remoto'),<GitHubMark size={14}/>],
+  ['remote',msg('Contas e remoto'),<GitHubMark size={14}/>],
   ['git','Git',<FileCog size={15}/>],
   ['ai',msg('IA local'),<Cpu size={15}/>],
   ['language',msg('Idioma'),<Languages size={15}/>],
   ['news',msg('Novidades'),<Sparkles size={15}/>],
 ];
-const COLUMNS:[keyof Prefs['columns']|null,string][]=[['refs',msg('Branch / Tag')],[null,msg('Grafo')],[null,msg('Mensagem')],['actions','GitHub Actions'],['author',msg('Autor')],['date',msg('Data')],['sha','SHA']];
+const COLUMNS:[keyof Prefs['columns']|null,string][]=[['refs',msg('Branch / Tag')],[null,msg('Grafo')],[null,msg('Mensagem')],['actions',msg('CI/CD')],['author',msg('Autor')],['date',msg('Data')],['sha','SHA']];
 const value=(list:Entry[]|null,key:string)=>list?.find(e=>e.key===key.toLowerCase())?.value??'';
 const isTrue=(v:string)=>/^(true|yes|on|1)$/i.test(v);
 const SECRET=/token|password|passwd|secret|extraheader|authorization/i;
@@ -121,6 +122,8 @@ export function SettingsScreen({prefs,onPrefs,repo,version,initial,onClose,onSec
   const [global,setGlobal]=useState<Entry[]|null>(null);
   const [local,setLocal]=useState<Entry[]|null>(null);
   const [gh,setGh]=useState<GitHubStatus|null>(null);
+  const [gl,setGl]=useState<GitLabStatus|null>(null);
+  const [vc,setVc]=useState<VercelStatus|null>(null);
   const [suggest,setSuggest]=useState<Suggest|null>(null);
   const [localMode,setLocalMode]=useState<'global'|'custom'|null>(null);
   const [advanced,setAdvanced]=useState<Scope>('global');
@@ -131,6 +134,8 @@ export function SettingsScreen({prefs,onPrefs,repo,version,initial,onClose,onSec
   useEffect(()=>{
     api('git-config?scope=global').then(r=>setGlobal(r.entries)).catch(e=>setError((e as Error).message));
     api('github').then(setGh).catch(()=>{});
+    api('gitlab').then(setGl).catch(()=>{});
+    api('vercel').then(setVc).catch(()=>{});
   },[]);
   useEffect(()=>{setLocal(null);setLocalMode(null);if(root)api('git-config?scope=local',undefined,undefined,root).then(r=>setLocal(r.entries)).catch(()=>{});},[root]);
   useEffect(()=>{if(!gh?.connected){setSuggest(null);return;}api('github/identity').then(setSuggest).catch(()=>{});},[gh?.connected]);
@@ -144,6 +149,8 @@ export function SettingsScreen({prefs,onPrefs,repo,version,initial,onClose,onSec
   }
   const setKey=(scope:Scope,key:string,v:string)=>v===''?config('unset',scope,{key}):config('set',scope,{key,value:v});
   async function disconnect(){setError('');try{setGh(await api('github/disconnect',{}));}catch(e){setError((e as Error).message);}}
+  async function disconnectGitLab(){setError('');try{setGl(await api('gitlab/disconnect',{}));}catch(e){setError((e as Error).message);}}
+  async function disconnectVercel(){setError('');try{setVc(await api('vercel/disconnect',{}));}catch(e){setError((e as Error).message);}}
 
   const g={name:value(global,'user.name'),email:value(global,'user.email')};
   const l={name:value(local,'user.name'),email:value(local,'user.email')};
@@ -157,7 +164,7 @@ export function SettingsScreen({prefs,onPrefs,repo,version,initial,onClose,onSec
     <div className="col-chips" role="group" aria-label={t('Colunas do grafo')}>{COLUMNS.map(([k,label])=>k
       ?<button key={label} type="button" aria-pressed={prefs.columns[k]} className={`col-chip ${prefs.columns[k]?'on':''}`} onClick={()=>onPrefs({columns:{...prefs.columns,[k]:!prefs.columns[k]}})}>{prefs.columns[k]?<Check size={12}/>:<span className="col-chip-box"/>}{t(label)}</button>
       :<span key={label} className="col-chip fixed" title={t('Sempre visível')}><Lock size={11}/>{t(label)}</span>)}</div>
-    <p className="set-note">{t('A coluna GitHub Actions aparece quando há execuções ou uma espera ativa nos commits do grafo.')}</p>
+    <p className="set-note">{t('A coluna CI/CD aparece quando há execuções do GitHub Actions ou do GitLab CI, deploys da Vercel ou uma espera ativa nos commits do grafo.')}</p>
     <p className="set-note">{t('Grafo e Mensagem ficam sempre. Com a janela estreita, a coluna SHA sai para a mensagem caber; o hash continua no painel do commit.')}</p>
     <div className="set-group">
       <Row title={t('Autor dos commits')} desc={prefs.avatars==='photo'
@@ -171,8 +178,8 @@ export function SettingsScreen({prefs,onPrefs,repo,version,initial,onClose,onSec
       <Row title={t('Esmaecer commits fora da branch atual')} desc={t('Os commits que a branch atual não contém ficam mais apagados, e os ícones deles, um pouco menos.')}>
         <Switch label={t('Esmaecer commits fora da branch atual')} on={prefs.dimOffBranch} onChange={v=>onPrefs({dimOffBranch:v})}/>
       </Row>
-      <Row title={t('Barra do GitHub Actions')} desc={t('Barra flutuante sobre o grafo com o progresso do workflow da branch atual. Aparece só no grafo e nos repositórios com execuções.')}>
-        <Switch label={t('Barra do GitHub Actions')} on={prefs.actionsBar} onChange={v=>onPrefs({actionsBar:v})}/>
+      <Row title={t('Barra de CI/CD')} desc={t('Barra flutuante sobre o grafo com o progresso do workflow, da pipeline ou do deploy da branch atual. Aparece só no grafo e nos repositórios com execuções.')}>
+        <Switch label={t('Barra de CI/CD')} on={prefs.actionsBar} onChange={v=>onPrefs({actionsBar:v})}/>
       </Row>
     </div>
   </>;
@@ -199,8 +206,8 @@ export function SettingsScreen({prefs,onPrefs,repo,version,initial,onClose,onSec
   </>;
 
   const remote=<>
-    <h2>{t('GitHub e remoto')}</h2>
-    <p className="set-lead">{prefs.avatars==='photo'?t('Conta usada para clonar, fazer fetch, pull e push em https://github.com e achar as fotos dos autores.'):t('Conta usada para clonar, fazer fetch, pull e push em https://github.com.')}</p>
+    <h2>{t('Contas e remoto')}</h2>
+    <p className="set-lead">{prefs.avatars==='photo'?t('Contas usadas para clonar, fazer fetch, pull e push por HTTPS, acompanhar o CI/CD e achar as fotos dos autores (GitHub).'):t('Contas usadas para clonar, fazer fetch, pull e push por HTTPS e acompanhar o CI/CD.')}</p>
     <div className="set-group">
       <Row title={t('Buscar novidades no remoto')} desc={t('Fetch em segundo plano na aba aberta, para mostrar o que chegou no remoto. Desligado, só busca quando você clica em Fetch ou Pull.')}>
         <Seg label={t('Intervalo da busca automática')} value={prefs.autoFetch} options={[[0,t('Desligado')],[3,'3 min'],[10,'10 min'],[30,'30 min']]} onChange={v=>onPrefs({autoFetch:v})}/>
@@ -215,6 +222,18 @@ export function SettingsScreen({prefs,onPrefs,repo,version,initial,onClose,onSec
           <button className="btn ghost sm" onClick={disconnect}><LogOut size={13}/>{t('Desconectar')}</button>
         </div>
       :<GitHubConnect status={gh} onConnected={setGh} onForget={disconnect} intro={t('Conecte para escolher entre os seus repositórios ao clonar, inclusive os privados, e fazer fetch, pull e push sem configurar mais nada.')}/>}
+    </div>
+    <h3>{t('Conta do GitLab')}</h3>
+    <div className="set-group pad">
+      {!gl?<p className="set-note"><LoaderCircle size={12} className="spinning"/> {t('Verificando…')}</p>
+      :gl.connected&&gl.user?<AccountRow icon={<GitLabMark size={18}/>} avatar={gl.user.avatar} title={gl.user.name||gl.user.login} detail={`@${gl.user.login} · ${gl.host} · ${t('conectado via {source}',{source:gitlabSourceLabel(gl.source)})}`} onDisconnect={disconnectGitLab}/>
+      :<GitLabConnect status={gl} onConnected={setGl} onForget={disconnectGitLab} intro={t('Para clonar da lista de projetos, fazer fetch, pull e push em https:// sem configurar mais nada e acompanhar o GitLab CI de cada commit.')}/>}
+    </div>
+    <h3>Vercel</h3>
+    <div className="set-group pad">
+      {!vc?<p className="set-note"><LoaderCircle size={12} className="spinning"/> {t('Verificando…')}</p>
+      :vc.connected&&vc.user?<AccountRow icon={<VercelMark size={16}/>} title={vc.user.name||vc.user.login} detail={`@${vc.user.login} · ${t('deploys no painel de CI/CD')}`} onDisconnect={disconnectVercel}/>
+      :<VercelConnect status={vc} onConnected={setVc} onForget={disconnectVercel} intro={t('Para acompanhar no grafo os deploys de cada commit, como o Actions: preview ou produção, aviso quando termina e as linhas de erro do build. Vale para os projetos da Vercel ligados ao repositório no GitHub ou no GitLab.')}/>}
     </div>
   </>;
 
