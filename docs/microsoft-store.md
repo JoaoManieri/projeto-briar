@@ -8,7 +8,7 @@ O repositório já está pronto:
 - [`build/appx/`](../build/appx/): imagens dos blocos e do logo da Store, feitas a partir de `build/icon.png`.
 - [`scripts/store-build.mjs`](../scripts/store-build.mjs): gera o `.appx` com a identidade do Partner Center.
 - [`.github/workflows/build.yml`](../.github/workflows/build.yml): gera o `.appx` no runner do Windows quando a variável `MSSTORE_IDENTITY_NAME` existe e, com `MSSTORE_SUBMIT=true`, envia para a Store (veja "Envio automático").
-- [`electron/updater.mjs`](../electron/updater.mjs): na versão da Store (`process.windowsStore`), o Briar não procura nem baixa atualizações.
+- [`electron/updater.mjs`](../electron/updater.mjs) e [`electron/store-catalog.mjs`](../electron/store-catalog.mjs): na versão da Store (`process.windowsStore`), o GitBriar não baixa nada. Ele compara a própria versão com a publicada no catálogo da Store (veja "Aviso de versão nova") e, se estiver atrás, mostra o aviso com o botão para a página do app.
 
 ## 1. Identidade do pacote
 
@@ -56,6 +56,18 @@ Configuração, uma vez só:
 
 O segredo do cliente expira (o Entra oferece até 24 meses): quando o job começar a falhar no `msstore reconfigure`, crie outro e troque o `MSSTORE_CLIENT_SECRET`.
 
+## Aviso de versão nova
+
+Só quem instalou pela Store vê este aviso. Quem usa o instalador, o AppImage ou o .deb continua com a atualização pelas Releases.
+
+- Ao abrir e a cada 4 horas, o GitBriar lê o catálogo público da Store (`displaycatalog.mp.microsoft.com`, produto `9NR694XNJF3D`, sem login) e pega a versão do pacote publicado.
+- Só a versão que já passou pela certificação aparece no catálogo. Por isso o aviso não sai junto com a Release do GitHub: ele espera a Store ter o pacote para baixar.
+- Se a versão publicada for maior que a instalada, abre o diálogo **Nova versão disponível**:
+  - **Abrir na Microsoft Store** abre a página do app no aplicativo da Store (`ms-windows-store://pdp/?productid=…`; se falhar, `apps.microsoft.com`);
+  - **Agora não** fecha o diálogo.
+- Nos dois casos, o aviso daquela versão não volta (fica em `storeUpdateSeen`, no `settings.json`). O botão **Versão x disponível** continua na barra superior até a Store atualizar.
+- Clicar na versão, na barra de status, procura de novo na hora.
+
 ## 4. O que testar antes do primeiro envio
 
 O pacote MSIX roda com confiança total, mas redireciona a gravação na AppData para uma pasta do pacote. Num Windows, instale a versão da Store (ou um pacote de teste) e confira:
@@ -64,5 +76,6 @@ O pacote MSIX roda com confiança total, mas redireciona a gravação na AppData
 - [ ] encontra o Git instalado e o assistente de primeiro uso funciona;
 - [ ] clone, fetch, pull e push com o GitHub conectado;
 - [ ] IA local: instalar o runtime do llama.cpp, baixar um modelo e rodar uma análise (o executável é baixado depois da instalação; é o ponto de maior risco dentro do pacote);
-- [ ] a barra de status mostra a versão sem o botão de procurar atualização;
+- [ ] a versão na barra de status procura a versão publicada na Store e diz que já está na mais nova;
+- [ ] com uma versão mais antiga instalada, o aviso **Nova versão disponível** aparece uma vez e o botão abre a página do GitBriar na Store;
 - [ ] links externos abrem no navegador.
