@@ -51,7 +51,7 @@ type Update={current:string;kind:string;auto:boolean;status:'disabled'|'idle'|'c
 // Erro do atualizador para mostrar: o texto vem do Electron em português (t() traduz pelo dicionário
 // comum; o que vem de fora, como erros de rede, fica como veio) e detail ("HTTP 403") não se traduz.
 const updateError=(u:{error?:string;detail?:string})=>t(u.error||'')+(u.detail?` (${u.detail})`:'');
-declare global{interface Window{briar?:{desktop:boolean;pickFolder:(options?:{title?:string;defaultPath?:string})=>Promise<string|null>;pickFile?:(options:{kind:'gguf'|'runtime';title?:string})=>Promise<string|null>;update?:{state:()=>Promise<Update>;check:()=>Promise<Update>;install:()=>Promise<void>;onChange:(cb:(u:Update)=>void)=>()=>void}}}}
+declare global{interface Window{briar?:{desktop:boolean;pickFolder:(options?:{title?:string;defaultPath?:string})=>Promise<string|null>;pickFile?:(options:{kind:'gguf'|'runtime';title?:string})=>Promise<string|null>;openExternal?:(url:string)=>Promise<void>;update?:{state:()=>Promise<Update>;check:()=>Promise<Update>;install:()=>Promise<void>;onChange:(cb:(u:Update)=>void)=>()=>void}}}}
 const DRAG='text/x-briar-branch';
 
 // Divide o arquivo em trechos comuns e blocos <<<<<<< ======= >>>>>>> (diff3 incluso).

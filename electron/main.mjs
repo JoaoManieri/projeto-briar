@@ -81,6 +81,14 @@ ipcMain.handle('briar:pick-folder',async(_event,options)=>{
   return r.canceled?null:r.filePaths[0]||null;
 });
 
+// Abrir um link no navegador do sistema a pedido da interface (botões como "Criar token"). Só https, para
+// a interface não conseguir abrir arquivos nem outros protocolos. Se o sistema não abrir, o erro volta
+// para a interface, que oferece copiar o link.
+ipcMain.handle('briar:open-external',async(_event,url)=>{
+  if(typeof url!=='string'||url.length>2048||!/^https:\/\/[^\s/]+/.test(url))throw new Error('Invalid link.');
+  await shell.openExternal(url);
+});
+
 // Escolher um arquivo para a IA local: modelo .gguf ou o executável llama-server. Só devolve o caminho;
 // quem valida o arquivo é o servidor (LocalAI.importModel / useCustomRuntime).
 ipcMain.handle('briar:pick-file',async(_event,options)=>{
