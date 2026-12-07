@@ -220,6 +220,51 @@ export class GitRepository {
   return reply(behind===1?msg('Agora em {branch}. Ela e {name} divergiram ({n} commit só no remoto): arraste {name} sobre {branch} para fazer o merge.'):msg('Agora em {branch}. Ela e {name} divergiram ({n} commits só no remoto): arraste {name} sobre {branch} para fazer o merge.'),{branch:local,n:behind,name},{branch:local,warning:true});
  }
  localNameOf(name,remotes){const r=[...remotes].sort((a,b)=>b.length-a.length).find(r=>name.startsWith(r+'/'));return r?name.slice(r.length+1):'';}
+ // ---- Voltar a branch local para a origem ----
+ // Duplo clique em origin/x quando a x local tem commits que não estão lá: a interface pergunta antes
+ // (resetPreview mostra o que sai da branch) e, confirmado, resetToRemote leva x para origin/x.
+ async resetPreview({to}={}){
+  const s=await this.status();const target=s.branches.find(b=>b.remote&&b.name===to);
+  if(!target)throw new GitError('Branch não encontrada.');
+  const branch=this.localNameOf(to,s.remotes);const local=branch?s.branches.find(b=>!b.remote&&b.name===branch):null;
+  if(!local)return {branch:branch||null,to,ahead:0,behind:0,commits:[]};
+  const [ahead,behind]=(await this.git(['rev-list','--left-right','--count',`${local.sha}...${target.sha}`])).trim().split(/\s+/).map(Number);
+  const commits=ahead?(await this.git(['log','-n','10','--format=%H%x00%s',`${target.sha}..${local.sha}`])).split('\n').filter(Boolean).map(l=>{const [sha,subject]=l.split('\0');return {sha,subject};}):[];
+  return {branch,to,sha:local.sha,toSha:target.sha,ahead,behind,commits,current:s.branch===branch,dirty:s.files.some(f=>!f.untracked),merging:!!s.merging};
+ }
+ // expected: o commit da local quando o aviso foi mostrado. Se ela andou depois disso, recusa em vez de
+ // descartar commits que a pessoa não viu. Usa reset --keep: com o WIP limpo é igual ao --hard, mas não
+ // apaga arquivo não rastreado que estiver no caminho de um arquivo da origem.
+ async resetToRemote({branch,to,expected}={}){return this.mutate(async()=>{
+  const s=await this.status();
+  if(s.merging)throw new GitError('Conclua ou aborte o merge em andamento primeiro.',409);
+  const target=s.branches.find(b=>b.remote&&b.name===to);if(!target)throw new GitError('Branch não encontrada.');
+  if(typeof branch!=='string'||this.localNameOf(to,s.remotes)!==branch)throw new GitError('Referência remota inválida.');
+  const local=s.branches.find(b=>!b.remote&&b.name===branch);if(!local)throw new GitError('Branch local não encontrada.');
+  if(expected!==undefined&&local.sha!==expected)throw new GitError('{branch} mudou depois do aviso. Confira de novo antes de voltar para {to}.',409,{branch,to});
+  if(s.files.some(f=>!f.untracked))throw new GitError('Há alterações não commitadas. Descarte ou guarde no stash antes de voltar {branch} para {to}.',409,{branch,to});
+  if(local.sha===target.sha&&s.branch===branch)return reply(msg('{branch} já está igual a {to}.'),{branch,to});
+  const lost=Number((await this.git(['rev-list','--count',`${target.sha}..${local.sha}`])).trim());
+  if(s.branch!==branch)await this.git(['switch','--',branch],{audit:true});
+  await this.git(['reset','--keep',target.sha],{audit:true});
+  const reset={branch,from:local.sha,to:target.sha};
+  if(!lost)return reply(msg('Agora em {branch}, igual a {to}.'),{branch,to},{reset});
+  return reply(lost===1?msg('{branch} voltou para {to}: {n} commit local saiu da branch. Dá para desfazer.'):msg('{branch} voltou para {to}: {n} commits locais saíram da branch. Dá para desfazer.'),{branch,to,n:lost},{reset});
+ });}
+ // Desfaz o reset acima: a branch volta para o commit em que estava, se ninguém a mexeu desde então.
+ async undoReset({branch,from,to}={}){return this.mutate(async()=>{
+  if(typeof from!=='string'||!/^[a-f0-9]{40,64}$/.test(from)||typeof to!=='string'||!/^[a-f0-9]{40,64}$/.test(to))throw new GitError('Commit de origem inválido.');
+  const s=await this.status();
+  const local=s.branches.find(b=>!b.remote&&b.name===branch);if(!local)throw new GitError('Branch local não encontrada.');
+  if(local.sha!==to)throw new GitError('{branch} mudou depois do reset, então não dá para desfazer automaticamente. O commit anterior era {sha}.',409,{branch,sha:from.slice(0,10)});
+  await this.git(['cat-file','-e',from+'^{commit}']).catch(()=>{throw new GitError('Commit de origem não encontrado.');});
+  if(s.branch===branch){
+   if(s.merging)throw new GitError('Conclua ou aborte o merge em andamento primeiro.',409);
+   if(s.files.some(f=>!f.untracked))throw new GitError('Há alterações não commitadas. Descarte ou guarde no stash antes de desfazer.',409);
+   await this.git(['reset','--keep',from],{audit:true});
+  }else await this.git(['update-ref','-m','GitBriar: desfaz reset','refs/heads/'+branch,from,to],{audit:true});
+  return reply(msg('{branch} voltou para onde estava.'),{branch});
+ });}
  async isAncestor(a,b){try{await this.git(['merge-base','--is-ancestor',a,b]);return true;}catch{return false;}}
  // Último fetch: o do Briar ou, se não houver, a data do FETCH_HEAD (fetch feito no terminal também conta).
  async fetchDate(){let date=this.lastFetch;try{const fp=(await this.git(['rev-parse','--git-path','FETCH_HEAD'])).trim();const m=(await stat(path.resolve(this.root,fp))).mtime.toISOString();if(!date||m>date)date=m;}catch{}return date;}

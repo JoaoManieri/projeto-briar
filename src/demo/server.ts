@@ -151,10 +151,11 @@ function handle(route:string,body:any,repoKey:string|undefined,signal?:AbortSign
     case 'stash-files':return repo.stashFiles(body.sha);
     case 'commit-files':return repo.commitFiles(body.sha);
     case 'merge-preview':return repo.mergePreview(body);
+    case 'reset-preview':return repo.resetPreview(body);
   }
   const actions:Record<string,()=>unknown>={stage:()=>repo.stage(body.paths),unstage:()=>repo.unstage(body.paths),discard:()=>repo.discard(body.paths),'undo-discard':()=>repo.undoDiscard(body.stash),commit:()=>repo.commit(body),
     switch:()=>repo.switchBranch(body.branch),fetch:()=>repo.fetch().output,'auto-fetch':()=>repo.autoFetch({minAge:Math.max(30000,Number(body.minAge)||60000)}),pull:()=>repo.pull(body),push:()=>repo.push(),
-    branch:()=>repo.createBranch(body),merge:()=>repo.merge(body),'fast-forward':()=>repo.fastForward(body),'merge-abort':()=>repo.abortMerge(),tag:()=>repo.createTag(body),'tag-push':()=>repo.pushTag(body.name),
+    branch:()=>repo.createBranch(body),merge:()=>repo.merge(body),'fast-forward':()=>repo.fastForward(body),'reset-to-remote':()=>repo.resetToRemote(body),'reset-undo':()=>repo.undoReset(body),'merge-abort':()=>repo.abortMerge(),tag:()=>repo.createTag(body),'tag-push':()=>repo.pushTag(body.name),
     'tag-delete':()=>repo.deleteTag(body),'branch-delete':()=>repo.deleteBranch(body),resolve:()=>repo.resolve(body),'stash-push':()=>repo.stashPush(body),'stash-apply':()=>repo.stashApply(body),
     'stash-drop':()=>repo.stashDrop(body),'stash-restore':()=>repo.stashRestore(body),'stash-branch':()=>repo.stashBranch(body)};
   if(!Object.hasOwn(actions,path))throw new GitError('Ação não encontrada.',404);
