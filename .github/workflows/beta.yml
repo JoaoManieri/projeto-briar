@@ -43,7 +43,8 @@ jobs:
       - run: npm test
       - run: npm run dist:linux
       # Nasce como rascunho e só é publicada (criando a tag) com todos os arquivos no lugar.
-      # beta-linux.yml é o que o atualizador lê nas pré-releases do canal beta.
+      # O electron-builder grava latest-linux.yml (com a versão -beta.N). Numa pré-release o atualizador
+      # procura beta-linux.yml e, sem ele, lê o latest-linux.yml da mesma release; os dois servem.
       - env:
           V: ${{ steps.version.outputs.version }}
         run: |
