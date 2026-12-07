@@ -1,0 +1,51 @@
+name: Beta (Linux)
+
+# Cada push na branch beta vira uma pré-release só com o AppImage e o .deb, numerada como a próxima
+# versão estável com "-beta.N" (scripts/beta-version.mjs). Pré-releases nunca viram a "Latest": quem usa
+# a versão estável não vê nada disso. No app, Configurações → Novidades → "Receber versões beta"
+# (só no AppImage e no .deb) faz o atualizador acompanhar estas builds. A main continua lançando tudo.
+# [skip release] na mensagem do commit pula a pré-release.
+on:
+  push:
+    branches: [beta]
+    paths-ignore: ['**/*.md', 'LICENSE', '.gitignore']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: beta-release
+  cancel-in-progress: false
+
+env:
+  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  linux:
+    if: ${{ !contains(github.event.head_commit.message, '[skip release]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # precisa das tags
+      - id: version
+        run: node scripts/beta-version.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - env:
+          V: ${{ steps.version.outputs.version }}
+        run: npm version "$V" --no-git-tag-version --allow-same-version
+      - run: npm test
+      - run: npm run dist:linux
+      # Nasce como rascunho e só é publicada (criando a tag) com todos os arquivos no lugar.
+      # beta-linux.yml é o que o atualizador lê nas pré-releases do canal beta.
+      - env:
+          V: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "v$V" --draft --prerelease --target "$GITHUB_SHA" --title "GitBriar $V (beta, Linux)" --generate-notes
+          gh release upload "v$V" release/*.AppImage release/*.deb release/*-linux.yml --clobber
+          gh release edit "v$V" --draft=false --prerelease --latest=false
