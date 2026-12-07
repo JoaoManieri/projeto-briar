@@ -193,6 +193,21 @@ jobs:
     steps:
       - run: gh release edit "v${{ needs.version.outputs.version }}" --draft=false --latest
 
+  # Pede à Vercel um build novo do site (projeto-gitbriar-site): a versão no botão de download e a demo
+  # em /demo/ são lidas da Release mais recente durante o build. Só age com o segredo VERCEL_DEPLOY_HOOK
+  # (Vercel → projeto do site → Settings → Git → Deploy Hooks, branch main). Sem ele, só avisa e segue.
+  site:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - env:
+          HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$HOOK" ]; then echo "::notice::Sem VERCEL_DEPLOY_HOOK: o site não foi reconstruído."; exit 0; fi
+          curl -fsS --retry 3 -X POST "$HOOK" > /dev/null
+          echo "Build do site pedido à Vercel."
+
   # Envio automático do pacote para a Microsoft Store pelo Microsoft Store Developer CLI (msstore).
   # Só roda com a variável MSSTORE_SUBMIT=true e os segredos MSSTORE_TENANT_ID, MSSTORE_SELLER_ID,
   # MSSTORE_CLIENT_ID e MSSTORE_CLIENT_SECRET (passo a passo em docs/microsoft-store.md). Vem depois do
