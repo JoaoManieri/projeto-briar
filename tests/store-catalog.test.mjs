@@ -26,3 +26,13 @@ test('store-catalog: comparação de versões e links da Store',()=>{
  assert.equal(storeWebLink(),'https://apps.microsoft.com/detail/9NR694XNJF3D');
  assert.match(storeCatalogUrl(),/^https:\/\/displaycatalog\.mp\.microsoft\.com\/v7\.0\/products\/9NR694XNJF3D\?market=US/);
 });
+
+// A Store recusa .msix com MinVersion <= 10.0.17134.0 (o envio pelo msstore usa .msix). O padrão do
+// electron-builder é 10.0.14316.0, então o package.json precisa fixar uma versão maior.
+test('pacote da Store: versão mínima do Windows aceita pela Store para .msix',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const pkg=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8'));
+ const {minVersion,maxVersionTested}=pkg.build.appx;
+ assert.ok(minVersion&&newer(minVersion,'10.0.17134.0'),`minVersion ${minVersion}`);
+ assert.ok(maxVersionTested&&!newer(minVersion,maxVersionTested),`maxVersionTested ${maxVersionTested}`);
+});
