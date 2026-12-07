@@ -9,6 +9,7 @@ on:
   push:
     branches: [beta]
     paths-ignore: ['**/*.md', 'LICENSE', '.gitignore']
+  workflow_dispatch: # gerar uma beta à mão (Actions → Beta (Linux) → Run workflow, branch beta)
 
 permissions:
   contents: write
@@ -23,7 +24,7 @@ env:
 
 jobs:
   linux:
-    if: ${{ !contains(github.event.head_commit.message, '[skip release]') }}
+    if: ${{ github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip release]') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
