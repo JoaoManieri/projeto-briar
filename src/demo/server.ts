@@ -157,6 +157,8 @@ function handle(route:string,body:any,repoKey:string|undefined,signal?:AbortSign
     branch:()=>repo.createBranch(body),merge:()=>repo.merge(body),'fast-forward':()=>repo.fastForward(body),'merge-abort':()=>repo.abortMerge(),tag:()=>repo.createTag(body),'tag-push':()=>repo.pushTag(body.name),
     'tag-delete':()=>repo.deleteTag(body),'branch-delete':()=>repo.deleteBranch(body),resolve:()=>repo.resolve(body),'stash-push':()=>repo.stashPush(body),'stash-apply':()=>repo.stashApply(body),
     'stash-drop':()=>repo.stashDrop(body),'stash-restore':()=>repo.stashRestore(body),'stash-branch':()=>repo.stashBranch(body)};
+  Object.assign(actions,{rebase:()=>repo.rebase(body),'cherry-pick':()=>repo.cherryPick(body),revert:()=>repo.revert(body),reset:()=>repo.reset(body),
+    'branch-rename':()=>repo.renameBranch(body),'branch-upstream':()=>repo.setUpstream(body),'push-branch':()=>repo.pushBranch(body)});
   if(!Object.hasOwn(actions,path))throw new GitError('Ação não encontrada.',404);
   let output:any=actions[path]();
   if(path==='push')output=output.output;

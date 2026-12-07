@@ -1,0 +1,370 @@
+{
+  "Rebase concluído.": [
+    "Rebase complete.",
+    "Rebase completado."
+  ],
+  "Cherry-pick concluído.": [
+    "Cherry-pick complete.",
+    "Cherry-pick completado."
+  ],
+  "Commit revertido.": [
+    "Commit reverted.",
+    "Commit revertido."
+  ],
+  "Rebase em andamento ({step} de {total})": [
+    "Rebase in progress ({step} of {total})",
+    "Rebase en curso ({step} de {total})"
+  ],
+  "Rebase em andamento": [
+    "Rebase in progress",
+    "Rebase en curso"
+  ],
+  "{op} em andamento": [
+    "{op} in progress",
+    "{op} en curso"
+  ],
+  "Operação abortada. Branch restaurada.": [
+    "Operation aborted. Branch restored.",
+    "Operación abortada. Rama restaurada."
+  ],
+  "Commit pulado.": [
+    "Commit skipped.",
+    "Commit omitido."
+  ],
+  "Conclua ou aborte a operação em andamento primeiro.": [
+    "Finish or abort the operation in progress first.",
+    "Termina o aborta primero la operación en curso."
+  ],
+  "Faça commit ou stash das alterações locais antes.": [
+    "Commit or stash your local changes first.",
+    "Haz commit o stash de los cambios locales antes."
+  ],
+  "Fast-forward {branch} até {to}": [
+    "Fast-forward {branch} to {to}",
+    "Fast-forward de {branch} hasta {to}"
+  ],
+  "Rebase de {branch} sobre {onto}…": [
+    "Rebase {branch} onto {onto}…",
+    "Rebase de {branch} sobre {onto}…"
+  ],
+  "{branch} já contém {onto}: nada para fazer.": [
+    "{branch} already contains {onto}: nothing to do.",
+    "{branch} ya contiene {onto}: nada que hacer."
+  ],
+  "Cherry-pick de {sha} em {branch}": [
+    "Cherry-pick {sha} into {branch}",
+    "Cherry-pick de {sha} en {branch}"
+  ],
+  "O commit {sha} já está em {branch}.": [
+    "Commit {sha} is already in {branch}.",
+    "El commit {sha} ya está en {branch}."
+  ],
+  "Reset de {branch} para cá…": [
+    "Reset {branch} to here…",
+    "Reset de {branch} hasta aquí…"
+  ],
+  "Push de {branch} para {upstream}": [
+    "Push {branch} to {upstream}",
+    "Push de {branch} a {upstream}"
+  ],
+  "Push de {branch}": [
+    "Push {branch}",
+    "Push de {branch}"
+  ],
+  "{upstream} tem commits que {branch} ainda não tem. Atualize {branch} antes do push.": [
+    "{upstream} has commits that {branch} doesn't have yet. Update {branch} before pushing.",
+    "{upstream} tiene commits que {branch} aún no tiene. Actualiza {branch} antes del push."
+  ],
+  "{branch} enviada.": [
+    "{branch} pushed.",
+    "{branch} enviada."
+  ],
+  "Parar de acompanhar {upstream}": [
+    "Stop tracking {upstream}",
+    "Dejar de seguir {upstream}"
+  ],
+  "Upstream removido.": [
+    "Upstream removed.",
+    "Upstream eliminado."
+  ],
+  "Acompanhar {upstream}": [
+    "Track {upstream}",
+    "Seguir {upstream}"
+  ],
+  "Upstream definido.": [
+    "Upstream set.",
+    "Upstream definido."
+  ],
+  "Renomear {branch}…": [
+    "Rename {branch}…",
+    "Renombrar {branch}…"
+  ],
+  "Copiar hash do commit": [
+    "Copy commit hash",
+    "Copiar hash del commit"
+  ],
+  "Cherry-pick em {branch}": [
+    "Cherry-pick into {branch}",
+    "Cherry-pick en {branch}"
+  ],
+  "Reverter este commit": [
+    "Revert this commit",
+    "Revertir este commit"
+  ],
+  "Cria um commit novo que desfaz as mudanças deste.": [
+    "Creates a new commit that undoes this one's changes.",
+    "Crea un commit nuevo que deshace los cambios de este."
+  ],
+  "Reset concluído.": [
+    "Reset complete.",
+    "Reset completado."
+  ],
+  "{branch} agora se chama {name}.": [
+    "{branch} is now called {name}.",
+    "{branch} ahora se llama {name}."
+  ],
+  "Escolha, em cada trecho, a <ours>base</ours> ({branch}), o <theirs>commit sendo reaplicado</theirs> ({source}) ou os dois. Depois clique em <b>Salvar e marcar resolvido</b>.": [
+    "For each hunk, choose the <ours>base</ours> ({branch}), the <theirs>commit being replayed</theirs> ({source}) or both. Then click <b>Save and mark resolved</b>.",
+    "En cada fragmento, elige la <ours>base</ours> ({branch}), el <theirs>commit que se reaplica</theirs> ({source}) o ambos. Luego haz clic en <b>Guardar y marcar resuelto</b>."
+  ],
+  "Todos os conflitos resolvidos. Revise a mensagem e continue.": [
+    "All conflicts resolved. Review the message and continue.",
+    "Todos los conflictos resueltos. Revisa el mensaje y continúa."
+  ],
+  "Descarta as mudanças deste commit e segue para o próximo": [
+    "Drops this commit's changes and moves on to the next one",
+    "Descarta los cambios de este commit y sigue con el siguiente"
+  ],
+  "Pular este commit": [
+    "Skip this commit",
+    "Omitir este commit"
+  ],
+  "Abortar {op}": [
+    "Abort {op}",
+    "Abortar {op}"
+  ],
+  "Continuar rebase": [
+    "Continue rebase",
+    "Continuar rebase"
+  ],
+  "Concluir {op}": [
+    "Finish {op}",
+    "Completar {op}"
+  ],
+  "Conflito no {op}": [
+    "{op} conflict",
+    "Conflicto en el {op}"
+  ],
+  "{branch} sobre {onto}": [
+    "{branch} onto {onto}",
+    "{branch} sobre {onto}"
+  ],
+  "Revise a mensagem no painel à direita e conclua.": [
+    "Review the message in the right panel and finish.",
+    "Revisa el mensaje en el panel de la derecha y completa."
+  ],
+  "Reset de <hl>{branch}</hl> para {target}": [
+    "Reset <hl>{branch}</hl> to {target}",
+    "Reset de <hl>{branch}</hl> hasta {target}"
+  ],
+  "{branch} volta {n} commit, até {sha}.": [
+    "{branch} goes back {n} commit, to {sha}.",
+    "{branch} retrocede {n} commit, hasta {sha}."
+  ],
+  "{branch} volta {n} commits, até {sha}.": [
+    "{branch} goes back {n} commits, to {sha}.",
+    "{branch} retrocede {n} commits, hasta {sha}."
+  ],
+  "{branch} passa a apontar para {sha}, que está em outra linha do histórico. Commits que só existem em {branch} ficam fora de qualquer branch.": [
+    "{branch} will point to {sha}, which is on another line of history. Commits that only exist on {branch} will be left outside any branch.",
+    "{branch} pasará a apuntar a {sha}, que está en otra línea del historial. Los commits que solo existen en {branch} quedan fuera de cualquier rama."
+  ],
+  "— as mudanças dos commits desfeitos ficam preparadas para o próximo commit": [
+    "— the undone commits' changes stay staged for the next commit",
+    "— los cambios de los commits deshechos quedan preparados para el próximo commit"
+  ],
+  "— as mudanças ficam nos arquivos, fora da área de preparação": [
+    "— the changes stay in your files, unstaged",
+    "— los cambios quedan en los archivos, fuera del área de preparación"
+  ],
+  "— descarta as mudanças dos commits e as alterações locais": [
+    "— discards the commits' changes and your local changes",
+    "— descarta los cambios de los commits y los cambios locales"
+  ],
+  "Antes do reset, as alterações locais são guardadas num stash (\"GitBriar: backup antes do reset…\") para dar para recuperar.": [
+    "Before the reset, your local changes are saved in a stash (\"GitBriar: backup antes do reset…\") so you can get them back.",
+    "Antes del reset, los cambios locales se guardan en un stash (\"GitBriar: backup antes do reset…\") para poder recuperarlos."
+  ],
+  "Alguns desses commits já estão em {upstream}. Depois do reset, o push vai ser recusado: o GitBriar nunca faz force push.": [
+    "Some of these commits are already on {upstream}. After the reset, push will be rejected: GitBriar never force pushes.",
+    "Algunos de estos commits ya están en {upstream}. Después del reset, el push será rechazado: GitBriar nunca hace force push."
+  ],
+  "Reset ({mode})": [
+    "Reset ({mode})",
+    "Reset ({mode})"
+  ],
+  "Rebase de <hl>{branch}</hl> sobre {onto}": [
+    "Rebase <hl>{branch}</hl> onto {onto}",
+    "Rebase de <hl>{branch}</hl> sobre {onto}"
+  ],
+  "{n} commit de {branch} que não está em {onto} é reaplicado em cima de {onto}, ganhando um hash novo. Se houver conflito, você resolve aqui, commit a commit, ou aborta.": [
+    "{n} commit from {branch} that isn't in {onto} is replayed on top of {onto} and gets a new hash. If there's a conflict, you resolve it here, commit by commit, or abort.",
+    "{n} commit de {branch} que no está en {onto} se reaplica encima de {onto} y recibe un hash nuevo. Si hay conflicto, lo resuelves aquí, commit a commit, o abortas."
+  ],
+  "{n} commits de {branch} que não estão em {onto} são reaplicados em cima de {onto}, um por um, ganhando hashes novos. Se houver conflito, você resolve aqui, commit a commit, ou aborta.": [
+    "{n} commits from {branch} that aren't in {onto} are replayed on top of {onto}, one by one, and get new hashes. If there's a conflict, you resolve it here, commit by commit, or abort.",
+    "{n} commits de {branch} que no están en {onto} se reaplican encima de {onto}, uno a uno, y reciben hashes nuevos. Si hay conflicto, lo resuelves aquí, commit a commit, o abortas."
+  ],
+  "{branch} já foi enviada para {upstream}. Depois do rebase, o push vai ser recusado: o GitBriar nunca faz force push. Prefira merge em branches compartilhadas.": [
+    "{branch} has already been pushed to {upstream}. After the rebase, push will be rejected: GitBriar never force pushes. Prefer merge on shared branches.",
+    "{branch} ya se envió a {upstream}. Después del rebase, el push será rechazado: GitBriar nunca hace force push. Prefiere merge en ramas compartidas."
+  ],
+  "Reaplicando…": [
+    "Replaying…",
+    "Reaplicando…"
+  ],
+  "Fazer rebase": [
+    "Rebase",
+    "Hacer rebase"
+  ],
+  "Renomear <hl>{branch}</hl>": [
+    "Rename <hl>{branch}</hl>",
+    "Renombrar <hl>{branch}</hl>"
+  ],
+  "Novo nome": [
+    "New name",
+    "Nuevo nombre"
+  ],
+  "Só a branch local muda de nome. Ela continua acompanhando {upstream}.": [
+    "Only the local branch is renamed. It keeps tracking {upstream}.",
+    "Solo cambia el nombre de la rama local. Sigue siguiendo {upstream}."
+  ],
+  "Renomeando…": [
+    "Renaming…",
+    "Renombrando…"
+  ],
+  "Renomear": [
+    "Rename",
+    "Renombrar"
+  ],
+  "Rebase abortado. Branch restaurada.": [
+    "Rebase aborted. Branch restored.",
+    "Rebase abortado. Rama restaurada."
+  ],
+  "Cherry-pick abortado. Branch restaurada.": [
+    "Cherry-pick aborted. Branch restored.",
+    "Cherry-pick abortado. Rama restaurada."
+  ],
+  "Revert abortado. Branch restaurada.": [
+    "Revert aborted. Branch restored.",
+    "Revert abortado. Rama restaurada."
+  ],
+  "Selecione uma branch (não HEAD destacado) antes.": [
+    "Select a branch (not a detached HEAD) first.",
+    "Selecciona una rama (no HEAD separado) antes."
+  ],
+  "Commit não encontrado.": [
+    "Commit not found.",
+    "Commit no encontrado."
+  ],
+  "Não é possível fazer rebase de uma branch sobre ela mesma.": [
+    "A branch can't be rebased onto itself.",
+    "No se puede hacer rebase de una rama sobre sí misma."
+  ],
+  "{branch} agora está sobre {onto}.": [
+    "{branch} is now on top of {onto}.",
+    "{branch} ahora está sobre {onto}."
+  ],
+  "Não há rebase em andamento.": [
+    "There's no rebase in progress.",
+    "No hay ningún rebase en curso."
+  ],
+  "Commit pulado. Rebase concluído.": [
+    "Commit skipped. Rebase complete.",
+    "Commit omitido. Rebase completado."
+  ],
+  "O commit {sha} não faz parte de {branch}: não há o que reverter.": [
+    "Commit {sha} isn't part of {branch}: there's nothing to revert.",
+    "El commit {sha} no forma parte de {branch}: no hay nada que revertir."
+  ],
+  "Commit {sha} revertido em {branch}.": [
+    "Commit {sha} reverted on {branch}.",
+    "Commit {sha} revertido en {branch}."
+  ],
+  "Commit {sha} aplicado em {branch} (cherry-pick).": [
+    "Commit {sha} applied to {branch} (cherry-pick).",
+    "Commit {sha} aplicado en {branch} (cherry-pick)."
+  ],
+  "As mudanças do commit {sha} já estão em {branch}: nada para aplicar.": [
+    "The changes from commit {sha} are already in {branch}: nothing to apply.",
+    "Los cambios del commit {sha} ya están en {branch}: nada que aplicar."
+  ],
+  "Escolha o tipo de reset.": [
+    "Choose the type of reset.",
+    "Elige el tipo de reset."
+  ],
+  "{branch} já está em {sha}.": [
+    "{branch} is already at {sha}.",
+    "{branch} ya está en {sha}."
+  ],
+  "{branch} voltou para {sha} ({mode}). As alterações locais foram guardadas num stash.": [
+    "{branch} is back at {sha} ({mode}). Your local changes were saved in a stash.",
+    "{branch} volvió a {sha} ({mode}). Los cambios locales se guardaron en un stash."
+  ],
+  "{branch} voltou para {sha} ({mode}).": [
+    "{branch} is back at {sha} ({mode}).",
+    "{branch} volvió a {sha} ({mode})."
+  ],
+  "{branch} já tem esse nome.": [
+    "{branch} already has that name.",
+    "{branch} ya tiene ese nombre."
+  ],
+  "{branch} não acompanha mais um remoto.": [
+    "{branch} no longer tracks a remote.",
+    "{branch} ya no sigue un remoto."
+  ],
+  "Branch remota não encontrada.": [
+    "Remote branch not found.",
+    "Rama remota no encontrada."
+  ],
+  "{branch} agora acompanha {upstream}.": [
+    "{branch} now tracks {upstream}.",
+    "{branch} ahora sigue {upstream}."
+  ],
+  "{branch} enviada para {remote}.": [
+    "{branch} pushed to {remote}.",
+    "{branch} enviada a {remote}."
+  ],
+  "Na demonstração, operações que dariam conflito não são simuladas. No GitBriar instalado, você resolve os conflitos aqui mesmo.": [
+    "The demo doesn't simulate operations that would conflict. In the installed GitBriar, you resolve the conflicts right here.",
+    "La demostración no simula operaciones que darían conflicto. En GitBriar instalado, resuelves los conflictos aquí mismo."
+  ],
+  "BASE": [
+    "BASE",
+    "BASE"
+  ],
+  "COMMIT REAPLICADO": [
+    "REPLAYED COMMIT",
+    "COMMIT REAPLICADO"
+  ],
+  "Usar a base": [
+    "Use base",
+    "Usar la base"
+  ],
+  "Usar o commit": [
+    "Use commit",
+    "Usar el commit"
+  ],
+  "Os dois (base primeiro)": [
+    "Both (base first)",
+    "Ambos (base primero)"
+  ],
+  "Os dois (commit primeiro)": [
+    "Both (commit first)",
+    "Ambos (commit primero)"
+  ],
+  "Usar a base ({branch})": [
+    "Use base ({branch})",
+    "Usar la base ({branch})"
+  ]
+}

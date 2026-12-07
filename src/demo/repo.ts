@@ -329,7 +329,10 @@ export class DemoRepo{
   simulate(ours:string,theirs:string,labels={ours:'HEAD',theirs:'theirs'}){
     const bases=this.mergeBases(ours,theirs);
     const base=bases[0]?this.commits.get(bases[0])!.tree:new Map<string,string>();
-    const o=this.commits.get(ours)!.tree,th=this.commits.get(theirs)!.tree;
+    return {...this.merge3Trees(base,this.commits.get(ours)!.tree,this.commits.get(theirs)!.tree,labels),bases};
+  }
+  /** Merge de três vias com a base explícita (cherry-pick, revert e rebase usam o pai do commit como base). */
+  merge3Trees(base:Tree,o:Tree,th:Tree,labels={ours:'HEAD',theirs:'theirs'}){
     const tree:Tree=new Map(),conflicts=new Map<string,Conflict>();
     for(const p of [...new Set([...base.keys(),...o.keys(),...th.keys()])].sort()){
       const b=base.get(p),x=o.get(p),y=th.get(p);
@@ -339,7 +342,7 @@ export class DemoRepo{
       else{const m=merge3(b??'',x,y,labels);v=m.text;if(m.conflict)conflicts.set(p,{base:b,ours:x,theirs:y});}
       if(v!==undefined)tree.set(p,v);
     }
-    return {tree,conflicts,bases};
+    return {tree,conflicts};
   }
   mergePreview({branch,into}:{branch?:string;into?:string}={}){
     const {s,target}=this.resolveRef(branch);
@@ -425,6 +428,97 @@ export class DemoRepo{
     if(!this.merging)throw new GitError('Não há merge em andamento.');
     this.merging=null;this.conflicts.clear();this.checkout(this.branch!);this.record('git merge --abort','');
     return '';
+  }
+  // ---- Operações avançadas do menu do botão direito ----
+  // A demonstração aplica cherry-pick, revert e rebase quando não há conflito; com conflito, avisa e não mexe em nada.
+  private readyForRewrite(clean=true){
+    if(this.merging)throw new GitError('Conclua ou aborte a operação em andamento primeiro.',409);
+    if(!this.branch||!this.head)throw new GitError('Selecione uma branch (não HEAD destacado) antes.');
+    if(clean&&this.files().some(f=>!f.untracked))throw new GitError('Faça commit ou stash das alterações locais antes.',409);
+  }
+  private commitOf(sha:unknown){if(!validSha(sha))throw new GitError('Hash inválido.');const c=this.commits.get(sha);if(!c)throw new GitError('Commit não encontrado.');return c;}
+  private sameTree(a:Tree,b:Tree){return a.size===b.size&&[...a].every(([p,v])=>b.get(p)===v);}
+  private noConflictsHere(){return new GitError('Na demonstração, operações que dariam conflito não são simuladas. No GitBriar instalado, você resolve os conflitos aqui mesmo.',409);}
+  private applyCommit(kind:'cherry-pick'|'revert',sha?:string){
+    this.readyForRewrite();
+    const c=this.commitOf(sha),head=this.head!,branch=this.branch!,id=short(c.sha);
+    const contained=this.isAncestor(c.sha,head);
+    if(kind==='cherry-pick'&&contained)throw new GitError('O commit {sha} já está em {branch}.',409,{sha:id,branch});
+    if(kind==='revert'&&!contained)throw new GitError('O commit {sha} não faz parte de {branch}: não há o que reverter.',409,{sha:id,branch});
+    const parent=c.parents[0]?this.commits.get(c.parents[0])!.tree:new Map<string,string>();
+    const r=kind==='revert'?this.merge3Trees(c.tree,this.headTree(),parent):this.merge3Trees(parent,this.headTree(),c.tree);
+    if(r.conflicts.size)throw this.noConflictsHere();
+    if(this.sameTree(r.tree,this.headTree()))throw new GitError('As mudanças do commit {sha} já estão em {branch}: nada para aplicar.',409,{sha:id,branch});
+    const date=new Date().toISOString();
+    const n=kind==='revert'?this.addCommit({parents:[head],author:this.me.name,email:this.me.email,date,message:`Revert "${subject(c.message)}"\n\nThis reverts commit ${c.sha}.`,tree:r.tree})
+      :this.addCommit({parents:[head],author:c.author,email:c.email,date:c.date,message:c.message,tree:r.tree});
+    this.heads.set(branch,n.sha);this.checkout(branch);
+    this.record(kind==='revert'?`git revert --no-edit ${c.sha}`:`git cherry-pick ${c.sha}`,`[${branch} ${short(n.sha)}] ${subject(n.message)}\n`);
+    return reply(kind==='revert'?t('Commit {sha} revertido em {branch}.',{sha:id,branch}):t('Commit {sha} aplicado em {branch} (cherry-pick).',{sha:id,branch}),{conflicts:[]});
+  }
+  cherryPick({sha}:{sha?:string}={}){return this.applyCommit('cherry-pick',sha);}
+  revert({sha}:{sha?:string}={}){return this.applyCommit('revert',sha);}
+  rebase({onto}:{onto?:string}={}){
+    this.readyForRewrite();
+    const {target}=this.resolveRef(onto);const branch=this.branch!,head=this.head!;
+    if(!target.remote&&target.name===branch)throw new GitError('Não é possível fazer rebase de uma branch sobre ela mesma.');
+    if(this.isAncestor(target.sha,head))return reply(t('{branch} já contém {onto}: nada para fazer.',{branch,onto:target.name}),{conflicts:[]});
+    // Commits só desta branch, do mais antigo ao mais novo (pelo primeiro pai; merges ficam de fora, como no git rebase).
+    const base=this.reach(target.sha),list:Commit[]=[];
+    for(let id:string|undefined=head;id&&!base.has(id);id=this.commits.get(id)?.parents[0])list.unshift(this.commits.get(id)!);
+    let current=target.sha;
+    for(const c of list.filter(c=>c.parents.length<2)){
+      const parent=c.parents[0]?this.commits.get(c.parents[0])!.tree:new Map<string,string>();
+      const now=this.commits.get(current)!.tree,r=this.merge3Trees(parent,now,c.tree);
+      if(r.conflicts.size)throw this.noConflictsHere();
+      if(this.sameTree(r.tree,now))continue;
+      current=this.addCommit({parents:[current],author:c.author,email:c.email,date:c.date,message:c.message,tree:r.tree}).sha;
+    }
+    this.heads.set(branch,current);this.checkout(branch);
+    this.record(`git rebase ${target.name}`,`Successfully rebased and updated refs/heads/${branch}.\n`);
+    return reply(t('{branch} agora está sobre {onto}.',{branch,onto:target.name}),{conflicts:[],previous:head});
+  }
+  reset({sha,mode='mixed',expectedHead}:{sha?:string;mode?:string;expectedHead?:string|null}={}){
+    if(!mode||!['soft','mixed','hard'].includes(mode))throw new GitError('Escolha o tipo de reset.');
+    this.readyForRewrite(false);
+    if(expectedHead&&expectedHead!==this.head)throw new GitError('O HEAD ou os arquivos preparados mudaram. Revise o commit novamente.',409);
+    const c=this.commitOf(sha),branch=this.branch!,id=short(c.sha);
+    if(c.sha===this.head&&mode!=='hard')return reply(t('{branch} já está em {sha}.',{branch,sha:id}));
+    this.heads.set(branch,c.sha);
+    if(mode==='mixed')this.index=clone(c.tree);
+    if(mode==='hard')this.checkout(branch);
+    this.record(`git reset --${mode} ${c.sha}`,mode==='hard'?`HEAD is now at ${id} ${subject(c.message)}\n`:'');
+    return reply(t('{branch} voltou para {sha} ({mode}).',{branch,sha:id,mode}));
+  }
+  renameBranch({branch,name}:{branch?:string;name?:string}={}){
+    const clean=typeof name==='string'?name.trim():'';
+    if(!clean||clean.length>200||clean.startsWith('-')||!validRefName(clean))throw new GitError('Nome de branch inválido para o Git (evite espaços, "..", "~", "^", ":" e "?").');
+    if(!branch||!this.heads.has(branch))throw new GitError('Branch local não encontrada.');
+    if(clean===branch)return reply(t('{branch} já tem esse nome.',{branch}));
+    if(this.heads.has(clean))throw new GitError('A branch {name} já existe.',400,{name:clean});
+    this.heads.set(clean,this.heads.get(branch)!);this.heads.delete(branch);
+    const up=this.upstream.get(branch);if(up!==undefined){this.upstream.set(clean,up);this.upstream.delete(branch);}
+    if(this.branch===branch)this.branch=clean;
+    this.record(`git branch -m ${branch} ${clean}`,'');
+    return reply(t('{branch} agora se chama {name}.',{branch,name:clean}),{branch:clean});
+  }
+  setUpstream({branch,upstream}:{branch?:string;upstream?:string}={}){
+    if(!branch||!this.heads.has(branch))throw new GitError('Branch local não encontrada.');
+    if(!upstream){this.upstream.delete(branch);this.record(`git branch --unset-upstream ${branch}`,'');return reply(t('{branch} não acompanha mais um remoto.',{branch}));}
+    const name=upstream.startsWith(this.remote+'/')?upstream.slice(this.remote.length+1):'';
+    if(!name||!this.remoteRefs.has(name))throw new GitError('Branch remota não encontrada.');
+    this.upstream.set(branch,name);this.record(`git branch --set-upstream-to=${upstream} ${branch}`,'');
+    return reply(t('{branch} agora acompanha {upstream}.',{branch,upstream}));
+  }
+  pushBranch({branch}:{branch?:string}={}){
+    if(!branch||!this.heads.has(branch))throw new GitError('Branch local não encontrada.');
+    if(this.merging)throw new GitError('Conclua o merge antes do push.',409);
+    const up=this.upstream.get(branch),track=up!==undefined?this.remoteRefs.get(up):undefined,sha=this.heads.get(branch)!;
+    if(track&&this.count(sha,track))throw new GitError('{upstream} tem commits que {branch} ainda não tem. Atualize {branch} antes do push.',409,{upstream:`${this.remote}/${up}`,branch});
+    // Reaproveita o push da branch atual, apontando para a outra branch só durante a chamada.
+    const current=this.branch;this.branch=branch;
+    try{const r=this.push();return {...reply(t('{branch} enviada para {remote}.',{branch,remote:this.remote})),pushed:r.pushed};}
+    finally{this.branch=current;}
   }
   resolve({path,side,content}:{path?:string;side?:string;content?:string}={}){
     if(!side||!['ours','theirs','mark','content'].includes(side))throw new GitError('Escolha como resolver o conflito.');

@@ -218,7 +218,6 @@
   "{n} arquivo esperando resolução. O repositório fica assim até alguém resolver ou abortar.": ["{n} file waiting to be resolved. The repository stays like this until someone resolves it or aborts.", "{n} archivo esperando resolución. El repositorio queda así hasta que alguien lo resuelva o aborte."],
   "{n} arquivos esperando resolução. O repositório fica assim até alguém resolver ou abortar.": ["{n} files waiting to be resolved. The repository stays like this until someone resolves them or aborts.", "{n} archivos esperando resolución. El repositorio queda así hasta que alguien los resuelva o aborte."],
   "Ver conflitos": ["View conflicts", "Ver conflictos"],
-  "Merge abortado.": ["Merge aborted.", "Merge abortado."],
   "Abortar": ["Abort", "Abortar"],
   "Buscar mensagem, autor ou hash": ["Search message, author or hash", "Buscar mensaje, autor o hash"],
   "Limpar busca": ["Clear search", "Limpiar búsqueda"],
