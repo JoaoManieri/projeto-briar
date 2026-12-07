@@ -3,10 +3,6 @@
     "CI/CD column",
     "Columna CI/CD"
   ],
-  "<b>Pull / Push / Fetch:</b> usam a autenticação Git já configurada. Com o GitHub ou o GitLab conectado no GitBriar, remotos <code>https://</code> desses servidores usam essa conta. Nunca há force push.": [
-    "<b>Pull / Push / Fetch:</b> use the Git authentication already set up. With GitHub or GitLab connected in GitBriar, <code>https://</code> remotes on those servers use that account. There is never a force push.",
-    "<b>Pull / Push / Fetch:</b> usan la autenticación de Git ya configurada. Con GitHub o GitLab conectado en GitBriar, los remotos <code>https://</code> de esos servidores usan esa cuenta. Nunca hay force push."
-  ],
   "<b>Clonar:</b> no <b>+</b> da barra de abas (<kbd>Ctrl</kbd>+<kbd>T</kbd>), escolha <b>Clonar</b>. Cole a URL, ou entre com o GitHub ou o GitLab e escolha na lista. O clone abre numa aba nova.": [
     "<b>Clone:</b> in the tab bar's <b>+</b> (<kbd>Ctrl</kbd>+<kbd>T</kbd>), choose <b>Clone</b>. Paste the URL, or sign in with GitHub or GitLab and pick from the list. The clone opens in a new tab.",
     "<b>Clonar:</b> en el <b>+</b> de la barra de pestañas (<kbd>Ctrl</kbd>+<kbd>T</kbd>), elige <b>Clonar</b>. Pega la URL, o entra con GitHub o GitLab y elige de la lista. El clon se abre en una pestaña nueva."

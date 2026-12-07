@@ -3,7 +3,8 @@ import {createPortal} from 'react-dom';
 import {
   Archive,ArchiveRestore,CloudDownload,FastForward,ArrowDown,ArrowDownToLine,Download,LoaderCircle,RotateCw,ArrowLeft,ArrowRight,ArrowUp,ArrowUpToLine,Check,ChevronDown,ChevronRight,ChevronsUpDown,CircleAlert,CircleHelp,Cloud,Copy,ExternalLink,
   FileCode2,Folder,FolderGit2,GitBranch,GitBranchPlus,GitCommitHorizontal,GitMerge,Laptop,LockKeyhole,Maximize2,Minus,Pencil,Plus,
-  FlaskConical,Gift,Play,Radar,RefreshCw,Search,Send,Settings,Settings2,Sparkles,Sprout,Tag,Terminal,Trash2,TriangleAlert,Undo2,X
+  FlaskConical,Gift,Play,Radar,RefreshCw,Search,Send,Settings,Settings2,Sparkles,Sprout,Tag,Terminal,Trash2,TriangleAlert,Undo2,X,
+  Cherry,RotateCcw,SkipForward,PencilLine,GitPullRequestArrow,LocateFixed,MessageSquareText
 } from 'lucide-react';
 import {ancestors,laneGeometry,layoutGraph,palette,type History,type Commit} from './history';
 import {api} from './api';
@@ -33,9 +34,18 @@ const SmartCommitResult=lazy(()=>import('./SmartCommitPanel').then(m=>({default:
 type FileState={path:string;oldPath?:string;index:string;worktree:string;staged:boolean;unstaged:boolean;untracked:boolean;conflicted:boolean;additions?:number;deletions?:number;binary?:boolean};
 type BranchRef={name:string;sha:string;remote:boolean;upstream?:string|null;ahead?:number;behind?:number};
 type Stash={sha:string;index:number;base:string|null;untracked:boolean;date:string;branch:string|null;message:string};
-type Status={root:string;lastTag:string|null;branch:string|null;head:string|null;files:FileState[];merging:{message:string;source?:string|null}|null;branches:BranchRef[];tags:{name:string;sha:string}[];upstream:string|null;ahead:number;behind:number;remote:string|null;remotes:string[];lastFetch:string|null;autoFetchError:string|null;stashes:Stash[];indexFingerprint:string;conflicted:boolean;audit:{command:string;output:string;date:string;success:boolean}[]};
+// Operação parada no meio (em geral por conflito). source é o lado que chega; ours, o rótulo da sua versão
+// (no rebase, a base onde os commits estão sendo reaplicados).
+type OpKind='merge'|'cherry-pick'|'revert'|'rebase';
+type Operation={kind?:OpKind;message:string;source?:string|null;ours?:string|null;branch?:string|null;step?:number;total?:number};
+// Como voltar uma branch para onde estava (desfazer reset, cherry-pick, revert ou rebase).
+type Move={branch:string;from:string;to:string;mode:'soft'|'mixed'|'hard';stash?:string|null};
+type Status={root:string;lastTag:string|null;branch:string|null;head:string|null;files:FileState[];merging:Operation|null;branches:BranchRef[];tags:{name:string;sha:string}[];upstream:string|null;ahead:number;behind:number;remote:string|null;remotes:string[];lastFetch:string|null;autoFetchError:string|null;stashes:Stash[];indexFingerprint:string;conflicted:boolean;audit:{command:string;output:string;date:string;success:boolean}[]};
 type State={status:Status|null;history:(History&{truncated?:boolean})|null;initialError:string};
-type Dialog='operations'|'help'|'branch'|'merge'|'push'|'publish'|'pull'|'discard'|'tag'|'delete-branch'|'delete-tag'|'stash'|'stash-branch'|null;
+type Dialog='operations'|'help'|'branch'|'merge'|'push'|'publish'|'pull'|'discard'|'tag'|'delete-branch'|'delete-tag'|'stash'|'stash-branch'|'rebase'|'reset'|'rename'|'force-push'|null;
+type RebasePreview={branch:string;onto:string;replay:number;incoming:number;published:number;conflicts:string[]};
+// Nome da operação como aparece na tela (igual nos três idiomas).
+const OP_NAME:Record<OpKind,string>={merge:'Merge','cherry-pick':'Cherry-pick',revert:'Revert',rebase:'Rebase'};
 // Próxima versão a partir da última tag: v1.0.4 → v1.0.5 (soma 1 no último número), sem repetir uma existente.
 function nextTag(last:string|null,existing:string[]){
   const bump=(t:string)=>{const m=/(\d+)(?!.*\d)/.exec(t);if(!m)return t+'.1';return t.slice(0,m.index)+String(Number(m[1])+1).padStart(m[1].length,'0')+t.slice(m.index+m[1].length);};
@@ -180,7 +190,14 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   const [state,setState]=useState<State|null>(null);
   const [loadError,setLoadError]=useState('');
   const [discardPaths,setDiscardPaths]=useState<string[]>([]);
-  const [undo,setUndo]=useState<{stash:string;text:string;kind:'discard'|'drop';message?:string}|null>(null);
+  const [undo,setUndo]=useState<{stash:string;text:string;kind:'discard'|'drop';message?:string}|{kind:'move';text:string;move:Move}|null>(null);
+  const [rebaseOnto,setRebaseOnto]=useState('');
+  const [rebasePreview,setRebasePreview]=useState<RebasePreview|null>(null);
+  const [rebaseError,setRebaseError]=useState('');
+  const [resetTarget,setResetTarget]=useState<{sha:string;label:string}|null>(null);
+  const [renameFrom,setRenameFrom]=useState('');
+  const [pushForce,setPushForce]=useState(false);
+  const [forceBranch,setForceBranch]=useState('');
   const [stashSel,setStashSel]=useState<string|null>(null);
   const [stashFiles,setStashFiles]=useState<{path:string;additions:number;deletions:number;binary?:boolean;untracked?:boolean}[]|null>(null);
   const [stashMsg,setStashMsg]=useState('');
@@ -398,7 +415,9 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   useEffect(()=>{if(!stashShown){setStashFiles(null);return;}setStashFiles(null);const c=new AbortController();call('stash-files',{sha:stashShown.sha},c.signal).then(r=>setStashFiles(r.files)).catch(e=>{if(e.name!=='AbortError')setStashFiles([]);});return()=>c.abort();},[stashShown?.sha]);
   useEffect(()=>{if(!choice){setDiff('');return;}setDiff(t('Carregando diferenças…'));const c=new AbortController();call('diff',{path:choice.path,staged:choice.staged,sha:choice.sha,stash:choice.stash},c.signal).then(r=>setDiff(r.diff)).catch(e=>{if(e.name!=='AbortError')setDiff(e.message);});return()=>c.abort();},[choice,s?.indexFingerprint]);
   useEffect(()=>{if(choice&&!choice.sha&&s&&!s.files.some(f=>f.path===choice.path))setChoice(null);},[s?.files]);
-  useEffect(()=>{if(s?.merging&&!message)setMessage(subject(s.merging.message));},[s?.merging?.message]);
+  // Operação parada: a mensagem já vem preenchida (no cherry-pick, revert e rebase, com a descrição do commit original).
+  useEffect(()=>{if(s?.merging&&!message){setMessage(subject(s.merging.message));if(s.merging.kind&&s.merging.kind!=='merge'&&!description)setDescription(s.merging.message.split('\n').slice(1).join('\n').trim());}},[s?.merging?.message]);
+  useEffect(()=>{if(dialog!=='rebase'||!rebaseOnto){setRebasePreview(null);setRebaseError('');return;}setRebasePreview(null);setRebaseError('');const c=new AbortController();call('rebase-preview',{onto:rebaseOnto},c.signal).then(setRebasePreview).catch(e=>{if(e.name!=='AbortError')setRebaseError(e.message);});return()=>c.abort();},[dialog,rebaseOnto,s?.head,s?.branches.find(b=>b.name===rebaseOnto)?.sha]);
   useEffect(()=>{if(dialog!=='merge'||!target){setPreview(null);setPreviewError('');return;}setPreview(null);setPreviewError('');const c=new AbortController();call('merge-preview',{branch:target,into:into||undefined},c.signal).then(setPreview).catch(e=>{if(e.name!=='AbortError')setPreviewError(e.message);});return()=>c.abort();},[dialog,target,into,s?.head,s?.branches.find(b=>b.name===target)?.sha,s?.branches.find(b=>b.name===into)?.sha]);
   // Merge com conflito: abre o primeiro arquivo em conflito ao entrar (inclusive ao reabrir o app).
   useEffect(()=>{const list=s?.files.filter(f=>f.conflicted)||[];if(!s?.merging){autoOpened.current=false;return;}if(list.length&&!autoOpened.current){autoOpened.current=true;setSelected(WIP);setChoice({path:list[0].path,staged:false,conflicted:true});}},[s?.merging,s?.files]);
@@ -421,7 +440,10 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
     if(list.length){setRadarOpen(false);setSmartOpen(false);setToast('');setStashSel(null);setError(list.length===1?t('Conflitos em {n} arquivo. Resolva no painel à direita.',{n:list.length}):t('Conflitos em {n} arquivos. Resolva no painel à direita.',{n:list.length}));setSelected(WIP);setChoice({path:list[0],staged:false,conflicted:true});}
     else setToast(ok);
   }
-  async function commit(){if(!s)return;const text=message.trim()+(description.trim()?'\n\n'+description.trim():'');if(await action('commit',{message:text,expectedHead:s.head,expectedIndex:s.indexFingerprint},s.merging?t('Merge concluído.'):t('Commit criado.'))){setMessage('');setDescription('');setChoice(null);setSelected('');}}
+  async function commit(){if(!s)return;const text=message.trim()+(description.trim()?'\n\n'+description.trim():'');const kind=s.merging?.kind||'merge';
+    const done=!s.merging?t('Commit criado.'):kind==='cherry-pick'?t('Cherry-pick concluído.'):kind==='revert'?t('Revert concluído.'):kind==='rebase'?t('Rebase concluído.'):t('Merge concluído.');
+    const r=await action('commit',{message:text,expectedHead:s.head,expectedIndex:s.indexFingerprint},done);
+    if(r){setMessage('');setDescription('');setChoice(null);setSelected('');if(r.output?.conflicts?.length)afterMerge(r,done);}}
   const copy=(text:string,done=t('Hash copiado.'))=>copyText(text,done,setToast);
   function openMerge(name='',dest=''){const d=dest&&dest!==s?.branch?dest:'';setInto(d);setTarget(name||allBranches.find(b=>b.name!==(d||s?.branch))?.name||'');setDialog('merge');}
   // Checkout direto, sem diálogo: o servidor troca para a local quando ela já existe.
@@ -438,7 +460,11 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   function openPull(){setPullMode(s&&s.ahead>0&&s.behind>0?'merge':'ff');setDialog('pull');}
   async function runMerge(){const dest=preview?.into||into||s?.branch||'';const r=await action('merge',{branch:target,into:into||undefined},t('{branch} integrada em {into}.',{branch:target,into:dest}));if(r){setDialog(null);afterMerge(r,r.output?.message||(r.output?.fastForward?t('{into} avançou até {branch} (fast-forward).',{branch:target,into:dest}):t('{branch} integrada em {into}.',{branch:target,into:dest}))+(preview?.intoRemote?' '+t('Faça Push para publicar.'):''));}}
   async function runPull(){const r=await action('pull',{mode:pullMode},t('Branch atualizada.'));if(r){setDialog(null);afterMerge(r,t('Branch atualizada.'));}}
-  async function runPush(){if(await action('push',{},t('Push concluído.'))){actions.reload();setDialog(null);}}
+  // Push forçado só quando a branch e o remoto divergiram (depois de um rebase ou reset de commits já publicados).
+  const diverged=!!s?.upstream&&!!s.ahead&&!!s.behind;
+  useEffect(()=>{if(dialog==='push')setPushForce(false);},[dialog]);
+  async function runPush(){const force=pushForce&&diverged;if(await action('push',{force},force?t('Push forçado concluído.'):t('Push concluído.'))){actions.reload();setDialog(null);}}
+  async function runForceBranch(){if(await action('push-branch',{branch:forceBranch,force:true},t('Push forçado concluído.'))){actions.reload();setDialog(null);}}
   // Publicou mas o push falhou (ou ligaram um remoto por fora): segue no diálogo de Push comum, com o erro.
   useEffect(()=>{if(dialog==='publish'&&s?.remotes.length)setDialog('push');},[dialog,s?.remotes.length]);
   // Sem remoto, o Push abre a publicação no GitHub ou no GitLab: cria o projeto, liga como origin e envia a branch.
@@ -470,28 +496,76 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   function openDeleteTag(name:string,local:boolean,remote:boolean){setDelTag({name,local,remote});setDialog('delete-tag');}
   const canFF=(b?:BranchRef)=>!!b&&!b.remote&&!!b.upstream&&!!b.behind&&!b.ahead;
   async function fastForward(b:BranchRef){if(!b.upstream)return;await action('fast-forward',{branch:b.name,to:b.upstream},t('{branch} atualizada até {upstream}.',{branch:b.name,upstream:b.upstream}));}
+  // Nome de branch (ou commit) destacado dentro do texto de um item do menu, na cor da raia dele no grafo.
+  const refTag=(name:string,sha?:string)=><b className="ctx-ref" style={{'--lane':sha?laneColor(sha):'var(--accent)'} as CSSProperties}>{name}</b>;
+  const laneColor=(sha:string)=>{const l=layout.cols.get(sha);return l===undefined?OFF_GRAPH:color(l);};
+  // Motivo para desabilitar cherry-pick, revert, rebase e reset: operação parada, HEAD destacado ou WIP com alterações.
+  function blockedWhy(needClean=true){
+    if(!s)return '';
+    if(s.merging)return t('Conclua ou aborte o {kind} em andamento primeiro.',{kind:s.merging.kind||'merge'});
+    if(!s.branch)return t('Faça checkout de uma branch antes: o HEAD está destacado.');
+    if(needClean&&s.files.some(f=>!f.untracked))return t('Faça commit ou stash das alterações locais antes.');
+    return '';
+  }
+  // Ações sobre um commit, iguais no menu do commit e no da branch (que valem para o commit da ponta dela):
+  // cherry-pick para a branch atual (se ainda não está nela), reset da atual até ele e revert (se está nela).
+  function commitTools(sha:string,label:string,merge:boolean):MenuItem[]{
+    if(!s?.branch||sha===s.head)return [];
+    const cur=refTag(s.branch,s.head||undefined),inHead=reach.has(sha),dirty=blockedWhy(),move=blockedWhy(false);
+    const items:MenuItem[]=[];
+    if(!inHead)items.push({label:tx('Cherry-pick para {branch}',{branch:cur}),icon:<Cherry size={13}/>,disabled:!!busy||!!dirty,title:dirty||(merge?t('Commit de merge: aplica as alterações em relação ao primeiro pai.'):t('Copia as alterações deste commit para um commit novo em {branch}.',{branch:s.branch})),run:()=>cherryPick(sha)});
+    items.push({label:tx('Reset de {branch} para este commit',{branch:cur}),icon:<RotateCcw size={13}/>,disabled:!!busy||!!move,title:move||undefined,submenu:[
+      {label:<><b>Soft</b> · {t('manter tudo no próximo commit')}</>,run:()=>resetTo(sha,'soft')},
+      {label:<><b>Mixed</b> · {t('manter as alterações no WIP')}</>,run:()=>resetTo(sha,'mixed')},
+      {label:<><b>Hard</b> · {t('descartar as alterações')}</>,danger:true,run:()=>openReset(sha,label)},
+    ]});
+    if(inHead)items.push({label:t('Reverter commit'),icon:<Undo2 size={13}/>,disabled:!!busy||!!dirty,title:dirty||t('Cria um commit novo que desfaz as alterações deste.'),run:()=>revertCommit(sha)});
+    return items;
+  }
   function branchMenu(e:React.MouseEvent,name:string){
     if(!s)return;const b=allBranches.find(x=>x.name===name);if(!b)return;
     const localName=b.remote?b.name.slice(remoteOf(b.name).length+1):b.name;
     const local=localBranches.find(x=>x.name===localName)?.name;
     const remote=b.remote?b.name:[mainRemote(),...s.remotes].map(r=>`${r}/${b.name}`).find(n=>remoteBranches.some(x=>x.name===n));
     const isCurrent=!b.remote&&b.name===s.branch,localIsCurrent=!!local&&local===s.branch;
-    const items:MenuItem[]=[];
-    if(!isCurrent)items.push({label:t('Checkout de {branch}',{branch:b.name}),icon:<Laptop size={13}/>,disabled:!!busy,run:()=>openSwitch(b.name)});
-    if(!isCurrent&&s.branch)items.push({label:t('Merge em {branch}',{branch:s.branch}),icon:<GitMerge size={13}/>,disabled:!!busy||!!s.merging,run:()=>openMerge(b.name)});
+    const me=refTag(b.name,b.sha),cur=s.branch?refTag(s.branch,s.head||undefined):null;
+    const sections:MenuItem[][]=[[],[],[],[],[]];
+    // 1. Sincronizar com o remoto.
     const lb=localBranches.find(x=>x.name===local);
-    if(lb?.upstream&&lb.behind){items.push(canFF(lb)
-      ?{label:t('Fast-forward {branch} até {upstream} ({n})',{branch:lb.name,upstream:lb.upstream,n:lb.behind}),icon:<FastForward size={13}/>,disabled:!!busy||(lb.name===s.branch&&!!s.merging),run:()=>fastForward(lb)}
-      :{label:t('Fast-forward até {upstream}',{upstream:lb.upstream}),icon:<FastForward size={13}/>,disabled:true,title:t('{branch} e {upstream} divergiram ({ahead} só aqui, {behind} só lá): use merge.',{branch:lb.name,upstream:lb.upstream,ahead:lb.ahead??0,behind:lb.behind}),run:()=>{}});}
-    if(items.length)items.push('sep');
-    items.push({label:t('Criar tag aqui…'),icon:<Tag size={13}/>,disabled:!!busy,run:()=>openTag(b.sha,b.name)});
-    items.push({label:t('Copiar nome'),icon:<Copy size={13}/>,run:()=>copy(b.name,t('Nome copiado.'))});
-    items.push('sep');
-    if(local)items.push({label:t('Apagar branch local ({branch})',{branch:local}),icon:<Trash2 size={13}/>,danger:true,disabled:!!busy||localIsCurrent,title:localIsCurrent?t('É a branch atual: faça checkout de outra antes.'):undefined,run:()=>openDeleteBranch(b.name,'local',local,remote)});
-    if(remote)items.push({label:t('Apagar no remoto ({name})',{name:remote}),icon:<Cloud size={13}/>,danger:true,disabled:!!busy,run:()=>openDeleteBranch(b.name,'remote',local,remote)});
-    if(local&&remote)items.push({label:t('Apagar local e no remoto'),icon:<Trash2 size={13}/>,danger:true,disabled:!!busy||localIsCurrent,title:localIsCurrent?t('É a branch atual: faça checkout de outra antes.'):undefined,run:()=>openDeleteBranch(b.name,'both',local,remote)});
-    openMenu(e,b.remote?t('Branch remota {name}',{name:b.name}):t('Branch {name}',{name:b.name}),items);
+    if(isCurrent){
+      sections[0].push({label:'Pull',icon:<ArrowDownToLine size={13}/>,hint:s.behind?`↓${s.behind}`:undefined,disabled:!!busy||!s.remotes.length||!!s.merging,run:openPull});
+      sections[0].push({label:'Push',icon:<ArrowUpToLine size={13}/>,hint:s.ahead?`↑${s.ahead}`:undefined,disabled:!!busy||!!s.merging,run:()=>setDialog(s.remotes.length?'push':'publish')});
+    }else if(!b.remote&&s.remotes.length)sections[0].push({label:tx('Push de {branch}',{branch:me}),icon:<ArrowUpToLine size={13}/>,hint:b.ahead?`↑${b.ahead}`:undefined,disabled:!!busy||!!b.behind,title:b.behind?t('{upstream} tem commits que {branch} ainda não tem. Atualize {branch} antes do push.',{upstream:b.upstream||'',branch:b.name}):b.upstream?t('Enviar para {upstream}',{upstream:b.upstream}):t('A branch ainda não existe no remoto: será criada.'),run:()=>pushBranch(b.name)});
+    if(!isCurrent&&!b.remote&&b.upstream&&b.ahead&&b.behind)sections[0].push({label:tx('Push forçado de {branch}…',{branch:me}),icon:<ArrowUpToLine size={13}/>,danger:true,hint:`↑${b.ahead} ↓${b.behind}`,disabled:!!busy,title:t('Substitui {upstream} pelos commits de {branch} (--force-with-lease).',{upstream:b.upstream,branch:b.name}),run:()=>{setForceBranch(b.name);setDialog('force-push');}});
+    if(lb?.upstream&&lb.behind){sections[0].push(canFF(lb)
+      ?{label:tx('Fast-forward {branch} até {upstream} ({n})',{branch:refTag(lb.name,lb.sha),upstream:lb.upstream,n:lb.behind}),icon:<FastForward size={13}/>,disabled:!!busy||(lb.name===s.branch&&!!s.merging),run:()=>fastForward(lb)}
+      :{label:t('Fast-forward até {upstream}',{upstream:lb.upstream}),icon:<FastForward size={13}/>,disabled:true,title:t('{branch} e {upstream} divergiram ({ahead} só aqui, {behind} só lá): use merge.',{branch:lb.name,upstream:lb.upstream,ahead:lb.ahead??0,behind:lb.behind})});}
+    // 2. Relação com a branch atual: fast-forward, merge e rebase.
+    if(!isCurrent&&s.branch&&cur){
+      const busyOp=!!busy||!!s.merging,ahead=b.sha!==s.head&&!reach.has(b.sha);
+      if(ahead&&s.head&&layout.cols.has(b.sha)&&ancestors(b.sha,realCommits).has(s.head))
+        sections[1].push({label:tx('Fast-forward de {branch} até {target}',{branch:cur,target:me}),icon:<FastForward size={13}/>,disabled:busyOp,run:()=>action('merge',{branch:b.name},t('{into} avançou até {branch} (fast-forward).',{into:s.branch!,branch:b.name}))});
+      sections[1].push({label:tx('Merge de {branch} em {into}',{branch:me,into:cur}),icon:<GitMerge size={13}/>,disabled:busyOp,run:()=>openMerge(b.name)});
+      const why=blockedWhy();
+      sections[1].push({label:tx('Rebase de {branch} sobre {onto}',{branch:cur,onto:me}),icon:<GitPullRequestArrow size={13}/>,disabled:!!busy||!!why||!ahead,title:why||(!ahead?t('{branch} já contém {onto}: não há nada para reaplicar.',{branch:s.branch,onto:b.name}):t('Reaplica os commits de {branch} em cima de {onto}, deixando o histórico em linha reta.',{branch:s.branch,onto:b.name})),run:()=>openRebase(b.name)});
+    }
+    // 3. O commit da ponta: checkout, nova branch e as ferramentas de commit.
+    if(!isCurrent)sections[2].push({label:tx('Checkout de {branch}',{branch:me}),icon:<Laptop size={13}/>,disabled:!!busy,run:()=>openSwitch(b.name)});
+    if(layout.cols.has(b.sha))sections[2].push({label:t('Criar branch aqui…'),icon:<GitBranchPlus size={13}/>,disabled:!!busy,run:()=>{select(b.sha);setBranchName('');setBranchFrom(b.sha===s.head?'head':'selected');setBranchCheckout(true);setDialog('branch');}});
+    if(!isCurrent){const c=realCommits.find(x=>x.sha===b.sha);sections[2].push(...commitTools(b.sha,b.name,(c?.parents.length||0)>1));}
+    // 4. Nome, tag e cópias.
+    if(local)sections[3].push({label:tx('Renomear {branch}…',{branch:refTag(local,b.sha)}),icon:<PencilLine size={13}/>,disabled:!!busy||!!s.merging,run:()=>openRename(local)});
+    sections[3].push({label:t('Criar tag aqui…'),icon:<Tag size={13}/>,disabled:!!busy,run:()=>openTag(b.sha,b.name)});
+    if(layout.cols.has(b.sha))sections[3].push({label:t('Localizar no grafo'),icon:<LocateFixed size={13}/>,run:()=>{setRadarOpen(false);setSmartOpen(false);select(b.sha,true);}});
+    sections[3].push({label:t('Copiar nome'),icon:<Copy size={13}/>,run:()=>copy(b.name,t('Nome copiado.'))});
+    sections[3].push({label:t('Copiar hash'),icon:<Copy size={13}/>,run:()=>copy(b.sha)});
+    // 5. Apagar.
+    if(local)sections[4].push({label:t('Apagar branch local ({branch})',{branch:local}),icon:<Trash2 size={13}/>,danger:true,disabled:!!busy||localIsCurrent,title:localIsCurrent?t('É a branch atual: faça checkout de outra antes.'):undefined,run:()=>openDeleteBranch(b.name,'local',local,remote)});
+    if(remote)sections[4].push({label:t('Apagar no remoto ({name})',{name:remote}),icon:<Cloud size={13}/>,danger:true,disabled:!!busy,run:()=>openDeleteBranch(b.name,'remote',local,remote)});
+    if(local&&remote)sections[4].push({label:t('Apagar local e no remoto'),icon:<Trash2 size={13}/>,danger:true,disabled:!!busy||localIsCurrent,title:localIsCurrent?t('É a branch atual: faça checkout de outra antes.'):undefined,run:()=>openDeleteBranch(b.name,'both',local,remote)});
+    openMenu(e,b.remote?t('Branch remota {name}',{name:b.name}):t('Branch {name}',{name:b.name}),joinSections(sections));
   }
+  const joinSections=(sections:MenuItem[][])=>sections.filter(x=>x.length).flatMap((x,i)=>i?['sep' as const,...x]:x);
   function tagMenu(e:React.MouseEvent,name:string,sha:string){
     if(!s)return;const r=mainRemote();
     openMenu(e,`Tag ${name}`,[
@@ -505,18 +579,40 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
     ]);
   }
   function commitMenu(e:React.MouseEvent,c:Commit){
-    openMenu(e,`Commit ${short(c.sha)}`,[
-      {label:t('Criar tag aqui…'),icon:<Tag size={13}/>,disabled:!!busy,run:()=>openTag(c.sha,short(c.sha))},
-      {label:t('Criar branch aqui…'),icon:<GitBranchPlus size={13}/>,disabled:!!busy,run:()=>{select(c.sha);setBranchName('');setBranchFrom('selected');setBranchCheckout(true);setDialog('branch');}},
-      {label:t('Copiar hash'),icon:<Copy size={13}/>,run:()=>copy(c.sha)},
-    ]);
+    if(!s)return;
+    const dirty=s.merging?t('Conclua ou aborte o {kind} em andamento primeiro.',{kind:s.merging.kind||'merge'}):s.files.some(f=>!f.untracked)?t('Há alterações locais. Faça commit ou organize os arquivos antes de trocar de branch.'):'';
+    openMenu(e,`Commit ${short(c.sha)} · ${subject(c.message)}`,joinSections([
+      [{label:t('Criar branch aqui…'),icon:<GitBranchPlus size={13}/>,disabled:!!busy,run:()=>{select(c.sha);setBranchName('');setBranchFrom(c.sha===s.head?'head':'selected');setBranchCheckout(true);setDialog('branch');}},
+       ...(c.sha!==s.head?[{label:t('Checkout deste commit'),icon:<Laptop size={13}/>,hint:t('HEAD destacado'),disabled:!!busy||!!dirty,title:dirty||t('Para olhar ou testar esta versão. Para fazer commits aqui, crie uma branch.'),run:()=>checkoutCommit(c.sha)}]:[]),
+       ...commitTools(c.sha,short(c.sha),c.parents.length>1)],
+      [{label:t('Criar tag aqui…'),icon:<Tag size={13}/>,disabled:!!busy,run:()=>openTag(c.sha,short(c.sha))},
+       {label:t('Copiar hash'),icon:<Copy size={13}/>,run:()=>copy(c.sha)},
+       {label:t('Copiar mensagem'),icon:<MessageSquareText size={13}/>,run:()=>copy(c.message,t('Mensagem copiada.'))}],
+    ]));
   }
   async function runTag(e:React.FormEvent){e.preventDefault();if(!tagTarget)return;const name=tagName.trim();if(await action('tag',{name,sha:tagTarget.sha,message:tagMessage,push:tagPush},t('Tag {name} criada.',{name})))setDialog(null);}
   async function runDeleteBranch(){if(!delBranch)return;if(await action('branch-delete',{branch:delBranch.branch,scope:delBranch.scope,force:delForce},t('Branch apagada.'))){setDialog(null);if(highlight===delBranch.local||highlight===delBranch.remote)setHighlight('all');}}
   async function runDeleteTag(){if(!delTag)return;if(await action('tag-delete',delTag,t('Tag apagada.')))setDialog(null);}
   function openDiscard(paths:string[]){if(!paths.length)return;setDiscardPaths(paths);setDialog('discard');}
   async function runDiscard(){const r=await action('discard',{paths:discardPaths},t('Alterações descartadas.'));if(r){setDialog(null);if(choice&&discardPaths.includes(choice.path))setChoice(null);if(r.output?.stash){setToast('');setUndo({stash:r.output.stash,text:r.output.message,kind:'discard'});}}}
-  async function undoDiscard(){if(!undo)return;const u=undo;setUndo(null);if(u.kind==='drop')await action('stash-restore',{sha:u.stash,message:u.message},t('Stash recuperado.'));else await action('undo-discard',{stash:u.stash},t('Descarte desfeito.'));}
+  async function undoDiscard(){if(!undo)return;const u=undo;setUndo(null);if(u.kind==='move')await action('undo-move',u.move,t('Desfeito.'));else if(u.kind==='drop')await action('stash-restore',{sha:u.stash,message:u.message},t('Stash recuperado.'));else await action('undo-discard',{stash:u.stash},t('Descarte desfeito.'));}
+  // ---- Ferramentas avançadas: cherry-pick, revert, reset, rebase, renomear, checkout de commit, push de outra branch ----
+  // Resultado com conflito abre os arquivos no painel; sem conflito, o aviso oferece desfazer por 15 s.
+  function afterOp(r:any,ok:string){
+    const out=r?.output;if(!out)return;
+    if(out.conflicts?.length){afterMerge(r,ok);return;}
+    if(out.undo){setToast('');setUndo({kind:'move',move:out.undo,text:out.message||ok});}
+  }
+  async function cherryPick(sha:string){afterOp(await action('cherry-pick',{sha},t('Cherry-pick concluído.')),t('Cherry-pick concluído.'));}
+  async function revertCommit(sha:string){afterOp(await action('revert',{sha},t('Revert concluído.')),t('Revert concluído.'));}
+  async function resetTo(sha:string,mode:'soft'|'mixed'|'hard'){const r=await action('reset',{sha,mode},t('Reset concluído.'));if(r){setDialog(null);afterOp(r,t('Reset concluído.'));}}
+  function openReset(sha:string,label:string){setResetTarget({sha,label});setDialog('reset');}
+  function openRebase(onto:string){setRebaseOnto(onto);setDialog('rebase');}
+  async function runRebase(){const r=await action('rebase',{onto:rebaseOnto},t('Rebase concluído.'));if(r){setDialog(null);afterOp(r,t('Rebase concluído.'));}}
+  function openRename(name:string){setRenameFrom(name);setBranchName(name);setDialog('rename');}
+  async function runRename(e:React.FormEvent){e.preventDefault();const name=branchName.trim();if(await action('branch-rename',{branch:renameFrom,name},t('Branch renomeada.'))){setDialog(null);if(highlight===renameFrom)setHighlight(name);}}
+  async function checkoutCommit(sha:string){if(await action('checkout-commit',{sha},t('HEAD destacado.')))setSelected('');}
+  async function pushBranch(name:string){if(await action('push-branch',{branch:name},t('Push concluído.')))actions.reload();}
   // ---- Stash ----
   const stashLabel=(x:Stash)=>`stash@{${x.index}}`;
   function openStash(){setStashMsg('');setStashUntracked(true);setStashStaged(false);setDialog('stash');}
@@ -546,7 +642,6 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   const sf=sideFilter.toLocaleLowerCase();
   const remotesGrouped=s.remotes.map(r=>{const all=remoteBranches.filter(b=>remoteOf(b.name)===r);return {remote:r,total:all.length,list:all.filter(b=>b.name.toLocaleLowerCase().includes(sf))};});
   const laneOfBranch=(sha:string)=>layout.cols.get(sha);
-  const laneColor=(sha:string)=>{const l=layout.cols.get(sha);return l===undefined?OFF_GRAPH:color(l);};
 
   const branchItem=(b:BranchRef)=>{const cur=!b.remote&&b.name===s.branch;const text=b.remote?b.name.slice(remoteOf(b.name).length+1):b.name;return <div key={b.name} {...dnd(b.name)} onContextMenu={e=>branchMenu(e,b.name)} className={`side-branch ${cur?'current':''} ${highlight===b.name?'highlighted':''} ${dropOn===b.name?'drop':''} ${drag===b.name?'dragging':''}`} style={{'--lane':laneColor(b.sha)} as CSSProperties}>
     <button className="side-branch-main" title={`${b.name}\n${t('Clique: localizar no grafo · Duplo clique: checkout · Arraste sobre outra branch: merge')}`} onClick={()=>{if(layout.cols.has(b.sha)){setRadarOpen(false);setSmartOpen(false);select(b.sha,true);}}} onDoubleClick={()=>openSwitch(b.name)}>
@@ -575,19 +670,23 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
     {l.remote&&<Cloud size={12} className="pill-icon"/>}
   </span>;};
 
+  // Operação parada: nome, rótulo da "sua versão" (no rebase, a base) e o que dá para fazer além de concluir.
+  const op=s.merging,opKind:OpKind=op?.kind||'merge',opName=OP_NAME[opKind],oursLabel=op?.ours||s.branch||'HEAD';
+  const opSkip=op&&opKind!=='merge'&&<button className="btn ghost sm" disabled={!!busy} title={opKind==='rebase'?t('Deixa este commit de fora e segue para o próximo'):t('Desiste deste commit sem mudar nada')} onClick={async()=>{const r=await action('operation-skip',{},t('Commit pulado.'));if(r?.output?.conflicts?.length)afterMerge(r,'');}}><SkipForward size={13}/>{t('Pular')}</button>;
+  const opTitle=!op?'':opKind==='rebase'?(op.total?t('Rebase de {branch} sobre {onto} · commit {step} de {total}',{branch:op.branch||s.branch||'HEAD',onto:op.ours||'?',step:op.step||1,total:op.total}):t('Rebase de {branch} sobre {onto}',{branch:op.branch||s.branch||'HEAD',onto:op.ours||'?'})):opKind==='merge'?(op.source?`${op.source} → ${s.branch}`:subject(op.message)):`${opName} ${op.source||''} → ${s.branch}`;
   const diffView=choice&&<div className="diff-view">
     <div className="diff-head">
       <button className="btn ghost sm" onClick={()=>setChoice(null)}><ArrowLeft size={14}/>{t('Grafo')}</button>
       <FileCode2 size={14} className="muted"/><span className="diff-path" title={choice.path}>{choice.path}</span>
       <span className={`diff-kind ${choice.conflicted?'conflict':''}`}>{choice.conflicted?t('Em conflito'):choice.stash?'Stash':choice.sha?`Commit ${short(choice.sha)}`:choice.staged?t('No próximo commit'):t('Fora do próximo commit')}</span>
       {choice.conflicted&&<span className="diff-actions">
-        <button className="btn ours sm" disabled={!!busy} onClick={()=>resolve(choice.path,'ours')}>{t('Usar a minha ({branch})',{branch:s.branch||'HEAD'})}</button>
+        <button className="btn ours sm" disabled={!!busy} onClick={()=>resolve(choice.path,'ours')}>{t('Usar a minha ({branch})',{branch:oursLabel})}</button>
         <button className="btn theirs sm" disabled={!!busy} onClick={()=>resolve(choice.path,'theirs')}>{t('Usar a recebida')}</button>
         <button className="btn primary sm" disabled={!!busy} onClick={()=>resolve(choice.path,'mark')}><Check size={13}/>{t('Marcar resolvido')}</button>
       </span>}
     </div>
-    {choice.conflicted&&diff.includes('<<<<<<<')&&!rawConflict&&<><div className="conflict-help"><TriangleAlert size={14}/><span>{tx('Escolha, em cada trecho, a <ours>sua versão</ours> ({branch}), a <theirs>recebida</theirs> ({source}) ou as duas. Depois clique em <b>Salvar e marcar resolvido</b>.',{branch:s.branch,source:s.merging?.source||t('outra branch')},{ours:c=><b className="ours-t">{c}</b>,theirs:c=><b className="theirs-t">{c}</b>})} <button className="linkish" onClick={()=>setRawConflict(true)}>{t('Ver arquivo bruto')}</button></span></div>
-      <ConflictEditor key={choice.path+diff.length} text={diff} ours={s.branch||'HEAD'} theirs={s.merging?.source||t('recebida')} busy={!!busy} onSave={content=>resolve(choice.path,'content',content)}/></>}
+    {choice.conflicted&&diff.includes('<<<<<<<')&&!rawConflict&&<><div className="conflict-help"><TriangleAlert size={14}/><span>{tx('Escolha, em cada trecho, a <ours>sua versão</ours> ({branch}), a <theirs>recebida</theirs> ({source}) ou as duas. Depois clique em <b>Salvar e marcar resolvido</b>.',{branch:oursLabel,source:s.merging?.source||t('outra branch')},{ours:c=><b className="ours-t">{c}</b>,theirs:c=><b className="theirs-t">{c}</b>})} <button className="linkish" onClick={()=>setRawConflict(true)}>{t('Ver arquivo bruto')}</button></span></div>
+      <ConflictEditor key={choice.path+diff.length} text={diff} ours={oursLabel} theirs={s.merging?.source||t('recebida')} busy={!!busy} onSave={content=>resolve(choice.path,'content',content)}/></>}
     {choice.conflicted&&(!diff.includes('<<<<<<<')||rawConflict)&&<div className="conflict-help"><TriangleAlert size={14}/><span>{rawConflict&&<><button className="linkish" onClick={()=>setRawConflict(false)}>{t('Voltar à resolução por trechos')}</button>. </>}{tx('Trechos entre {start} e {middle} são a <ours>sua versão</ours>; entre {middle} e {end}, a <theirs>versão recebida</theirs>. Escolha um lado inteiro acima, ou edite o arquivo no seu editor, apague os marcadores, salve e clique em <b>Marcar resolvido</b>.',{start:<code>&lt;&lt;&lt;&lt;&lt;&lt;&lt;</code>,middle:<code>=======</code>,end:<code>&gt;&gt;&gt;&gt;&gt;&gt;&gt;</code>},{ours:c=><b className="ours-t">{c}</b>,theirs:c=><b className="theirs-t">{c}</b>})}</span></div>}
     {!(choice.conflicted&&diff.includes('<<<<<<<')&&!rawConflict)&&<DiffCode text={diff} conflicted={choice.conflicted}/>}
   </div>;
@@ -619,17 +718,17 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
       <button className="discard-all" disabled={!!busy||!!s.merging} onClick={()=>openDiscard(wipFiles.map(f=>f.path))} title={t('Descartar todas as alterações (dá para desfazer logo depois)')}><Trash2 size={13}/>{t('Descartar')}</button>
     </div>}
     <div className="wip-files">
-      {s.merging&&<div className="merge-box"><div className="merge-box-title"><GitMerge size={14}/>{t('Merge em andamento')}</div><p>{subject(s.merging.message)}</p><p className="muted">{!conflicts.length?t('Todos os conflitos resolvidos. Escreva a mensagem e conclua o merge.'):conflicts.length===1?t('{n} arquivo em conflito. Resolva todos para concluir.',{n:1}):t('{n} arquivos em conflito. Resolva todos para concluir.',{n:conflicts.length})}</p><button className="btn danger sm" disabled={!!busy} onClick={()=>action('merge-abort',{},t('Merge abortado. Branch restaurada.'))}><X size={13}/>{t('Abortar merge')}</button></div>}
+      {s.merging&&<div className="merge-box"><div className="merge-box-title"><GitMerge size={14}/>{t('{op} em andamento',{op:opName})}</div><p>{opKind==='merge'?subject(s.merging.message):opTitle}</p><p className="muted">{!conflicts.length?(opKind==='rebase'?t('Todos os conflitos resolvidos. Clique em Continuar rebase.'):opKind==='merge'?t('Todos os conflitos resolvidos. Escreva a mensagem e conclua o merge.'):t('Todos os conflitos resolvidos. Revise a mensagem e conclua.')):conflicts.length===1?t('{n} arquivo em conflito. Resolva todos para concluir.',{n:1}):t('{n} arquivos em conflito. Resolva todos para concluir.',{n:conflicts.length})}</p><div className="merge-box-actions">{opSkip}<button className="btn danger sm" disabled={!!busy} onClick={()=>action('merge-abort',{},t('Merge abortado. Branch restaurada.'))}><X size={13}/>{t('Abortar {op}',{op:opName.toLowerCase()})}</button></div></div>}
       {conflicts.length>0&&<div className="dir-group conflict-group"><div className="dir-head"><TriangleAlert size={13}/><span>{t('Conflitos')}</span><span className="side-count">{conflicts.length}</span></div><div className="dir-card">{conflicts.map(f=>{const name=splitPath(f.path)[1];return <div key={'c'+f.path} className={`file-row ${choice?.conflicted&&choice.path===f.path?'active':''}`} {...fileMenuHandlers({path:f.path,staged:false,conflicted:true})}><span className="st st-conflict">!</span><button className="file-name" aria-haspopup="menu" title={f.path} onClick={()=>setChoice({path:f.path,staged:false,conflicted:true})}>{name}</button><button className="file-act" onClick={()=>setChoice({path:f.path,staged:false,conflicted:true})}>{t('Resolver')}</button></div>;})}</div></div>}
       {fileGroups(wipFiles,wipRow)}
       {!s.files.length&&<div className="files-clean"><Check size={20}/><b>{t('Nada pendente')}</b><span>{t('A área de trabalho está limpa.')}</span></div>}
     </div>
     <div className="commit-box">
       <div className="commit-card">
-        <div className="commit-summary"><input placeholder={s.merging?t('Mensagem do merge'):t('Resumo do commit')} value={message} maxLength={300} onChange={e=>setMessage(e.target.value)} onKeyDown={commitKey} aria-label={t('Resumo do commit')}/>{!s.merging&&s.files.length>0&&<button className={`smart-inline ${smart.progress?'running':''}`} disabled={conflicts.length>0||(!!busy&&!smart.progress)} onClick={()=>void smartSuggest()} aria-label={smart.progress?t('Cancelar o Smart Commit'):'Smart Commit'} title={conflicts.length?t('Conclua o merge antes de usar o Smart Commit'):smart.progress?t('Analisando… clique para cancelar'):staged.length?t('Smart Commit: sugere a mensagem para o que está no próximo commit, ou um plano com vários commits'):t('Smart Commit: sugere a mensagem para as alterações, ou um plano com vários commits')}>{smart.progress?<LoaderCircle size={15} className="spinning"/>:<Sparkles size={15}/>}</button>}<span className={`counter ${message.length>72?'over':''}`} title={t('Resumos de até 72 caracteres aparecem inteiros na maioria das ferramentas')}>{message.length}/72</span></div>
+        <div className="commit-summary"><input placeholder={s.merging?(opKind==='merge'?t('Mensagem do merge'):t('Mensagem do commit')):t('Resumo do commit')} value={message} maxLength={300} onChange={e=>setMessage(e.target.value)} onKeyDown={commitKey} aria-label={t('Resumo do commit')}/>{!s.merging&&s.files.length>0&&<button className={`smart-inline ${smart.progress?'running':''}`} disabled={conflicts.length>0||(!!busy&&!smart.progress)} onClick={()=>void smartSuggest()} aria-label={smart.progress?t('Cancelar o Smart Commit'):'Smart Commit'} title={conflicts.length?t('Conclua o merge antes de usar o Smart Commit'):smart.progress?t('Analisando… clique para cancelar'):staged.length?t('Smart Commit: sugere a mensagem para o que está no próximo commit, ou um plano com vários commits'):t('Smart Commit: sugere a mensagem para as alterações, ou um plano com vários commits')}>{smart.progress?<LoaderCircle size={15} className="spinning"/>:<Sparkles size={15}/>}</button>}<span className={`counter ${message.length>72?'over':''}`} title={t('Resumos de até 72 caracteres aparecem inteiros na maioria das ferramentas')}>{message.length}/72</span></div>
         <textarea placeholder={t('Descrição (opcional)')} rows={3} value={description} maxLength={9500} onChange={e=>setDescription(e.target.value)} onKeyDown={commitKey} aria-label={t('Descrição do commit')}/>
       </div>
-      <button className="commit-btn" disabled={!canCommit} onClick={commit} title={t('Ctrl+Enter também faz o commit')}><span>{busy==='commit'?t('Criando commit…'):s.merging?(s.conflicted?t('Resolva os conflitos primeiro'):t('Concluir merge')):staged.length?(staged.length===1?t('Commit de {n} arquivo',{n:1}):t('Commit de {n} arquivos',{n:staged.length})):t('Marque arquivos para o commit')}</span><span className="kbd-hint">Ctrl ↵</span></button>
+      <button className="commit-btn" disabled={!canCommit} onClick={commit} title={t('Ctrl+Enter também faz o commit')}><span>{busy==='commit'?t('Criando commit…'):s.merging?(s.conflicted?t('Resolva os conflitos primeiro'):opKind==='rebase'?t('Continuar rebase'):t('Concluir {op}',{op:opName.toLowerCase()})):staged.length?(staged.length===1?t('Commit de {n} arquivo',{n:1}):t('Commit de {n} arquivos',{n:staged.length})):t('Marque arquivos para o commit')}</span><span className="kbd-hint">Ctrl ↵</span></button>
       {!s.branch&&<p className="muted small">{t('HEAD destacado: crie uma branch antes de commitar.')}</p>}
     </div>
   </div>;
@@ -741,7 +840,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
             {act(<ArchiveRestore size={15}/>,'Pop',()=>{if(s.stashes[0])void applyStash(s.stashes[0],true);},{iconOnly:true,badge:s.stashes.length,disabled:!s.stashes.length||!!s.merging||conflicts.length>0,title:s.stashes[0]?t('Pop: aplicar e remover o stash mais recente ({name})',{name:s.stashes[0].message}):t('Pop: nenhum stash guardado')})}
           </div>
         </div>
-        {s.merging&&<div className={`merge-banner ${conflicts.length?'has-conflicts':'ready'}`}><span className="pulse"/><GitMerge size={15}/><span><b>{conflicts.length?t('Conflito no merge'):t('Conflitos resolvidos')}</b> — {s.merging.source?<>{s.merging.source} → {s.branch}</>:subject(s.merging.message)}. {!conflicts.length?t('Escreva a mensagem no painel à direita e clique em Concluir merge.'):conflicts.length===1?t('{n} arquivo esperando resolução. O repositório fica assim até alguém resolver ou abortar.',{n:1}):t('{n} arquivos esperando resolução. O repositório fica assim até alguém resolver ou abortar.',{n:conflicts.length})}</span><button className="btn ghost sm" onClick={()=>{setSelected(WIP);if(conflicts[0])setChoice({path:conflicts[0].path,staged:false,conflicted:true});}}>{t('Ver conflitos')}</button><button className="btn danger sm" disabled={!!busy} onClick={()=>action('merge-abort',{},t('Merge abortado.'))}>{t('Abortar')}</button></div>}
+        {s.merging&&<div className={`merge-banner ${conflicts.length?'has-conflicts':'ready'}`}><span className="pulse"/><GitMerge size={15}/><span><b>{conflicts.length?t('Conflito no {op}',{op:opName.toLowerCase()}):t('Conflitos resolvidos')}</b> — {opTitle}. {!conflicts.length?(opKind==='rebase'?t('Clique em Continuar rebase no painel à direita.'):t('Escreva a mensagem no painel à direita e clique em Concluir {op}.',{op:opName.toLowerCase()})):conflicts.length===1?t('{n} arquivo esperando resolução. O repositório fica assim até alguém resolver ou abortar.',{n:1}):t('{n} arquivos esperando resolução. O repositório fica assim até alguém resolver ou abortar.',{n:conflicts.length})}</span><button className="btn ghost sm" onClick={()=>{setSelected(WIP);if(conflicts[0])setChoice({path:conflicts[0].path,staged:false,conflicted:true});}}>{t('Ver conflitos')}</button>{opSkip}<button className="btn danger sm" disabled={!!busy} onClick={()=>action('merge-abort',{},t('Merge abortado.'))}>{t('Abortar')}</button></div>}
         {diffView||<>
           <div className="graph-bar">
             <label className="search"><Search size={15}/><input ref={search} placeholder={t('Buscar mensagem, autor ou hash')} value={query} onChange={e=>setQuery(e.target.value)}/>{query?<button onClick={()=>setQuery('')} aria-label={t('Limpar busca')}><X size={12}/></button>:<kbd>/</kbd>}</label>
@@ -774,7 +873,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
                     </button>;})}
                   </span>}</>}{(ls.length>0||isWip)&&<span className="ref-line"/>}</span>}
                 <span/>
-                <span className="msg">{isWip?<span className="wip-msg"><b>{s.merging?t('Merge em andamento'):s.files.length===1?t('{n} arquivo alterado',{n:1}):t('{n} arquivos alterados',{n:s.files.length})}</b><span className="wip-sub">· {s.merging?(s.files.length===1?t('{n} arquivo',{n:1}):t('{n} arquivos',{n:s.files.length})):t('{n} no próximo commit',{n:staged.length})}</span>{conflicts.length>0&&<span className="wip-conflict"><TriangleAlert size={11}/>{t('{n} em conflito',{n:conflicts.length})}</span>}</span>:<><span className="subject">{subject(c.message)}</span><RadarIndicator rows={radar.byCommit.get(c.sha)} open={openRadar}/></>}</span>
+                <span className="msg">{isWip?<span className="wip-msg"><b>{s.merging?t('{op} em andamento',{op:opName}):s.files.length===1?t('{n} arquivo alterado',{n:1}):t('{n} arquivos alterados',{n:s.files.length})}</b><span className="wip-sub">· {s.merging?(s.files.length===1?t('{n} arquivo',{n:1}):t('{n} arquivos',{n:s.files.length})):t('{n} no próximo commit',{n:staged.length})}</span>{conflicts.length>0&&<span className="wip-conflict"><TriangleAlert size={11}/>{t('{n} em conflito',{n:conflicts.length})}</span>}</span>:<><span className="subject">{subject(c.message)}</span><RadarIndicator rows={radar.byCommit.get(c.sha)} open={openRadar}/></>}</span>
                 {show.ci&&<span className="actions-cell" aria-label={t('Coluna CI/CD')}>{!isWip&&<ActionsIndicator actions={actions} sha={c.sha} remoteHead={s.branches.some(b=>b.remote&&b.sha===c.sha&&actions.view?.remotes.some(r=>r.repository===actions.view?.repository&&b.name.startsWith(r.name+'/')))} open={openActions}/>}</span>}
                 {show.au&&<span className="author">{!isWip&&<><span className="mini-avatar">{photoOf(c)?<img src={photoOf(c)} alt=""/>:initials(c.author)}</span><span className="author-name">{c.author}</span></>}</span>}
                 {show.dt&&<span className="date" title={isWip?undefined:fmt(c.date,true)}>{!isWip&&(prefs.dates==='relative'?fmtRel(c.date):fmtRow(c.date))}</span>}
@@ -827,7 +926,16 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
         {s.files.some(f=>!f.untracked)&&!ffOk&&<div className="inline-error">{t('Faça commit das alterações locais antes do merge.')}</div>}
         <pre className="cmd">{preview?.inPlace?`git update-ref refs/heads/${preview.into} ${target}`:ffOk?`git merge --ff-only ${target}`:`${preview?.needsCheckout?`git switch ${preview.into}\n`:''}git merge --no-edit ${target}`}</pre>
         <div className="modal-actions"><button className="btn ghost" onClick={()=>setDialog(null)} disabled={!!busy}>{t('Cancelar')}</button><button className="btn primary" disabled={!!busy||!target||!preview||!!previewError||(s.files.some(f=>!f.untracked)&&!ffOk)||preview.incoming===0} onClick={runMerge}>{busy==='merge'?t('Integrando…'):ffOk?<><FastForward size={13}/>Fast-forward</>:(preview?.hasConflicts||preview?.conflicts.length)?t('Fazer merge e resolver conflitos'):t('Fazer merge')}</button></div></>}
-      {dialog==='push'&&<><h2 id="dialog-title"><ArrowUpToLine size={17}/>{tx('Push de <hl>{branch}</hl>',{branch:s.branch},{hl:c=><span className="hl">{c}</span>})}</h2><p className="modal-text">{!s.upstream?t('A branch ainda não existe no remoto. Ela será criada e passará a ser acompanhada (upstream).'):s.ahead?(s.ahead===1?t('{n} commit será enviado para {upstream}.',{n:1,upstream:s.upstream}):t('{n} commits serão enviados para {upstream}.',{n:s.ahead,upstream:s.upstream})):t('Nenhum commit local novo em relação a {upstream} (desde o último fetch).',{upstream:s.upstream})}</p>{s.behind>0&&<div className="inline-error">{s.behind===1?t('O remoto tem {n} commit que você não tem. Faça pull primeiro.',{n:1}):t('O remoto tem {n} commits que você não tem. Faça pull primeiro.',{n:s.behind})}</div>}<pre className="cmd">{pushCmd}</pre><p className="muted small">{t('Usa a autenticação Git/SSH já configurada no computador. Nunca faz force push.')}</p><div className="modal-actions"><button className="btn ghost" onClick={()=>setDialog(null)} disabled={!!busy}>{t('Cancelar')}</button><button className="btn primary" data-autofocus disabled={!!busy||s.behind>0} onClick={runPush}>{busy==='push'?t('Enviando…'):'Push'}</button></div></>}
+      {dialog==='push'&&<><h2 id="dialog-title"><ArrowUpToLine size={17}/>{tx('Push de <hl>{branch}</hl>',{branch:s.branch},{hl:c=><span className="hl">{c}</span>})}</h2><p className="modal-text">{!s.upstream?t('A branch ainda não existe no remoto. Ela será criada e passará a ser acompanhada (upstream).'):s.ahead?(s.ahead===1?t('{n} commit será enviado para {upstream}.',{n:1,upstream:s.upstream}):t('{n} commits serão enviados para {upstream}.',{n:s.ahead,upstream:s.upstream})):t('Nenhum commit local novo em relação a {upstream} (desde o último fetch).',{upstream:s.upstream})}</p>{s.behind>0&&!diverged&&<div className="inline-error">{s.behind===1?t('O remoto tem {n} commit que você não tem. Faça pull primeiro.',{n:1}):t('O remoto tem {n} commits que você não tem. Faça pull primeiro.',{n:s.behind})}</div>}
+        {diverged&&<><p className="note warn-note"><TriangleAlert size={13}/><span>{tx('<b>{branch}</b> e <b>{upstream}</b> divergiram: {ahead} só aqui, {behind} só no remoto. Se foi um rebase ou reset seu, use o push forçado. Se os commits do remoto são de outra pessoa, faça <b>Pull com merge</b>.',{branch:s.branch,upstream:s.upstream,ahead:s.ahead,behind:s.behind})}</span></p>
+          <label className="check force-check"><input type="checkbox" checked={pushForce} onChange={e=>setPushForce(e.target.checked)}/><span>{(s.behind)===1?tx('<b>Push forçado (seguro)</b>: {upstream} passa a ser igual a {branch}. O commit que só está lá sai dela.',{upstream:s.upstream,branch:s.branch,n:s.behind}):tx('<b>Push forçado (seguro)</b>: {upstream} passa a ser igual a {branch}. Os {n} commits que só estão lá saem dela.',{upstream:s.upstream,branch:s.branch,n:s.behind})}</span></label></>}
+        <pre className="cmd">{pushForce&&diverged?`git push --force-with-lease ${s.remote} ${s.branch}`:pushCmd}</pre><p className="muted small">{t('Usa a autenticação Git/SSH já configurada no computador. Só força o push se você pedir, e com proteção: se alguém enviou commits depois do seu último fetch, ele é recusado.')}</p><div className="modal-actions"><button className="btn ghost" onClick={()=>setDialog(null)} disabled={!!busy}>{t('Cancelar')}</button><button className={`btn ${pushForce&&diverged?'danger-solid':'primary'}`} data-autofocus disabled={!!busy||(s.behind>0&&!(pushForce&&diverged))} onClick={runPush}>{busy==='push'?t('Enviando…'):pushForce&&diverged?t('Push forçado'):'Push'}</button></div></>}
+      {dialog==='force-push'&&(()=>{const b=localBranches.find(x=>x.name===forceBranch);if(!b?.upstream)return null;const remote=b.upstream.slice(0,b.upstream.length-(b.upstream.split('/').pop()||'').length-1)||'origin';return <><h2 id="dialog-title" className="danger-title"><ArrowUpToLine size={17}/>{tx('Push forçado de <hl>{branch}</hl>',{branch:b.name},{hl:c=><span className="hl">{c}</span>})}</h2>
+        <p className="note warn-note"><TriangleAlert size={13}/><span>{tx('<b>{branch}</b> e <b>{upstream}</b> divergiram: {ahead} só aqui, {behind} só no remoto. Se foi um rebase ou reset seu, use o push forçado. Se os commits do remoto são de outra pessoa, faça <b>Pull com merge</b>.',{branch:b.name,upstream:b.upstream,ahead:b.ahead||0,behind:b.behind||0})}</span></p>
+        <p className="modal-text">{(b.behind||0)===1?tx('<b>Push forçado (seguro)</b>: {upstream} passa a ser igual a {branch}. O commit que só está lá sai dela.',{upstream:b.upstream,branch:b.name,n:b.behind||0}):tx('<b>Push forçado (seguro)</b>: {upstream} passa a ser igual a {branch}. Os {n} commits que só estão lá saem dela.',{upstream:b.upstream,branch:b.name,n:b.behind||0})}</p>
+        <pre className="cmd">{`git push --force-with-lease ${remote} ${b.name}`}</pre>
+        <p className="muted small">{t('Usa a autenticação Git/SSH já configurada no computador. Só força o push se você pedir, e com proteção: se alguém enviou commits depois do seu último fetch, ele é recusado.')}</p>
+        <div className="modal-actions"><button className="btn ghost" data-autofocus onClick={()=>setDialog(null)} disabled={!!busy}>{t('Cancelar')}</button><button className="btn danger-solid" disabled={!!busy} onClick={runForceBranch}>{busy==='push-branch'?t('Enviando…'):t('Push forçado')}</button></div></>;})()}
       {dialog==='publish'&&<Publish root={root} branch={s.branch} hasCommits={!!s.head} busy={busy==='publish/github'||busy==='publish/gitlab'} onPublish={runPublish} onCancel={()=>setDialog(null)} onSettings={()=>{setDialog(null);onSettings('ai');}}/>}
       {dialog==='pull'&&<><h2 id="dialog-title"><ArrowDownToLine size={17}/>{tx('Pull em <hl>{branch}</hl>',{branch:s.branch},{hl:c=><span className="hl">{c}</span>})}</h2><p className="modal-text">{!s.upstream?t('Esta branch não acompanha um remoto. Faça push primeiro.'):s.ahead&&s.behind?t('Históricos divergentes: {ahead} commits locais e {behind} remotos. É preciso um merge.',{ahead:s.ahead,behind:s.behind}):s.behind?(s.behind===1?t('{n} commit remoto para trazer de {upstream}.',{n:1,upstream:s.upstream}):t('{n} commits remotos para trazer de {upstream}.',{n:s.behind,upstream:s.upstream})):t('Nada novo conhecido em {upstream}. O pull também consulta o remoto.',{upstream:s.upstream})}</p>
         <label className="radio"><input type="radio" checked={pullMode==='ff'} onChange={()=>setPullMode('ff')}/><span><b>{t('Somente fast-forward')}</b> <span className="muted">{t('— seguro, falha se houver divergência')}</span></span></label>
@@ -865,6 +973,30 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
         <label className="field"><span>{t('Nome')}</span><input data-autofocus value={branchName} onChange={e=>setBranchName(e.target.value.replace(/\s/g,'-'))} placeholder={t('feature/do-stash')} spellCheck={false} autoComplete="off"/></label>
         {s.files.some(f=>!f.untracked)&&<div className="inline-error">{t('Há alterações no WIP. Faça commit ou stash delas antes.')}</div>}
         <div className="modal-actions"><button type="button" className="btn ghost" onClick={()=>setDialog(null)} disabled={!!busy}>{t('Cancelar')}</button><button type="submit" className="btn primary" disabled={!!busy||!branchName.trim()||s.files.some(f=>!f.untracked)}>{busy==='stash-branch'?t('Criando…'):t('Criar branch')}</button></div></form>}
+      {dialog==='rebase'&&(()=>{const p=rebasePreview,why=blockedWhy(),onto=allBranches.find(b=>b.name===rebaseOnto),hl={hl:(c:ReactNode)=><span className="hl">{c}</span>},nothing=!!p&&p.incoming===0;return <><h2 id="dialog-title"><GitPullRequestArrow size={17}/>{tx('Rebase de <hl>{branch}</hl> sobre <hl>{onto}</hl>',{branch:s.branch,onto:rebaseOnto},hl)}</h2>
+        <p className="modal-text">{tx('Os commits que só existem em <b>{branch}</b> são reaplicados, um a um, em cima de <b>{onto}</b>. O histórico fica em linha reta, sem commit de merge.',{branch:s.branch,onto:rebaseOnto})}</p>
+        <div className="merge-flow"><span className="ref-pill current" style={{'--lane':laneColor(s.head||'')} as CSSProperties}><Check size={11} className="pill-check"/><span className="pill-text">{s.branch}</span></span><ChevronRight size={14}/><span className="ref-pill" style={{'--lane':laneColor(onto?.sha||'')} as CSSProperties}><span className="pill-text">{rebaseOnto}</span></span></div>
+        <div className="preview">{rebaseError?<div className="inline-error">{rebaseError}</div>:!p?<p className="muted">{t('Analisando…')}</p>:nothing?<p className="ok"><Check size={14}/>{t('{branch} já contém {onto}: não há nada para reaplicar.',{branch:p.branch,onto:p.onto})}</p>:!p.replay?<p className="ok"><Check size={14}/>{t('{branch} não tem commits próprios: o rebase só a avança até {onto}.',{branch:p.branch,onto:p.onto})}</p>:<>
+          <p className={p.conflicts.length?'warn':'ok'}>{p.conflicts.length?<TriangleAlert size={14}/>:<Check size={14}/>}{p.replay===1?t('{n} commit será reaplicado',{n:1}):t('{n} commits serão reaplicados',{n:p.replay})} · {p.incoming===1?t('{n} commit novo de {onto}',{n:1,onto:p.onto}):t('{n} commits novos de {onto}',{n:p.incoming,onto:p.onto})}</p>
+          {p.conflicts.length>0?<><p className="muted small">{t('Conflitos prováveis em:')}</p><ul className="conflict-list">{p.conflicts.map(f=><li key={f}><code>{f}</code></li>)}</ul><p className="muted small"><span>{tx('O rebase para em cada commit com conflito: resolva no painel e clique em <b>Continuar rebase</b>, pule o commit ou aborte.')}</span></p></>:<p className="muted small">{t('Nenhum conflito previsto.')}</p>}</>}</div>
+        {!!p?.published&&!nothing&&<p className="note warn-note"><TriangleAlert size={13}/><span>{p.published===1?tx('<b>{n} desses commits já está no remoto.</b> O rebase cria commits novos no lugar dele: depois, o push normal será recusado e será preciso um <b>push forçado</b> (o Push oferece, com proteção). Em branch compartilhada, prefira o merge.',{n:1}):tx('<b>{n} desses commits já estão no remoto.</b> O rebase cria commits novos no lugar deles: depois, o push normal será recusado e será preciso um <b>push forçado</b> (o Push oferece, com proteção). Em branch compartilhada, prefira o merge.',{n:p.published})}</span></p>}
+        {why&&<div className="inline-error">{why}</div>}
+        <pre className="cmd">git rebase {rebaseOnto}</pre>
+        <div className="modal-actions"><button className="btn ghost" onClick={()=>setDialog(null)} disabled={!!busy}>{t('Cancelar')}</button><button className="btn primary" data-autofocus disabled={!!busy||!p||!!rebaseError||!!why||nothing} onClick={runRebase}>{busy==='rebase'?t('Reaplicando…'):p?.conflicts.length?t('Fazer rebase e resolver conflitos'):t('Fazer rebase')}</button></div></>;})()}
+      {dialog==='reset'&&resetTarget&&(()=>{const dirty=s.files.filter(f=>!f.untracked).length,keep=ancestors(resetTarget.sha,realCommits),lost=s.head?[...ancestors(s.head,realCommits)].filter(x=>!keep.has(x)).length:0;return <><h2 id="dialog-title" className="danger-title"><RotateCcw size={17}/>{tx('Reset hard de <hl>{branch}</hl> para <hl>{sha}</hl>',{branch:s.branch,sha:resetTarget.label},{hl:c=><span className="hl">{c}</span>})}</h2>
+        <p className="modal-text">{t('{branch} passa a apontar para {sha}, e os arquivos ficam exatamente como nesse commit.',{branch:s.branch||'HEAD',sha:resetTarget.label})}</p>
+        {(lost>0||dirty>0)&&<ul className="conflict-list discard-list">
+          {lost>0&&<li><GitCommitHorizontal size={13}/><span>{lost===1?t('{n} commit sai de {branch}',{n:1,branch:s.branch||'HEAD'}):t('{n} commits saem de {branch}',{n:lost,branch:s.branch||'HEAD'})}</span><span className="muted">{t('dá para desfazer logo depois')}</span></li>}
+          {dirty>0&&<li><Archive size={13}/><span>{dirty===1?t('{n} arquivo alterado no WIP',{n:1}):t('{n} arquivos alterados no WIP',{n:dirty})}</span><span className="muted">{t('vai para um stash antes')}</span></li>}
+        </ul>}
+        <p className="muted small">{tx('Prefere não perder nada? Use <b>Soft</b> (o que sai fica no próximo commit) ou <b>Mixed</b> (fica no WIP).')}</p>
+        <pre className="cmd">{dirty?'git stash push\n':''}git reset --hard {short(resetTarget.sha)}</pre>
+        <div className="modal-actions"><button className="btn ghost" data-autofocus onClick={()=>setDialog(null)} disabled={!!busy}>{t('Cancelar')}</button><button className="btn danger-solid" disabled={!!busy} onClick={()=>resetTo(resetTarget.sha,'hard')}><RotateCcw size={13}/>{busy==='reset'?t('Aplicando…'):'Reset hard'}</button></div></>;})()}
+      {dialog==='rename'&&(()=>{const upstream=localBranches.find(b=>b.name===renameFrom)?.upstream,name=branchName.trim();return <form onSubmit={runRename}><h2 id="dialog-title"><PencilLine size={17}/>{tx('Renomear <hl>{branch}</hl>',{branch:renameFrom},{hl:c=><span className="hl">{c}</span>})}</h2>
+        <label className="field"><span>{t('Novo nome')}</span><input data-autofocus value={branchName} onChange={e=>setBranchName(e.target.value.replace(/\s/g,'-'))} onFocus={e=>e.currentTarget.select()} spellCheck={false} autoComplete="off"/></label>
+        {upstream&&<p className="note"><Cloud size={13}/><span>{tx('Só muda aqui. No remoto ela continua <b>{upstream}</b>, e o Push dela segue indo para lá.',{upstream})}</span></p>}
+        <pre className="cmd">git branch -m {renameFrom} {name||`<${t('nome')}>`}</pre>
+        <div className="modal-actions"><button type="button" className="btn ghost" onClick={()=>setDialog(null)} disabled={!!busy}>{t('Cancelar')}</button><button className="btn primary" type="submit" disabled={!!busy||!name||name===renameFrom}>{busy==='branch-rename'?t('Renomeando…'):t('Renomear')}</button></div></form>;})()}
       {dialog==='help'&&<><h2 id="dialog-title"><CircleHelp size={17}/>{t('Como usar')}</h2><div className="help">
         <p>{tx('<b>Grafo:</b> cada coluna é uma linha de desenvolvimento. A branch atual fica na primeira coluna, com traço mais grosso e rótulo destacado com {check}. {local} = local, {remote} = remota.',{check:<Check size={11}/>,local:<Laptop size={11}/>,remote:<Cloud size={11}/>})}</p>
         <p>{tx('<b>WIP:</b> linha no topo com seus arquivos ainda não commitados. No painel <b>Alterações</b>, marque a bolinha de cada arquivo para incluí-lo no próximo commit (stage), escreva o resumo e clique em <b>Commit</b> (ou <kbd>Ctrl</kbd>+<kbd>Enter</kbd>).')}</p>
@@ -873,8 +1005,9 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
         <p>{tx('<b>Fast-forward:</b> se a branch de destino só está atrás, na mesma linha, o merge apenas a avança, sem checkout e sem precisar de WIP limpo. Branches locais atrás do remoto mostram {behind}N na lateral, e o botão {ff} as atualiza sem trocar de branch.',{behind:<ArrowDown size={11}/>,ff:<FastForward size={11}/>})}</p>
         <p>{tx('<b>Merge:</b> mostra antes quais arquivos terão conflito. Se houver, cada arquivo aparece em "Conflitos" e o aviso vermelho fica no topo até alguém resolver: escolha trecho a trecho a sua versão, a recebida ou as duas, ou edite no editor e marque como resolvido. Depois clique em <b>Concluir merge</b> — ou <b>Abortar</b> para voltar ao estado anterior.')}</p>
         <p>{tx('<b>Botão direito</b> numa branch, tag ou commit abre o menu: criar tag (já sugere o próximo número), push de tag e apagar branch ou tag, local ou no remoto.')}</p>
+        <p>{tx('<b>Ferramentas avançadas:</b> com o botão direito numa branch, as ações aparecem em relação à branch atual: <b>merge</b>, <b>rebase</b> e <b>fast-forward</b>. Num commit (ou na ponta de uma branch): <b>cherry-pick</b> para a branch atual, <b>revert</b>, <b>reset</b> (soft, mixed ou hard) e checkout. Também dá para renomear a branch e fazer push de uma branch que não é a atual. Se parar em conflito, resolva no painel e clique em <b>Continuar</b>/<b>Concluir</b>, ou pule o commit ou aborte. Logo depois de cherry-pick, revert, reset ou rebase, o aviso oferece <b>Desfazer</b>.')}</p>
         <p>{tx('<b>Stash:</b> <b>Stash</b> (na barra de ações acima do grafo ou no painel de alterações) guarda as alterações e limpa o WIP. Os stashes ficam na lateral: clique num deles para ver os arquivos e as opções (<b>Pop</b>, <b>Aplicar</b>, <b>Branch</b>, <b>Apagar</b>). <b>Pop</b>, ao lado do Stash, traz de volta o mais recente. Se der conflito, o stash continua guardado.')}</p>
-        <p>{tx('<b>Pull / Push / Fetch:</b> usam a autenticação Git já configurada. Com o GitHub ou o GitLab conectado no GitBriar, remotos <code>https://</code> desses servidores usam essa conta. Nunca há force push.')}</p>
+        <p>{tx('<b>Pull / Push / Fetch:</b> usam a autenticação Git já configurada. Com o GitHub ou o GitLab conectado no GitBriar, remotos <code>https://</code> desses servidores usam essa conta. O push forçado só acontece quando você pede, com <code>--force-with-lease</code>: se alguém enviou commits depois do seu último fetch, ele é recusado.')}</p>
         <p>{tx('<b>Publicar:</b> num repositório que só existe neste computador (sem remoto), o <b>Push</b> abre a publicação no GitHub ou no GitLab: escolha a conta (ou organização, ou grupo), o nome e a visibilidade — ou peça para a IA local preencher — e o GitBriar cria o projeto, liga como <code>origin</code> e envia a branch.')}</p>
         <p>{tx('<b>Clonar:</b> no <b>+</b> da barra de abas (<kbd>Ctrl</kbd>+<kbd>T</kbd>), escolha <b>Clonar</b>. Cole a URL, ou entre com o GitHub ou o GitLab e escolha na lista. O clone abre numa aba nova.')}</p>
         <p>{tx('<b>CI/CD:</b> o painel da lateral acompanha o GitHub Actions ou o GitLab CI do remoto e os deploys da Vercel ligados ao repositório (conecte as contas em <b>Configurações → Contas e remoto</b>). Depois de um push, o GitBriar espera a execução começar e avisa quando ela termina.')}</p>
@@ -898,7 +1031,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
       radar.dismissNotice();
     }}/>}
     {toast&&!undo&&<div className="toast" role="status"><Check size={15}/>{toast}</div>}
-    {undo&&<div className="toast undo-toast" role="status">{undo.kind==='drop'?<Archive size={15}/>:<Trash2 size={15}/>}{undo.text}<button className="btn ghost sm" disabled={!!busy} onClick={undoDiscard}><Undo2 size={13}/>{t('Desfazer')}</button><button aria-label={t('Dispensar')} onClick={()=>setUndo(null)}><X size={13}/></button></div>}
+    {undo&&<div className="toast undo-toast" role="status">{undo.kind==='move'?<RotateCcw size={15}/>:undo.kind==='drop'?<Archive size={15}/>:<Trash2 size={15}/>}{undo.text}<button className="btn ghost sm" disabled={!!busy} onClick={undoDiscard}><Undo2 size={13}/>{t('Desfazer')}</button><button aria-label={t('Dispensar')} onClick={()=>setUndo(null)}><X size={13}/></button></div>}
   </div>;
 }
 

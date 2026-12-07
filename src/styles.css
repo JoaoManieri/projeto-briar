@@ -350,6 +350,7 @@ select option:disabled{color:var(--dim)}
 .merge-box{margin:6px 0 2px;padding:12px 14px;border-radius:13px;background:rgba(255,214,10,.07);box-shadow:inset 0 0 0 1px rgba(255,214,10,.25)}
 .merge-box p{margin:4px 0 8px;font-size:12.5px}
 .merge-box-title{display:flex;align-items:center;gap:6px;font-weight:600;color:var(--warn-text)}
+.merge-box-actions{display:flex;gap:6px;flex-wrap:wrap}
 .commit-box{display:flex;flex-direction:column;gap:10px;padding:12px;border-top:1px solid rgba(255,255,255,.07);background:rgba(0,0,0,.12)}
 .commit-card{display:flex;flex-direction:column;border-radius:14px;background:rgba(0,0,0,.28);border:1px solid var(--line-2);transition:border-color .15s}
 .commit-card:focus-within{border-color:rgba(91,214,176,.5)}
@@ -409,6 +410,8 @@ select option:disabled{color:var(--dim)}
 .field input:focus,.field select:focus,.connect-form input:focus{border-color:rgba(91,214,176,.6)}
 .radio,.check{display:flex;align-items:center;gap:8px;padding:5px 0;font-size:13px;cursor:pointer}
 .radio input,.check input{accent-color:var(--accent)}
+.check.force-check{align-items:flex-start;margin:2px 0 10px;padding:9px 11px;border-radius:10px;background:rgba(255,69,58,.07);box-shadow:inset 0 0 0 1px rgba(255,105,97,.3)}
+.check.force-check input{margin-top:2px;accent-color:var(--danger-strong)}
 .merge-flow{display:flex;align-items:center;gap:8px;margin:4px 0 12px}
 .merge-flow .ref-pill{max-width:220px}
 .preview{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:12px;padding:11px 13px}
@@ -421,6 +424,8 @@ select option:disabled{color:var(--dim)}
 .inline-error{display:flex;align-items:flex-start;gap:8px;margin-top:12px;padding:9px 12px;border-radius:12px;background:rgba(255,105,97,.1);box-shadow:inset 0 0 0 1px rgba(255,105,97,.35);color:#FFB0A9;font-size:12.5px;white-space:pre-wrap}
 .inline-error button{margin-left:auto;color:inherit}
 .note{display:flex;align-items:center;gap:6px;margin:0 0 8px;font-size:12.5px;color:#EFDDAE}
+.note.warn-note{align-items:flex-start;padding:9px 11px;border-radius:10px;background:rgba(255,214,10,.08);box-shadow:inset 0 0 0 1px rgba(255,214,10,.28)}
+.note.warn-note svg{flex:none;margin-top:2px;color:var(--warn)}
 .danger-title svg{color:var(--danger)}
 .tag-hint{margin:-4px 0 10px}
 .audit{display:flex;flex-direction:column;gap:10px}
@@ -450,6 +455,15 @@ select option:disabled{color:var(--dim)}
 .ctx-item.danger:hover:not(:disabled){background:rgba(255,69,58,.14)}
 .ctx-item:disabled{opacity:.4;cursor:default}
 .ctx-sep{height:1px;flex:none;background:var(--line-2);margin:4px 4px}
+.ctx-label{flex:1;min-width:0}
+.ctx-hint{flex:none;margin-left:16px;font:500 11px var(--mono);color:var(--muted-2)}
+.ctx-item .ctx-chev{flex:none;margin-left:6px;margin-right:-4px;color:var(--muted-2)}
+.ctx-item.open{background:var(--hover-2)}
+.ctx-item b{font-weight:600}
+/* Nome de branch ou commit dentro do item, na cor da raia dele no grafo. */
+.ctx-ref{display:inline-block;max-width:170px;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom;font-weight:600;color:color-mix(in srgb,var(--lane) 62%,#fff)}
+.ctx-item.danger .ctx-ref{color:inherit}
+.ctx-sub{min-width:min(260px,calc(100vw - 16px));z-index:1}
 
 /* tela inicial, carregamento e primeiro uso */
 .welcome{min-height:100%;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;padding:20px}
