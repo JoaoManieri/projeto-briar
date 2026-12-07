@@ -25,6 +25,10 @@ export function unseenReleases(seen:string,list:Release[]=CHANGELOG){
 }
 
 export const CHANGELOG:Release[]=[
+  {version:'1.0.18',date:'2026-12-07',items:[
+    msg("No Linux (AppImage e .deb), dá para testar as novidades antes: ligue <b>Receber versões beta</b> em Configurações → Novidades. As versões estáveis continuam chegando normalmente."),
+    msg("Botões <b>Criar token no GitLab</b> e <b>Criar token na Vercel</b> nas Configurações, com <b>Copiar link</b> para quando o navegador não abre."),
+  ]},
   {version:'1.0.15',date:'2026-12-06',items:[
     msg("<b>GitLab</b> integrado: conecte pelo GitLab CLI ou com um token, no gitlab.com ou num servidor próprio, e clone, faça fetch, pull e push sem digitar senha."),
     msg("O painel de <b>CI/CD</b> acompanha também os pipelines do GitLab CI e os deploys da <b>Vercel</b> de cada commit, com aviso ao terminar e as linhas do log quando o build falha."),
