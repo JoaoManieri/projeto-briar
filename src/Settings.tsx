@@ -116,7 +116,8 @@ function ConfigEditor({entries,onSet,onUnset}:{entries:Entry[]|null;onSet:(key:s
 // As preferências da interface valem na hora para todas as abas; as do Git são gravadas pelo próprio Git.
 // version: a do app instalado (undefined no modo navegador), para marcar a versão em uso nas Novidades.
 // onSection: avisa a seção aberta (o botão de Novidades da barra superior fica marcado quando é 'news').
-export function SettingsScreen({prefs,onPrefs,repo,version,initial,onClose,onSection}:{prefs:Prefs;onPrefs:(patch:Partial<Prefs>)=>void;repo:{root:string;name:string}|null;version?:string;initial?:string;onClose:()=>void;onSection?:(section:string)=>void}){
+// betaAvailable: AppImage ou .deb, os pacotes que recebem as versões beta (o atualizador avisa).
+export function SettingsScreen({prefs,onPrefs,repo,version,betaAvailable,initial,onClose,onSection}:{prefs:Prefs;onPrefs:(patch:Partial<Prefs>)=>void|Promise<void>;repo:{root:string;name:string}|null;version?:string;betaAvailable?:boolean;initial?:string;onClose:()=>void;onSection?:(section:string)=>void}){
   const [section,setSection]=useState<Section>(SECTIONS.some(([id])=>id===initial)?initial as Section:'graph');
   useEffect(()=>{onSection?.(section);},[section,onSection]);
   const [global,setGlobal]=useState<Entry[]|null>(null);
@@ -275,6 +276,9 @@ export function SettingsScreen({prefs,onPrefs,repo,version,initial,onClose,onSec
   const news=<>
     <h2>{t('Novidades')}</h2>
     <p className="set-lead">{t('O que mudou em cada versão do GitBriar, da mais nova para a mais antiga.')}{version&&<> {t('Você está usando o GitBriar {version}.',{version})}</>}</p>
+    {betaAvailable&&<Row title={t('Receber versões beta')} desc={t('Builds de teste da branch beta, com correções e melhorias antes da versão estável. Só para Linux (AppImage e .deb). Quando sai uma estável mais nova, ela chega normalmente.')}>
+      <Switch label={t('Receber versões beta')} on={prefs.betaUpdates} onChange={v=>void Promise.resolve(onPrefs({betaUpdates:v})).then(()=>{if(v)void window.briar?.update?.check();})}/>
+    </Row>}
     <div className="changelog">{CHANGELOG.map(r=><section key={r.version} className={`cl-release ${r.version===version?'current':''}`} aria-labelledby={`cl-${r.version}`}>
       <div className="cl-head"><h3 id={`cl-${r.version}`}>{r.version}</h3>{r.version===version&&<span className="cl-badge">{t('esta versão')}</span>}<time dateTime={r.date}>{day(r.date)}</time></div>
       <ul>{r.items.map(item=><li key={item}>{tx(item)}</li>)}</ul>

@@ -426,5 +426,7 @@
   "Nova versão disponível": ["New version available", "Nueva versión disponible"],
   "O GitBriar <b>{version}</b> já está na Microsoft Store. Você está usando a {current}.": ["GitBriar <b>{version}</b> is now in the Microsoft Store. You are using {current}.", "GitBriar <b>{version}</b> ya está en Microsoft Store. Estás usando la {current}."],
   "A Store costuma atualizar sozinha, mas pode demorar. Na página do GitBriar dá para atualizar agora.": ["The Store usually updates on its own, but it can take a while. You can update now from the GitBriar page.", "La Store suele actualizar sola, pero puede tardar. Desde la página de GitBriar puedes actualizar ahora."],
-  "Abrir na Microsoft Store": ["Open in the Microsoft Store", "Abrir en Microsoft Store"]
+  "Abrir na Microsoft Store": ["Open in the Microsoft Store", "Abrir en Microsoft Store"],
+  "Receber versões beta": ["Get beta versions", "Recibir versiones beta"],
+  "Builds de teste da branch beta, com correções e melhorias antes da versão estável. Só para Linux (AppImage e .deb). Quando sai uma estável mais nova, ela chega normalmente.": ["Test builds from the beta branch, with fixes and improvements before the stable version. Linux only (AppImage and .deb). When a newer stable version comes out, you get it as usual.", "Builds de prueba de la rama beta, con correcciones y mejoras antes de la versión estable. Solo para Linux (AppImage y .deb). Cuando sale una versión estable más nueva, llega normalmente."]
 }

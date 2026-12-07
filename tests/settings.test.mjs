@@ -41,6 +41,8 @@ test('preferências: padrão, mescla campo a campo e ignora o que é inválido',
  assert.equal(q.storeUpdateSeen,'');assert.equal(cleanPrefs({storeUpdateSeen:'1.0.10'},q).storeUpdateSeen,'1.0.10');
  assert.equal(cleanPrefs({storeUpdateSeen:'1.0'},q).storeUpdateSeen,'');assert.equal(cleanPrefs({},{...q,storeUpdateSeen:'1.0.9'}).storeUpdateSeen,'1.0.9');
  const {storeUpdateSeen:___,...noStore}=PREFS_DEFAULT;assert.equal(cleanPrefs({},noStore).storeUpdateSeen,'');
+ assert.equal(q.betaUpdates,false);assert.equal(cleanPrefs({betaUpdates:true},q).betaUpdates,true);assert.equal(cleanPrefs({betaUpdates:'sim'},q).betaUpdates,false);
+ const {betaUpdates:____,...noBeta}=PREFS_DEFAULT;assert.equal(cleanPrefs({},noBeta).betaUpdates,false);
 });
 
 test('git config global: lista vazia sem arquivo, grava, edita, apaga e recusa chave inválida',async()=>{

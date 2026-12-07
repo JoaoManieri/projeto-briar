@@ -8,8 +8,9 @@
 // actionsBar: barra flutuante do GitHub Actions sobre o grafo.
 // settingsSeen: a pessoa já abriu (ou dispensou) o aviso da tela de Configurações; até lá a engrenagem fica destacada.
 // changelogSeen: última versão das Novidades que a pessoa viu ('' = nenhuma); as mais novas destacam o botão de Novidades.
+// betaUpdates: no AppImage e no .deb, o atualizador também segue as pré-releases da branch beta.
 // storeUpdateSeen: na versão da Microsoft Store, a última versão nova cujo aviso a pessoa já viu ('' = nenhuma).
-export const PREFS_DEFAULT=Object.freeze({columns:Object.freeze({refs:true,author:true,date:true,sha:true,actions:true}),avatars:'initials',dates:'absolute',dimOffBranch:true,actionsBar:true,autoFetch:3,lang:'auto',settingsSeen:false,changelogSeen:'',storeUpdateSeen:''});
+export const PREFS_DEFAULT=Object.freeze({columns:Object.freeze({refs:true,author:true,date:true,sha:true,actions:true}),avatars:'initials',dates:'absolute',dimOffBranch:true,actionsBar:true,autoFetch:3,lang:'auto',settingsSeen:false,changelogSeen:'',storeUpdateSeen:'',betaUpdates:false});
 export const AUTO_FETCH_CHOICES=[0,3,10,30];
 
 const version=v=>v===''||typeof v==='string'&&/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(v);
@@ -29,6 +30,7 @@ export function cleanPrefs(input,base=PREFS_DEFAULT){
   lang:['auto','pt','en','es'].includes(p.lang)?p.lang:base.lang,
  settingsSeen:typeof p.settingsSeen==='boolean'?p.settingsSeen:base.settingsSeen,
  changelogSeen:version(p.changelogSeen)?p.changelogSeen:base.changelogSeen??PREFS_DEFAULT.changelogSeen,
+ betaUpdates:typeof p.betaUpdates==='boolean'?p.betaUpdates:base.betaUpdates??PREFS_DEFAULT.betaUpdates,
  storeUpdateSeen:version(p.storeUpdateSeen)?p.storeUpdateSeen:base.storeUpdateSeen??PREFS_DEFAULT.storeUpdateSeen,
  };
 }

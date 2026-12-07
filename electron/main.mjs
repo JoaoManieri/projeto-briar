@@ -3,7 +3,7 @@
 import {app,BrowserWindow,dialog,ipcMain,safeStorage,shell} from 'electron';
 import net from 'node:net';
 import path from 'node:path';
-import {writeFileSync} from 'node:fs';
+import {readFileSync,writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {createApp} from '../server/index.mjs';
 import {setupUpdates} from './updater.mjs';
@@ -33,10 +33,11 @@ const secrets={
 let win=null;
 async function start(){
   const port=await freePort(4317);
+  const configPath=path.join(app.getPath('userData'),'settings.json');
   const {server}=await createApp({
     port,
     repoPath:process.env.BRIAR_REPO||undefined,
-    configPath:path.join(app.getPath('userData'),'settings.json'),
+    configPath,
     distPath:path.join(root,'dist'),
     secrets,
     fileManager:async(target,{select})=>{
@@ -60,7 +61,9 @@ async function start(){
   // Links externos vão para o navegador; a janela só navega dentro do Briar.
   win.webContents.setWindowOpenHandler(({url})=>{if(/^https?:\/\//.test(url)&&!url.startsWith(home))shell.openExternal(url);return {action:'deny'};});
   win.webContents.on('will-navigate',(e,url)=>{if(!url.startsWith(home))e.preventDefault();});
-  if(!screenshot)setupUpdates(()=>win);
+  // "Receber versões beta" fica nas preferências (settings.json); o atualizador lê a cada busca.
+  const beta=()=>{try{return JSON.parse(readFileSync(configPath,'utf8')).prefs?.betaUpdates===true;}catch{return false;}};
+  if(!screenshot)setupUpdates(()=>win,{beta});
   await win.loadURL(home);
   if(screenshot)await devScreenshot();
 }

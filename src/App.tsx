@@ -47,7 +47,7 @@ type Label={key:string;text:string;local?:string;remote?:string;tag?:boolean;cur
 type Preview={branch:string;current:string|null;into:string;needsCheckout:boolean;intoRemote:boolean;incoming:number;fastForward:boolean;inPlace?:boolean;hasConflicts?:boolean;conflicts:string[]};
 type Segment={type:'text';lines:string[]}|{type:'conflict';ours:string[];theirs:string[]};
 type Pick='ours'|'theirs'|'both'|'both-rev';
-type Update={current:string;kind:string;auto:boolean;status:'disabled'|'idle'|'checking'|'none'|'available'|'downloading'|'ready'|'installing'|'error';version?:string;percent?:number;error?:string;detail?:string;checkedAt?:number};
+type Update={current:string;kind:string;auto:boolean;betaAvailable?:boolean;status:'disabled'|'idle'|'checking'|'none'|'available'|'downloading'|'ready'|'installing'|'error';version?:string;percent?:number;error?:string;detail?:string;checkedAt?:number};
 // Erro do atualizador para mostrar: o texto vem do Electron em português (t() traduz pelo dicionário
 // comum; o que vem de fora, como erros de rede, fica como veio) e detail ("HTTP 403") não se traduz.
 const updateError=(u:{error?:string;detail?:string})=>t(u.error||'')+(u.detail?` (${u.detail})`:'');
@@ -1096,7 +1096,7 @@ export default function App(){
       {error&&<div className="inline-error" role="alert">{error}<button aria-label={t('Dispensar')} onClick={()=>setError('')}><X size={13}/></button></div>}
       <p className="welcome-note"><LockKeyhole size={13}/>{t('Servidor local em 127.0.0.1. Nada é enviado para hospedagem.')}{ws.tabs.length>0&&<> · {tx('<kbd>Esc</kbd> volta para a aba')}</>}<span className="grow"/><button className="linkish setup-link" disabled={cloning} onClick={openSetup} title={cloning?t('Espere o clone terminar.'):t('Instalar o Git, conectar o GitHub, nome e e-mail dos commits')}><Settings2 size={12}/>{t('Configurar Git e GitHub')}</button></p>
     </div></div>}
-    {settings&&<SettingsScreen key={`${settingsSection||'settings'}-${settingsOpenId}`} initial={settingsSection} prefs={prefs} onPrefs={changePrefs} repo={ws.tabs.find(t=>t.root===ws.active)||null} version={update?.current} onClose={()=>setSettings(false)} onSection={setShownSection}/>}
+    {settings&&<SettingsScreen key={`${settingsSection||'settings'}-${settingsOpenId}`} initial={settingsSection} prefs={prefs} onPrefs={changePrefs} repo={ws.tabs.find(t=>t.root===ws.active)||null} version={update?.current} betaAvailable={!!update?.betaAvailable} onClose={()=>setSettings(false)} onSection={setShownSection}/>}
     {(!showHome||settings)&&error&&<div className="error-toast" role="alert"><CircleAlert size={15}/><span>{error}</span><button aria-label={t('Dispensar erro')} onClick={()=>setError('')}><X size={14}/></button></div>}
     {tabMenu&&<ContextMenu menu={tabMenu} onClose={()=>setTabMenu(null)}/>}
     {storeNotice&&createPortal(<div className="backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)seeStoreNotice(false);}}><div className="modal store-update" role="dialog" aria-modal="true" aria-labelledby="store-update-title">

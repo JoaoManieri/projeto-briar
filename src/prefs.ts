@@ -10,6 +10,7 @@ export type Prefs={
   lang:'auto'|Lang;
   settingsSeen:boolean; // já abriu ou dispensou o aviso das Configurações
   changelogSeen:string; // última versão das Novidades já vista ('' = nenhuma)
+  betaUpdates:boolean; // AppImage e .deb: receber também as versões beta (só Linux)
   storeUpdateSeen:string; // Microsoft Store: última versão nova cujo aviso já foi visto ('' = nenhuma)
 };
-export const PREFS_DEFAULT:Prefs={columns:{refs:true,author:true,date:true,sha:true,actions:true},avatars:'initials',dates:'absolute',dimOffBranch:true,actionsBar:true,autoFetch:3,lang:'auto',settingsSeen:false,changelogSeen:'',storeUpdateSeen:''};
+export const PREFS_DEFAULT:Prefs={columns:{refs:true,author:true,date:true,sha:true,actions:true},avatars:'initials',dates:'absolute',dimOffBranch:true,actionsBar:true,autoFetch:3,lang:'auto',settingsSeen:false,changelogSeen:'',storeUpdateSeen:'',betaUpdates:false};

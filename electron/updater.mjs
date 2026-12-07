@@ -29,10 +29,13 @@ function installKind(){
   return 'manual';
 }
 
-export function setupUpdates(getWindow){
+// beta(): se a pessoa ligou "Receber versões beta" (lido do settings.json a cada busca). Só vale no AppImage
+// e no .deb, os únicos pacotes que a branch beta gera; no Windows uma pré-release não teria o que baixar.
+export function setupUpdates(getWindow,{beta=()=>false}={}){
   const kind=installKind();
   const auto=['nsis','appimage','deb'].includes(kind);
-  let state={current:app.getVersion(),kind,auto,status:kind==='dev'?'disabled':'idle'};
+  const betaKind=kind==='appimage'||kind==='deb';
+  let state={current:app.getVersion(),kind,auto,betaAvailable:betaKind,status:kind==='dev'?'disabled':'idle'};
   let busy=false;
   const set=patch=>{state={...state,...patch};getWindow()?.webContents.send('briar:update',state);};
   // error vai para a interface, que não está neste processo e mostra com t(error): texto fixo do Briar
@@ -57,7 +60,13 @@ export function setupUpdates(getWindow){
     if(kind==='dev'||busy||state.status==='downloading'||state.status==='ready')return state;
     busy=true;
     try{
-      if(auto){await autoUpdater.checkForUpdates();}
+      if(auto){
+        // Sem beta, só a "Latest" do GitHub (nunca uma pré-release). Com beta, a mais nova entre as betas e
+        // as estáveis: a estável que sai depois da beta também chega, e o canal continua ligado.
+        autoUpdater.allowPrerelease=betaKind&&beta();
+        autoUpdater.allowDowngrade=false;
+        await autoUpdater.checkForUpdates();
+      }
       else if(kind==='store'){
         set({status:'checking',error:undefined,detail:undefined});
         const res=await net.fetch(storeCatalogUrl(),{headers:{Accept:'application/json'}});
