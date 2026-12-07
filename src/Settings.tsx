@@ -1,5 +1,5 @@
 import {lazy,Suspense,useEffect,useState,type ReactNode} from 'react';
-import {Check,CircleAlert,Cpu,FileCog,GitGraph,Languages,LoaderCircle,Lock,LogOut,Pencil,Plus,Search,Settings,Sparkles,Trash2,UserRound,X} from 'lucide-react';
+import {Check,ChevronDown,ChevronUp,CircleAlert,Cpu,FileCog,GitGraph,GripVertical,Languages,LoaderCircle,Lock,LogOut,PanelTop,Pencil,Plus,RotateCcw,Search,Settings,Sparkles,Trash2,UserRound,X} from 'lucide-react';
 const LocalAISection=lazy(()=>import('./LocalAISettings').then(m=>({default:m.LocalAISection})));
 import {api} from './api';
 import {GitHubConnect,GitHubMark,sourceLabel,type GitHubStatus} from './GitHub';
@@ -7,15 +7,17 @@ import {AccountRow,GitLabConnect,GitLabMark,VercelConnect,VercelMark,gitlabSourc
 import type {Prefs} from './prefs';
 import {LANGS,dateFormat,detectLang,msg,t,tx} from './i18n';
 import {CHANGELOG} from './changelog';
+import type {Tab} from './TabBar';
 
 type Entry={key:string;value:string;multi:boolean};
 type Scope='global'|'local';
-type Section='graph'|'identity'|'remote'|'git'|'ai'|'language'|'news';
+type Section='graph'|'tabs'|'identity'|'remote'|'git'|'ai'|'language'|'news';
 type Identity={name:string;email:string};
 type Suggest={name:string|null;emails:{email:string;noreply?:boolean;primary?:boolean}[]};
 
 const SECTIONS:[Section,string,ReactNode][]=[
   ['graph',msg('Grafo'),<GitGraph size={15}/>],
+  ['tabs',msg('Barra de projetos'),<PanelTop size={15}/>],
   ['identity',msg('Nome e e-mail'),<UserRound size={15}/>],
   ['remote',msg('Contas e remoto'),<GitHubMark size={14}/>],
   ['git','Git',<FileCog size={15}/>],
@@ -112,12 +114,33 @@ function ConfigEditor({entries,onSet,onUnset}:{entries:Entry[]|null;onSet:(key:s
   </div>;
 }
 
+// Uma aba na lista de ordem e nomes da Barra de projetos: arrastar pela alça (ou pelas setas) muda a ordem; o
+// campo muda o nome mostrado na aba (Enter ou sair do campo grava; vazio volta ao nome da pasta).
+function TabOrderRow({tab,first,last,dragged,onMove,onRename,onDragStart,onDragEnd,onDragOver}:{tab:Tab;first:boolean;last:boolean;dragged:boolean;onMove:(step:number)=>void;onRename:(label:string)=>void;onDragStart:()=>void;onDragEnd:()=>void;onDragOver:()=>void}){
+  const [value,setValue]=useState(tab.label||tab.name);
+  useEffect(()=>{setValue(tab.label||tab.name);},[tab.label,tab.name]);
+  const save=()=>{const v=value.trim();if(v!==(tab.label||tab.name))onRename(v===tab.name?'':v);else if(!v)setValue(tab.label||tab.name);};
+  return <div role="listitem" className={`set-row tab-order-row ${dragged?'dragging':''}`} draggable
+    onDragStart={e=>{if((e.target as HTMLElement).closest('input')){e.preventDefault();return;}e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',tab.root);onDragStart();}}
+    onDragEnd={onDragEnd} onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect='move';onDragOver();}} onDrop={e=>e.preventDefault()}>
+    <GripVertical size={15} className="tab-order-grip" aria-hidden="true"/>
+    <label className="tab-order-name"><input value={value} maxLength={60} spellCheck={false} placeholder={tab.name} aria-label={t('Nome da aba de {path}',{path:tab.root})}
+      onChange={e=>setValue(e.target.value)} onBlur={save} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();save();}else if(e.key==='Escape'&&value!==(tab.label||tab.name)){e.preventDefault();e.stopPropagation();setValue(tab.label||tab.name);}}}/>
+      <span title={tab.root}>{tab.root}</span></label>
+    <div className="tab-order-actions">
+      {tab.label&&<button type="button" className="icon-btn" title={t('Voltar ao nome da pasta ({name})',{name:tab.name})} aria-label={t('Voltar ao nome da pasta ({name})',{name:tab.name})} onClick={()=>onRename('')}><RotateCcw size={14}/></button>}
+      <button type="button" className="icon-btn" disabled={first} title={t('Mover para a esquerda')} aria-label={t('Mover {name} para a esquerda',{name:tab.label||tab.name})} onClick={()=>onMove(-1)}><ChevronUp size={15}/></button>
+      <button type="button" className="icon-btn" disabled={last} title={t('Mover para a direita')} aria-label={t('Mover {name} para a direita',{name:tab.label||tab.name})} onClick={()=>onMove(1)}><ChevronDown size={15}/></button>
+    </div>
+  </div>;
+}
+
 // Tela de configurações: aberta pela engrenagem da barra superior (ou Ctrl+,) e fechada com Esc.
 // As preferências da interface valem na hora para todas as abas; as do Git são gravadas pelo próprio Git.
 // version: a do app instalado (undefined no modo navegador), para marcar a versão em uso nas Novidades.
 // onSection: avisa a seção aberta (o botão de Novidades da barra superior fica marcado quando é 'news').
 // betaAvailable: AppImage ou .deb, os pacotes que recebem as versões beta (o atualizador avisa).
-export function SettingsScreen({prefs,onPrefs,repo,version,betaAvailable,initial,onClose,onSection}:{prefs:Prefs;onPrefs:(patch:Partial<Prefs>)=>void|Promise<void>;repo:{root:string;name:string}|null;version?:string;betaAvailable?:boolean;initial?:string;onClose:()=>void;onSection?:(section:string)=>void}){
+export function SettingsScreen({prefs,onPrefs,repo,tabs=[],onMoveTab,onRenameTab,version,betaAvailable,initial,onClose,onSection}:{prefs:Prefs;onPrefs:(patch:Partial<Prefs>)=>void|Promise<void>;repo:{root:string;name:string}|null;tabs?:Tab[];onMoveTab?:(root:string,step:number)=>void;onRenameTab?:(root:string,label:string)=>void;version?:string;betaAvailable?:boolean;initial?:string;onClose:()=>void;onSection?:(section:string)=>void}){
   const [section,setSection]=useState<Section>(SECTIONS.some(([id])=>id===initial)?initial as Section:'graph');
   useEffect(()=>{onSection?.(section);},[section,onSection]);
   const [global,setGlobal]=useState<Entry[]|null>(null);
@@ -130,6 +153,7 @@ export function SettingsScreen({prefs,onPrefs,repo,version,betaAvailable,initial
   const [advanced,setAdvanced]=useState<Scope>('global');
   const [error,setError]=useState('');
   const [toast,setToast]=useState('');
+  const [draggedTab,setDraggedTab]=useState<string|null>(null);
   const root=repo?.root;
 
   useEffect(()=>{
@@ -183,6 +207,39 @@ export function SettingsScreen({prefs,onPrefs,repo,version,betaAvailable,initial
         <Switch label={t('Barra de CI/CD')} on={prefs.actionsBar} onChange={v=>onPrefs({actionsBar:v})}/>
       </Row>
     </div>
+  </>;
+
+  const bar=prefs.tabBar,setBar=(patch:Partial<Prefs['tabBar']>)=>onPrefs({tabBar:{...bar,...patch}});
+  const onlyName=!bar.branch&&!bar.changes&&!bar.status;
+  const tabBar=<>
+    <h2>{t('Barra de projetos')}</h2>
+    <p className="set-lead">{t('As abas dos repositórios abertos, no alto da janela.')}</p>
+    <h3>{t('O que cada aba mostra')}</h3>
+    <div className="set-group">
+      <Row title={t('Exibição')} desc={onlyName?t('Cada aba mostra só o nome do projeto.'):t('O nome do projeto e os detalhes ligados abaixo.')}>
+        <Seg label={t('Exibição')} value={onlyName?'name':'details'} options={[['name',t('Só o nome')],['details',t('Nome e detalhes')]]} onChange={v=>setBar(v==='name'?{branch:false,changes:false,status:false}:{branch:true,changes:true,status:true})}/>
+      </Row>
+      <Row title={t('Branch atual')} desc={t('O nome da branch ao lado do nome do projeto.')}>
+        <Switch label={t('Branch atual')} on={bar.branch} onChange={v=>setBar({branch:v})}/>
+      </Row>
+      <Row title={t('Alterações não commitadas')} desc={t('Um ponto amarelo quando há arquivos alterados que ainda não foram commitados.')}>
+        <Switch label={t('Alterações não commitadas')} on={bar.changes} onChange={v=>setBar({changes:v})}/>
+      </Row>
+      <Row title={t('Operação em andamento e conflito')} desc={t('Um ícone girando durante pull, push e outras operações, e um alerta quando há conflito de merge.')}>
+        <Switch label={t('Operação em andamento e conflito')} on={bar.status} onChange={v=>setBar({status:v})}/>
+      </Row>
+      <Row title={t('Botão de fechar')} desc={t('O X de cada aba. O botão do meio do mouse fecha a aba de qualquer jeito.')}>
+        <Seg label={t('Botão de fechar')} value={bar.close} options={[['hover',t('Ao passar o mouse')],['always',t('Sempre')]]} onChange={v=>setBar({close:v})}/>
+      </Row>
+    </div>
+    <h3>{t('Ordem e nomes')}</h3>
+    <p className="set-note block">{tx('Arraste as abas para os lados na própria barra, ou mude a ordem aqui. O nome vale só no GitBriar: a pasta continua com o nome dela. <kbd>Ctrl+Shift+PageUp</kbd> e <kbd>Ctrl+Shift+PageDown</kbd> movem a aba aberta.')}</p>
+    {tabs.length?<div className="set-group tab-order" role="list" aria-label={t('Ordem das abas')}>
+      {tabs.map((tab,i)=><TabOrderRow key={tab.root} tab={tab} first={i===0} last={i===tabs.length-1} dragged={draggedTab===tab.root}
+        onMove={step=>onMoveTab?.(tab.root,step)} onRename={label=>onRenameTab?.(tab.root,label)}
+        onDragStart={()=>setDraggedTab(tab.root)} onDragEnd={()=>setDraggedTab(null)}
+        onDragOver={()=>{if(!draggedTab||draggedTab===tab.root)return;const order=tabs.map(x=>x.root),from=order.indexOf(draggedTab);onMoveTab?.(draggedTab,i-from);}}/>)}
+    </div>:<p className="set-note">{t('Nenhum repositório aberto.')}</p>}
   </>;
 
   const identity=<>
@@ -293,7 +350,7 @@ export function SettingsScreen({prefs,onPrefs,repo,version,betaAvailable,initial
       </nav>
       <div className="settings-main">
         <button className="icon-btn settings-close" aria-label={t('Fechar configurações')} title={t('Fechar (Esc)')} onClick={onClose}><X size={16}/></button>
-        {section==='graph'?graph:section==='identity'?identity:section==='remote'?remote:section==='git'?git:section==='ai'?<Suspense fallback={<p className="set-note"><LoaderCircle size={12} className="spinning"/> {t('Carregando…')}</p>}><LocalAISection repo={repo}/></Suspense>:section==='news'?news:language}
+        {section==='graph'?graph:section==='tabs'?tabBar:section==='identity'?identity:section==='remote'?remote:section==='git'?git:section==='ai'?<Suspense fallback={<p className="set-note"><LoaderCircle size={12} className="spinning"/> {t('Carregando…')}</p>}><LocalAISection repo={repo}/></Suspense>:section==='news'?news:language}
       </div>
     </section>
     {error&&<div className="error-toast" role="alert"><CircleAlert size={15}/><span>{error}</span><button aria-label={t('Dispensar erro')} onClick={()=>setError('')}><X size={14}/></button></div>}

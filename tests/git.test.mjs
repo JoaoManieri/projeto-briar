@@ -46,6 +46,40 @@ test('abas: vários repositórios abertos ao mesmo tempo, cada pedido no seu, li
   assert.equal((await fetch(base+'/api/state',{headers:h(rb)})).status,404);
  }finally{await new Promise(r=>app.server.close(r));}
  const again=await createApp({port:port+1,configPath});const w=JSON.parse(await readFile(configPath,'utf8'));assert.equal(again.getRepository().root,w.active);});
+test('abas: ordem arrastada e nome dado pela pessoa ficam no settings.json e voltam ao reabrir',async()=>{const a=await fixture(),b=await fixture(),c=await fixture();const dir=await mkdtemp(path.join(os.tmpdir(),'briar-cfg-'));const configPath=path.join(dir,'settings.json');const port=14361;
+ const app=await createApp({port,configPath,repoPath:a.root});await new Promise(r=>app.server.listen(port,'127.0.0.1',r));
+ const base=`http://127.0.0.1:${port}`;const h={'X-Pindorama-Client':'local','Content-Type':'application/json','Origin':base};
+ const post=async(route,body)=>{const r=await fetch(base+'/api/'+route,{method:'POST',headers:h,body:JSON.stringify(body)});return {status:r.status,data:await r.json()};};
+ const [ra,rb,rc]=await Promise.all([a.root,b.root,c.root].map(p=>realpath(p)));
+ try{
+  await post('workspace/open',{path:b.root});await post('workspace/open',{path:c.root});
+  const moved=await post('workspace/reorder',{roots:[rc,ra,rb]});assert.equal(moved.status,200);assert.deepEqual(moved.data.workspace.tabs.map(t=>t.root),[rc,ra,rb]);
+  assert.equal(moved.data.workspace.active,rc);
+  // Lista que não bate com as abas abertas (faltando, repetida ou com outra pasta) é recusada sem mexer em nada.
+  for(const roots of [[ra,rb],[ra,ra,rb],[ra,rb,'/tmp/outra'],'x'])assert.equal((await post('workspace/reorder',{roots})).status,409);
+  const named=await post('workspace/rename',{root:rb,label:'  Site \n da   loja  '});assert.equal(named.status,200);
+  assert.deepEqual(named.data.workspace.tabs.map(t=>[t.name,t.label]),[[path.basename(rc),''],[path.basename(ra),''],[path.basename(rb),'Site da loja']]);
+  assert.equal(named.data.workspace.recent.find(r=>r.root===rb).label,'Site da loja');
+  assert.equal((await post('workspace/rename',{root:'/tmp/nao-aberta',label:'x'})).status,404);
+  assert.equal((await post('workspace/rename',{root:ra,label:42})).status,400);
+  assert.equal((await post('workspace/rename',{root:ra,label:'x'.repeat(80)})).data.workspace.tabs.find(t=>t.root===ra).label.length,60);
+  // Nome igual ao da pasta, ou vazio, volta ao nome da pasta.
+  assert.equal((await post('workspace/rename',{root:ra,label:path.basename(ra)})).data.workspace.tabs.find(t=>t.root===ra).label,'');
+  const saved=JSON.parse(await readFile(configPath,'utf8'));assert.deepEqual(saved.tabs,[rc,ra,rb]);assert.deepEqual(saved.tabLabels,{[rb]:'Site da loja'});
+  // Fechar mantém o nome (reabrir a pasta traz de volta); tirar da lista de salvos esquece.
+  await post('workspace/close',{root:rb});
+  assert.equal((await post('workspace/open',{path:b.root})).data.workspace.tabs.find(t=>t.root===rb).label,'Site da loja');
+ }finally{await new Promise(r=>app.server.close(r));}
+ const again=await createApp({port:port+1,configPath});await new Promise(r=>again.server.listen(port+1,'127.0.0.1',r));
+ try{
+  const h2={...h,Origin:`http://127.0.0.1:${port+1}`};
+  const ws=await (await fetch(`http://127.0.0.1:${port+1}/api/workspace`,{headers:h2})).json();
+  assert.deepEqual(ws.tabs.map(t=>t.root),[rc,ra,rb]);assert.equal(ws.tabs[2].label,'Site da loja');
+  await fetch(`http://127.0.0.1:${port+1}/api/workspace/close`,{method:'POST',headers:h2,body:JSON.stringify({root:rb})});
+  const forgot=await (await fetch(`http://127.0.0.1:${port+1}/api/workspace/forget`,{method:'POST',headers:h2,body:JSON.stringify({root:rb})})).json();
+  assert.equal(forgot.workspace.recent.some(r=>r.root===rb),false);
+  assert.equal(JSON.parse(await readFile(configPath,'utf8')).tabLabels,undefined);
+ }finally{await new Promise(r=>again.server.close(r));}});
 test('tags: cria com push, recusa nome repetido, lastTag, push e apaga local/remoto',async()=>{const {root,parent,repo}=await fixture();const origin=path.join(parent,'remote.git');await mkdir(origin);await git(origin,'init','--bare','-b','main');await git(root,'remote','add','origin',origin);await git(root,'push','-u','origin','main');
  const head=await git(root,'rev-parse','HEAD');
  await repo.createTag({name:'v1.0.4',sha:head,push:true});assert.match(await git(origin,'tag'),/v1\.0\.4/);

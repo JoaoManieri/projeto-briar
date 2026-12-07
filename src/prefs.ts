@@ -12,5 +12,6 @@ export type Prefs={
   changelogSeen:string; // última versão das Novidades já vista ('' = nenhuma)
   betaUpdates:boolean; // AppImage e .deb: receber também as versões beta (só Linux)
   storeUpdateSeen:string; // Microsoft Store: última versão nova cujo aviso já foi visto ('' = nenhuma)
+  tabBar:{branch:boolean;changes:boolean;status:boolean;close:'hover'|'always'}; // o que as abas da barra superior mostram além do nome
 };
-export const PREFS_DEFAULT:Prefs={columns:{refs:true,author:true,date:true,sha:true,actions:true},avatars:'initials',dates:'absolute',dimOffBranch:true,actionsBar:true,autoFetch:3,lang:'auto',settingsSeen:false,changelogSeen:'',storeUpdateSeen:'',betaUpdates:false};
+export const PREFS_DEFAULT:Prefs={columns:{refs:true,author:true,date:true,sha:true,actions:true},avatars:'initials',dates:'absolute',dimOffBranch:true,actionsBar:true,autoFetch:3,lang:'auto',settingsSeen:false,changelogSeen:'',storeUpdateSeen:'',betaUpdates:false,tabBar:{branch:true,changes:true,status:true,close:'hover'}};

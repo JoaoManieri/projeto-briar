@@ -23,6 +23,7 @@ import {ActionsIndicator,ActionsToast,ciTitle,useGitHubActions} from './GitHubAc
 import {DiffCode} from './DiffCode';
 import {Publish,type PublishInput} from './Publish';
 import {DEMO,DEMO_BUILD,enterDemo,exitDemo} from './demo/flag';
+import {TabBar,moveTo,tabTitle,type Tab,type TabMeta} from './TabBar';
 
 const GitHubActionsProgress=lazy(()=>import('./GitHubActionsProgress'));
 const GitHubActionsPanel=lazy(()=>import('./GitHubActionsPanel'));
@@ -41,7 +42,7 @@ function nextTag(last:string|null,existing:string[]){
   const bump=(t:string)=>{const m=/(\d+)(?!.*\d)/.exec(t);if(!m)return t+'.1';return t.slice(0,m.index)+String(Number(m[1])+1).padStart(m[1].length,'0')+t.slice(m.index+m[1].length);};
   let next=last?bump(last):'v1.0.0';for(let i=0;i<500&&existing.includes(next);i++)next=bump(next);return next;
 }
-type Workspace={tabs:{root:string;name:string}[];active:string|null;recent:{root:string;name:string;open:boolean}[];cloneDir:string;initialError:string};
+type Workspace={tabs:Tab[];active:string|null;recent:{root:string;name:string;label?:string;open:boolean}[];cloneDir:string;initialError:string};
 type Choice={path:string;staged:boolean;sha?:string;conflicted?:boolean;stash?:boolean};
 type Label={key:string;text:string;local?:string;remote?:string;tag?:boolean;current:boolean;sha:string};
 type Preview={branch:string;current:string|null;into:string;needsCheckout:boolean;intoRemote:boolean;incoming:number;fastForward:boolean;inPlace?:boolean;hasConflicts?:boolean;conflicts:string[]};
@@ -902,7 +903,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   </div>;
 }
 
-type Meta={busy:boolean;changes:number;branch:string|null;conflict:boolean};
+type Meta=TabMeta;
 // Último idioma usado neste computador: a primeira tela já abre nele, antes de o servidor responder.
 const LANG_KEY='briar.lang';
 function cachedLang():Prefs['lang']{try{const v=localStorage.getItem(LANG_KEY);return v==='pt'||v==='en'||v==='es'?v:'auto';}catch{return 'auto';}}
@@ -911,6 +912,8 @@ function cachedLang():Prefs['lang']{try{const v=localStorage.getItem(LANG_KEY);r
 export default function App(){
   const [ws,setWs]=useState<Workspace|null>(null);
   const [tabMenu,setTabMenu]=useState<Menu|null>(null);
+  // Aba com o nome sendo editado na própria barra (menu da aba › Renomear).
+  const [renaming,setRenaming]=useState<string|null>(null);
   const [home,setHome]=useState(false);
   const [meta,setMeta]=useState<Record<string,Meta>>({});
   const [error,setError]=useState('');
@@ -957,7 +960,7 @@ export default function App(){
   const [prefsReady,setPrefsReady]=useState(false);
   useEffect(()=>{api('prefs').then((p:Prefs)=>{setPrefs(p);setPrefsReady(true);}).catch(()=>{});},[]);
   const changePrefs=useCallback(async(patch:Partial<Prefs>)=>{
-    setPrefs(p=>({...p,...patch,columns:{...p.columns,...patch.columns}}));
+    setPrefs(p=>({...p,...patch,columns:{...p.columns,...patch.columns},tabBar:{...p.tabBar,...patch.tabBar}}));
     try{setPrefs(await api('prefs',patch));}catch(e){setError((e as Error).message);api('prefs').then(setPrefs).catch(()=>{});}
   },[]);
   useEffect(()=>{api('setup').then((s:SetupState)=>{setSetup(s);if(s.needed)setWizard(true);}).catch(()=>setSetup(null));},[]);
@@ -987,14 +990,36 @@ export default function App(){
   async function openPath(p:string){if(!p.trim()||opening)return;setOpening(true);setError('');try{const r=await api('workspace/open',{path:p.trim()});setWs(r.workspace);setHome(false);setRepoPath('');}catch(e){setError((e as Error).message);}finally{setOpening(false);}}
   function activate(root:string){setHome(false);setSettings(false);setError('');if(ws?.active===root)return;setWs(w=>w&&{...w,active:root});api('workspace/activate',{root}).catch(()=>{});}
   function repositoryMenu(event:MenuTrigger,tab:Workspace['tabs'][number],visible:boolean){
-    setTabMenu(menuAt(event,tab.name,[
+    const i=ws?.tabs.findIndex(x=>x.root===tab.root)??-1,n=ws?.tabs.length??0;
+    setTabMenu(menuAt(event,tabTitle(tab),[
       {label:t('Abrir no explorador de arquivos'),icon:<Folder size={13}/>,run:()=>explorePath(tab.root,'root',setToast,setError)},
       {label:t('Copiar caminho do repositório'),icon:<Copy size={13}/>,run:()=>copyText(tab.root,t('Caminho copiado.'),setToast)},
       {label:t('Copiar nome'),icon:<Copy size={13}/>,run:()=>copyText(tab.name,t('Nome copiado.'),setToast)},
       'sep',
+      {label:t('Renomear aba…'),icon:<Pencil size={13}/>,run:()=>setRenaming(tab.root)},
+      ...(tab.label?[{label:t('Voltar ao nome da pasta'),icon:<Undo2 size={13}/>,run:()=>void renameTab(tab.root,'')}]:[]),
+      {label:t('Mover para a esquerda'),icon:<ArrowLeft size={13}/>,disabled:i<=0,title:'Ctrl+Shift+PageUp',run:()=>moveTab(tab.root,-1)},
+      {label:t('Mover para a direita'),icon:<ArrowRight size={13}/>,disabled:i<0||i>=n-1,title:'Ctrl+Shift+PageDown',run:()=>moveTab(tab.root,1)},
+      'sep',
       {label:t('Ir para a aba'),icon:<ArrowRight size={13}/>,disabled:visible,run:()=>activate(tab.root)},
       {label:t('Fechar aba'),icon:<X size={13}/>,run:()=>close(tab.root)},
     ]));
+  }
+  // Ordem das abas: muda na hora e o servidor guarda no settings.json. Se ele recusar, volta a dele.
+  async function reorderTabs(roots:string[]){
+    setWs(w=>{if(!w)return w;const by=new Map(w.tabs.map(x=>[x.root,x]));const tabs=roots.map(r=>by.get(r)).filter((x):x is Tab=>!!x);return tabs.length===w.tabs.length?{...w,tabs}:w;});
+    try{const r=await api('workspace/reorder',{roots});setWs(r.workspace);}catch(e){setError((e as Error).message);api('workspace').then(setWs).catch(()=>{});}
+  }
+  function moveTab(root:string,step:number){
+    if(!ws)return;const order=ws.tabs.map(x=>x.root),i=order.indexOf(root);
+    if(i<0||i+step<0||i+step>=order.length)return;
+    void reorderTabs(moveTo(order,root,i+step));
+  }
+  // Nome da aba ('' = nome da pasta). null = desistiu de editar.
+  async function renameTab(root:string,label:string|null){
+    setRenaming(null);if(label===null)return;
+    const tab=ws?.tabs.find(x=>x.root===root);if(tab&&label.trim()===(tab.label||tab.name))return;
+    try{const r=await api('workspace/rename',{root,label});setWs(r.workspace);}catch(e){setError((e as Error).message);}
   }
   async function close(root:string){try{const r=await api('workspace/close',{root});setWs(r.workspace);setMeta(({[root]:_,...rest})=>rest);}catch(e){setError((e as Error).message);}}
   async function forget(root:string){try{const r=await api('workspace/forget',{root});setWs(r.workspace);}catch(e){setError((e as Error).message);}}
@@ -1005,13 +1030,15 @@ export default function App(){
   useEffect(()=>{if(showHome&&homeMode==='open')pathInput.current?.focus();},[showHome,homeMode]);
   async function checkUpdate(){const u=window.briar?.update;if(!u)return;const r=await u.check().catch(e=>({status:'error',error:String(e?.message||e)}) as Update);if(r.status==='none')setToast(t('O GitBriar já está na versão mais nova ({version}).',{version:r.current}));else if(r.status==='error')setError(t('Não foi possível procurar atualização: {error}',{error:updateError(r)}));}
 
-  // Ctrl+T: nova aba · Ctrl+Tab / Ctrl+Shift+Tab: próxima / anterior · Ctrl+,: configurações
+  // Ctrl+T: nova aba · Ctrl+Tab / Ctrl+Shift+Tab: próxima / anterior · Ctrl+Shift+PageUp / PageDown: move a aba
+  // aberta para a esquerda / direita · Ctrl+,: configurações
   // Esc fecha as configurações ou, na tela inicial, volta para a aba.
   useEffect(()=>{function key(e:KeyboardEvent){
     if(!ws)return;
     if(e.ctrlKey&&e.key.toLowerCase()==='t'){e.preventDefault();onHome();return;}
     if(e.ctrlKey&&e.key===','){e.preventDefault();setSettings(v=>!v);return;}
     if(e.key==='Escape'&&settings&&!(e.target as HTMLElement).closest('input,textarea,select')){setSettings(false);return;}
+    if(e.ctrlKey&&e.shiftKey&&(e.key==='PageUp'||e.key==='PageDown')&&ws.active&&!showHome&&!settings){e.preventDefault();moveTab(ws.active,e.key==='PageUp'?-1:1);return;}
     if(e.ctrlKey&&e.key==='Tab'&&ws.tabs.length){e.preventDefault();const i=showHome?-1:ws.tabs.findIndex(t=>t.root===ws.active);const n=ws.tabs.length;activate(ws.tabs[((e.shiftKey?i-1:i+1)%n+n)%n].root);return;}
     if(e.key==='Escape'&&home&&!wizard&&ws.tabs.length&&!(e.target as HTMLElement).closest('input'))setHome(false);
   }window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);});
@@ -1047,16 +1074,10 @@ export default function App(){
           </div>
         </div>}
       </span>
-      <nav className="tabs-pill" aria-label={t('Repositórios abertos')}>
-        {ws.tabs.map(tab=>{const m=meta[tab.root];const on=!showHome&&!settings&&ws.active===tab.root;return <div key={tab.root} className={`tab ${on?'on':''}`} onContextMenu={event=>repositoryMenu(event,tab,on)} onKeyDown={event=>{if(isMenuKey(event))repositoryMenu(event,tab,on);}} title={`${tab.root}${m?.branch?'\n'+t('branch {name}',{name:m.branch}):''}${m?.changes?'\n'+(m.changes===1?t('{n} alteração não commitada',{n:1}):t('{n} alterações não commitadas',{n:m.changes})):''}`}>
-          <button className="tab-main" aria-haspopup="menu" aria-current={on?'page':undefined} onClick={()=>activate(tab.root)} onAuxClick={e=>{if(e.button===1)void close(tab.root);}}>
-            {m?.busy?<LoaderCircle size={13} className="spinning"/>:m?.conflict?<TriangleAlert size={13} className="tab-warn"/>:null}
-            <span className="tab-name">{tab.name}</span>{m?.branch&&<span className="tab-branch">{m.branch}</span>}{!!m?.changes&&<span className="tab-dot" aria-label={t('alterações não commitadas')}/>}
-          </button>
-          <button className="tab-close" aria-label={t('Fechar {name}',{name:tab.name})} title={t('Fechar aba (botão do meio do mouse também fecha)')} onClick={()=>close(tab.root)}><X size={12} strokeWidth={2.4}/></button>
-        </div>;})}
+      <TabBar tabs={ws.tabs} meta={meta} current={showHome||settings?null:ws.active} options={prefs.tabBar} renaming={renaming}
+        onActivate={activate} onClose={root=>void close(root)} onMenu={repositoryMenu} onReorder={roots=>void reorderTabs(roots)} onRename={(root,label)=>void renameTab(root,label)}>
         <button className={`tab-add ${showHome&&!settings?'on':''}`} onClick={onHome} title={cloning?t('Clonando… (clique para acompanhar)'):t('Abrir ou clonar repositório em nova aba (Ctrl+T)')} aria-label={t('Nova aba')}>{cloning?<LoaderCircle size={15} className="spinning"/>:<Plus size={15}/>}</button>
-      </nav>
+      </TabBar>
       <span className="grow"/>
       {DEMO&&<span className="demo-pill" title={t('Repositórios de exemplo, só neste navegador: nada do seu computador é lido ou alterado.')}><FlaskConical size={13}/>{t('Demonstração')}
         <button onClick={()=>location.reload()} title={t('Volta os repositórios de exemplo ao estado inicial.')}><RotateCw size={12}/>{t('Recomeçar')}</button>
@@ -1087,7 +1108,7 @@ export default function App(){
       <div hidden={homeMode!=='clone'}><ClonePanel defaultDir={ws.cloneDir} onCloned={onCloned} onRunning={setCloning} initialSource={cloneSource}/></div>
       {homeMode==='open'&&<>
       {recent.length>0&&<><div className="recent-title">{t('Repositórios salvos')}</div><div className="recent">{recent.map(r=><div key={r.root} className="recent-row">
-        <button className="recent-main" disabled={opening} onClick={()=>r.open?activate(r.root):openPath(r.root)} title={r.open?t('Ir para a aba'):t('Abrir numa nova aba')}><FolderGit2 size={15}/><span className="recent-text"><b>{r.name}</b><span>{r.root}</span></span>{r.open&&<span className="recent-open">{t('aberto')}</span>}</button>
+        <button className="recent-main" disabled={opening} onClick={()=>r.open?activate(r.root):openPath(r.root)} title={r.open?t('Ir para a aba'):t('Abrir numa nova aba')}><FolderGit2 size={15}/><span className="recent-text"><b>{r.label||r.name}</b><span>{r.root}</span></span>{r.open&&<span className="recent-open">{t('aberto')}</span>}</button>
         {!r.open&&<button className="recent-forget" title={t('Tirar da lista (não apaga nada do disco)')} aria-label={t('Tirar {name} da lista',{name:r.name})} onClick={()=>forget(r.root)}><X size={13}/></button>}
       </div>)}</div></>}
       <form className="connect-form" onSubmit={e=>{e.preventDefault();void openPath(repoPath);}}><label htmlFor="repo-path">{recent.length?t('Outro clone neste computador'):t('Caminho do clone neste computador')}</label><input id="repo-path" ref={pathInput} autoFocus value={repoPath} onChange={e=>setRepoPath(e.target.value)} placeholder={t('~/Projetos/projeto-pindorama')} autoComplete="off" spellCheck={false}/><p>{t('O aplicativo usa o Git instalado na sua máquina. Cada repositório abre numa aba e fica salvo nesta lista.')}</p><div className="connect-actions">{window.briar?.desktop&&<button type="button" className="btn ghost" disabled={opening} onClick={pick}><FolderGit2 size={15}/>{t('Escolher pasta…')}</button>}<button disabled={opening||!repoPath.trim()} className="btn primary" type="submit"><FolderGit2 size={15}/>{opening?t('Abrindo…'):t('Abrir repositório')}</button></div></form>
@@ -1096,7 +1117,7 @@ export default function App(){
       {error&&<div className="inline-error" role="alert">{error}<button aria-label={t('Dispensar')} onClick={()=>setError('')}><X size={13}/></button></div>}
       <p className="welcome-note"><LockKeyhole size={13}/>{t('Servidor local em 127.0.0.1. Nada é enviado para hospedagem.')}{ws.tabs.length>0&&<> · {tx('<kbd>Esc</kbd> volta para a aba')}</>}<span className="grow"/><button className="linkish setup-link" disabled={cloning} onClick={openSetup} title={cloning?t('Espere o clone terminar.'):t('Instalar o Git, conectar o GitHub, nome e e-mail dos commits')}><Settings2 size={12}/>{t('Configurar Git e GitHub')}</button></p>
     </div></div>}
-    {settings&&<SettingsScreen key={`${settingsSection||'settings'}-${settingsOpenId}`} initial={settingsSection} prefs={prefs} onPrefs={changePrefs} repo={ws.tabs.find(t=>t.root===ws.active)||null} version={update?.current} betaAvailable={!!update?.betaAvailable} onClose={()=>setSettings(false)} onSection={setShownSection}/>}
+    {settings&&<SettingsScreen key={`${settingsSection||'settings'}-${settingsOpenId}`} initial={settingsSection} prefs={prefs} onPrefs={changePrefs} repo={ws.tabs.find(t=>t.root===ws.active)||null} tabs={ws.tabs} onMoveTab={moveTab} onRenameTab={(root,label)=>void renameTab(root,label)} version={update?.current} betaAvailable={!!update?.betaAvailable} onClose={()=>setSettings(false)} onSection={setShownSection}/>}
     {(!showHome||settings)&&error&&<div className="error-toast" role="alert"><CircleAlert size={15}/><span>{error}</span><button aria-label={t('Dispensar erro')} onClick={()=>setError('')}><X size={14}/></button></div>}
     {tabMenu&&<ContextMenu menu={tabMenu} onClose={()=>setTabMenu(null)}/>}
     {storeNotice&&createPortal(<div className="backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)seeStoreNotice(false);}}><div className="modal store-update" role="dialog" aria-modal="true" aria-labelledby="store-update-title">

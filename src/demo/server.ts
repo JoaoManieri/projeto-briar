@@ -3,7 +3,7 @@
 // exemplo em memória. Nada sai do navegador; recarregar a página recomeça a demonstração do zero.
 // O que depende do computador da pessoa (clonar, abrir pastas, entrar no GitHub, instalar o Git, baixar
 // modelos de IA) responde "indisponível na demonstração".
-import {cleanPrefs} from '../../server/prefs.mjs';
+import {cleanLabel,cleanPrefs} from '../../server/prefs.mjs';
 import {CHANGELOG} from '../changelog';
 import {PREFS_DEFAULT,type Prefs} from '../prefs';
 import {t} from '../i18n';
@@ -36,6 +36,7 @@ function create(){
     identity:{...DEMO_USER},
     global:[['user.name',DEMO_USER.name],['user.email',DEMO_USER.email],['init.defaultbranch','main'],['pull.rebase','false'],['fetch.prune','true'],['core.editor','code --wait']] as [string,string][],
     local:new Map<string,[string,string][]>(),
+    labels:{} as Record<string,string>,
   };
 }
 let demo:ReturnType<typeof create>|null=null;
@@ -60,7 +61,7 @@ function checkIdentity(input:any){
 function setIdentity(list:[string,string][],id:{name:string;email:string}){
   const rest=list.filter(([k])=>k!=='user.name'&&k!=='user.email');list.length=0;list.push(...rest,['user.name',id.name],['user.email',id.email]);
 }
-const workspace=()=>{const d=demo!;return {tabs:d.open.map(root=>({root,name:d.all.get(root)!.repo.name})),active:d.active,recent:[...d.all.values()].map(({repo})=>({root:repo.root,name:repo.name,open:d.open.includes(repo.root)})),cloneDir:'/home/demo/Projetos',initialError:''};};
+const workspace=()=>{const d=demo!;return {tabs:d.open.map(root=>({root,name:d.all.get(root)!.repo.name,label:d.labels[root]||''})),active:d.active,recent:[...d.all.values()].map(({repo})=>({root:repo.root,name:repo.name,label:d.labels[repo.root]||'',open:d.open.includes(repo.root)})),cloneDir:'/home/demo/Projetos',initialError:''};};
 const githubStatus=()=>({gh:false,oauth:false,canStore:false,protocol:'https',source:null,connected:false,user:null});
 const gitlabStatus=()=>({glab:false,canStore:false,host:'gitlab.com',protocol:'https',source:null,connected:false,user:null});
 const vercelStatus=()=>({canStore:false,source:null,connected:false,user:null});
@@ -108,6 +109,18 @@ function handle(route:string,body:any,repoKey:string|undefined,signal?:AbortSign
     case 'workspace/activate':if(!d.open.includes(body.root))throw new GitError('Essa aba não está aberta.',404);d.active=body.root;return {ok:true,workspace:workspace()};
     case 'workspace/close':{const i=d.open.indexOf(body.root);if(i>=0){d.open.splice(i,1);if(d.active===body.root)d.active=d.open[Math.min(i,d.open.length-1)]||null;d.smart.discard(body.root);}return {ok:true,workspace:workspace()};}
     case 'workspace/forget':return {ok:true,workspace:workspace()};
+    case 'workspace/reorder':{
+      const roots:unknown[]=Array.isArray(body.roots)?body.roots:[];
+      if(roots.length!==d.open.length||new Set(roots).size!==roots.length||!roots.every(r=>d.open.includes(r as string)))throw new GitError('A lista de abas mudou. Tente de novo.',409);
+      d.open=roots as string[];return {ok:true,workspace:workspace()};
+    }
+    case 'workspace/rename':{
+      const target=d.all.get(body.root);if(!target)throw new GitError('Essa aba não está aberta.',404);
+      if(body.label!=null&&typeof body.label!=='string')throw new GitError('Nome de aba inválido.');
+      const label=cleanLabel(body.label);
+      if(label&&label!==target.repo.name)d.labels={...d.labels,[body.root]:label};else{const {[body.root]:_,...rest}=d.labels;d.labels=rest;}
+      return {ok:true,workspace:workspace()};
+    }
     case 'clone/start':case 'publish/github':case 'publish/gitlab':case 'publish/suggest':case 'github/connect':case 'gitlab/connect':case 'vercel/connect':case 'github/device/start':case 'setup/install-git':case 'explorer':throw unavailable();
     case 'clone/cancel':return {state:'idle'};
     case 'github/device/cancel':return {state:'idle'};

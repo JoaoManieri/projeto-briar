@@ -8,7 +8,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import {GitRepository} from '../server/git.mjs';
-import {cleanPrefs,PREFS_DEFAULT} from '../server/prefs.mjs';
+import {cleanPrefs,cleanLabel,PREFS_DEFAULT} from '../server/prefs.mjs';
 import {listConfig,setConfig,unsetConfig,setScopedIdentity,validKey} from '../server/config.mjs';
 import {githubRepoOf,noreplyAvatar,gravatar} from '../server/avatars.mjs';
 import {githubCommitAvatars} from '../server/github.mjs';
@@ -43,6 +43,19 @@ test('preferências: padrão, mescla campo a campo e ignora o que é inválido',
  const {storeUpdateSeen:___,...noStore}=PREFS_DEFAULT;assert.equal(cleanPrefs({},noStore).storeUpdateSeen,'');
  assert.equal(q.betaUpdates,false);assert.equal(cleanPrefs({betaUpdates:true},q).betaUpdates,true);assert.equal(cleanPrefs({betaUpdates:'sim'},q).betaUpdates,false);
  const {betaUpdates:____,...noBeta}=PREFS_DEFAULT;assert.equal(cleanPrefs({},noBeta).betaUpdates,false);
+});
+
+test('preferências da barra de projetos: padrão, mescla campo a campo e nome de aba limpo',()=>{
+ assert.deepEqual(PREFS_DEFAULT.tabBar,{branch:true,changes:true,status:true,close:'hover'});
+ const p=cleanPrefs({tabBar:{branch:false,close:'always',status:'não',extra:1}});
+ assert.deepEqual(p.tabBar,{branch:false,changes:true,status:true,close:'always'});
+ const q=cleanPrefs({tabBar:{changes:false,close:'nunca'}},p);
+ assert.deepEqual(q.tabBar,{branch:false,changes:false,status:true,close:'always'});
+ assert.deepEqual(cleanPrefs({tabBar:'só o nome'},q).tabBar,q.tabBar);
+ // settings.json de versões anteriores, sem tabBar: a barra continua como era.
+ const {tabBar:_,...old}=PREFS_DEFAULT;assert.deepEqual(cleanPrefs({},old).tabBar,PREFS_DEFAULT.tabBar);
+ assert.equal(cleanLabel('  Site\t da\n loja '),'Site da loja');assert.equal(cleanLabel(42),'');assert.equal(cleanLabel(''),'');
+ assert.equal(cleanLabel('a'.repeat(100)).length,60);
 });
 
 test('git config global: lista vazia sem arquivo, grava, edita, apaga e recusa chave inválida',async()=>{

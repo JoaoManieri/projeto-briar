@@ -246,5 +246,7 @@
   "GitBriar não pôde iniciar": ["GitBriar couldn't start", "GitBriar no pudo iniciar"],
   "A instalação foi cancelada ou falhou. Tente de novo.": ["The installation was canceled or failed. Try again.", "La instalación se canceló o falló. Inténtalo de nuevo."],
   "O GitHub respondeu com erro.": ["GitHub responded with an error.", "GitHub respondió con un error."],
-  "A Microsoft Store respondeu com erro.": ["The Microsoft Store responded with an error.", "Microsoft Store respondió con un error."]
+  "A Microsoft Store respondeu com erro.": ["The Microsoft Store responded with an error.", "Microsoft Store respondió con un error."],
+  "A lista de abas mudou. Tente de novo.": ["The tab list changed. Try again.", "La lista de pestañas cambió. Inténtalo de nuevo."],
+  "Nome de aba inválido.": ["Invalid tab name.", "Nombre de pestaña no válido."]
 }
