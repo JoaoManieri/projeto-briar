@@ -2,7 +2,7 @@ import {lazy,Suspense,useCallback,useEffect,useId,useMemo,useRef,useState,type C
 import {createPortal} from 'react-dom';
 import {
   Archive,ArchiveRestore,CloudDownload,FastForward,ArrowDown,ArrowDownToLine,Download,LoaderCircle,RotateCw,ArrowLeft,ArrowRight,ArrowUp,ArrowUpToLine,Check,ChevronDown,ChevronRight,ChevronsUpDown,CircleAlert,CircleHelp,Cloud,Copy,ExternalLink,
-  FileCode2,Folder,FolderGit2,GitBranch,GitBranchPlus,GitCommitHorizontal,GitMerge,Laptop,LockKeyhole,Maximize2,Minus,Pencil,Plus,
+  FileCode2,Folder,FolderGit2,GitBranch,GitBranchPlus,GitCommitHorizontal,GitMerge,GitPullRequestCreate,ShieldAlert,Laptop,LockKeyhole,Maximize2,Minus,Pencil,Plus,
   FlaskConical,Gift,Play,Radar,RefreshCw,Search,Send,Settings,Settings2,Sparkles,Sprout,Tag,Terminal,Trash2,TriangleAlert,Undo2,X
 } from 'lucide-react';
 import {ancestors,laneGeometry,layoutGraph,palette,type History,type Commit} from './history';
@@ -22,6 +22,7 @@ import {useSmartCommit,type ExecResult} from './smart-commit';
 import {ActionsIndicator,ActionsToast,ciTitle,useGitHubActions} from './GitHubActions';
 import {DiffCode} from './DiffCode';
 import {Publish,type PublishInput} from './Publish';
+import {PullRequest,type PrForge,type PrRequest} from './PullRequest';
 import {DEMO,DEMO_BUILD,enterDemo,exitDemo} from './demo/flag';
 
 const GitHubActionsProgress=lazy(()=>import('./GitHubActionsProgress'));
@@ -35,7 +36,7 @@ type BranchRef={name:string;sha:string;remote:boolean;upstream?:string|null;ahea
 type Stash={sha:string;index:number;base:string|null;untracked:boolean;date:string;branch:string|null;message:string};
 type Status={root:string;lastTag:string|null;branch:string|null;head:string|null;files:FileState[];merging:{message:string;source?:string|null}|null;branches:BranchRef[];tags:{name:string;sha:string}[];upstream:string|null;ahead:number;behind:number;remote:string|null;remotes:string[];lastFetch:string|null;autoFetchError:string|null;stashes:Stash[];indexFingerprint:string;conflicted:boolean;audit:{command:string;output:string;date:string;success:boolean}[]};
 type State={status:Status|null;history:(History&{truncated?:boolean})|null;initialError:string};
-type Dialog='operations'|'help'|'branch'|'merge'|'push'|'publish'|'pull'|'discard'|'tag'|'delete-branch'|'delete-tag'|'stash'|'stash-branch'|null;
+type Dialog='operations'|'help'|'branch'|'merge'|'push'|'publish'|'pull'|'discard'|'tag'|'delete-branch'|'delete-tag'|'stash'|'stash-branch'|'pull-request'|null;
 // Próxima versão a partir da última tag: v1.0.4 → v1.0.5 (soma 1 no último número), sem repetir uma existente.
 function nextTag(last:string|null,existing:string[]){
   const bump=(t:string)=>{const m=/(\d+)(?!.*\d)/.exec(t);if(!m)return t+'.1';return t.slice(0,m.index)+String(Number(m[1])+1).padStart(m[1].length,'0')+t.slice(m.index+m[1].length);};
@@ -200,6 +201,12 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   const [query,setQuery]=useState('');
   const [author,setAuthor]=useState('all');
   const [dialog,setDialog]=useState<Dialog>(null);
+  // Pull request / merge request: o pedido do diálogo, o serviço do remoto (para os rótulos), a recusa de
+  // push por branch protegida e a proteção do destino do merge.
+  const [prRequest,setPrRequest]=useState<PrRequest|null>(null);
+  const [forge,setForge]=useState<PrForge>(null);
+  const [pushBlocked,setPushBlocked]=useState<{branch:string;remote:string;target:string;source:string|null;head:string;ahead:number}|null>(null);
+  const [mergeProtected,setMergeProtected]=useState<{remote:string;target:string}|null>(null);
   const [busy,setBusy]=useState('');
   const [autoFetching,setAutoFetching]=useState(false);
   const [error,setError]=useState('');
@@ -413,7 +420,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   async function action(name:string,body:unknown={},success=t('Operação concluída.')):Promise<any>{
     if(busyRef.current)return null;busyRef.current=true;setBusy(name);setError('');
     try{const r=await call(name,body);await refresh();setToast(r?.output?.message||success);return r;}
-    catch(e){setError((e as Error).message);await refresh(false);return null;}
+    catch(e){setError((e as Error).message);const d=(e as Error&{details?:{code?:string}}).details;if(name==='push'&&d?.code==='protected-branch')setPushBlocked(d as NonNullable<typeof pushBlocked>);await refresh(false);return null;}
     finally{busyRef.current=false;setBusy('');}
   }
   function afterMerge(r:any,ok:string){
@@ -443,6 +450,16 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   useEffect(()=>{if(dialog==='publish'&&s?.remotes.length)setDialog('push');},[dialog,s?.remotes.length]);
   // Sem remoto, o Push abre a publicação no GitHub ou no GitLab: cria o projeto, liga como origin e envia a branch.
   async function runPublish(input:PublishInput){if(await action('publish/'+input.service,input,input.service==='gitlab'?t('Publicado no GitLab.'):t('Publicado no GitHub.'))){actions.reload();setDialog(null);}}
+  // Pull request (GitHub) ou merge request (GitLab) da branch, com tudo o que ela tem e o destino não.
+  function openPullRequest(req:PrRequest){setError('');setPrRequest(req);setDialog('pull-request');}
+  const prLabel=(gitlab=forge==='gitlab')=>gitlab?t('Abrir merge request…'):t('Abrir pull request…');
+  async function runPullRequest(body:unknown){return action('pull-request',body,t('Pedido aberto.'));}
+  // Push recusado por branch protegida: PR da feature que entrou no merge, ou de uma branch nova a partir do HEAD.
+  function pullRequestFromPush(){if(!pushBlocked)return;const b=pushBlocked;openPullRequest({...(b.source?{source:b.source}:{from:b.head,suggestedName:`${b.target}-pr-${b.head.slice(0,7)}`}),target:b.target,protectedBranch:b.target,remote:b.remote,ahead:b.ahead,reason:'push'});}
+  useEffect(()=>{if(dialog!=='push')setPushBlocked(null);},[dialog]);
+  useEffect(()=>{if(!s?.remotes.length){setForge(null);return;}const c=new AbortController();call('pull-request/forge',undefined,c.signal).then((r:{kind:PrForge})=>setForge(r.kind)).catch(()=>{if(!c.signal.aborted)setForge(null);});return()=>c.abort();},[root,s?.branch,s?.remotes.join(' ')]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Merge num destino que é (ou acompanha) uma branch protegida no GitHub/GitLab: avisa antes e oferece o PR/MR.
+  useEffect(()=>{setMergeProtected(null);const dest=into||s?.branch;if(dialog!=='merge'||!dest)return;const c=new AbortController();call('pull-request/protected?branch='+encodeURIComponent(dest),undefined,c.signal).then((r:{protected:boolean|null;remote:string;target:string})=>{if(r.protected)setMergeProtected({remote:r.remote,target:r.target});}).catch(()=>{});return()=>c.abort();},[dialog,into,s?.branch]); // eslint-disable-line react-hooks/exhaustive-deps
   async function runBranch(e:React.FormEvent){e.preventDefault();const from=branchFrom==='selected'&&shownCommit?shownCommit.sha:undefined;if(await action('branch',{name:branchName,from,checkout:branchCheckout},t('Branch {name} criada.',{name:branchName.trim()}))){setDialog(null);setSelected('');}}
   async function resolve(path:string,side:'ours'|'theirs'|'mark'|'content',content?:string){const ok=await action('resolve',{path,side,content},side==='mark'||side==='content'?t('{path} resolvido.',{path}):side==='ours'?t('Mantida a sua versão.'):t('Mantida a versão recebida.'));if(ok){const next=conflicts.find(f=>f.path!==path);setChoice(next?{path:next.path,staged:false,conflicted:true}:{path,staged:true});}}
 
@@ -483,6 +500,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
     if(lb?.upstream&&lb.behind){items.push(canFF(lb)
       ?{label:t('Fast-forward {branch} até {upstream} ({n})',{branch:lb.name,upstream:lb.upstream,n:lb.behind}),icon:<FastForward size={13}/>,disabled:!!busy||(lb.name===s.branch&&!!s.merging),run:()=>fastForward(lb)}
       :{label:t('Fast-forward até {upstream}',{upstream:lb.upstream}),icon:<FastForward size={13}/>,disabled:true,title:t('{branch} e {upstream} divergiram ({ahead} só aqui, {behind} só lá): use merge.',{branch:lb.name,upstream:lb.upstream,ahead:lb.ahead??0,behind:lb.behind}),run:()=>{}});}
+    if(s.remotes.length)items.push({label:prLabel(),icon:<GitPullRequestCreate size={13}/>,disabled:!!busy,run:()=>openPullRequest({source:b.name})});
     if(items.length)items.push('sep');
     items.push({label:t('Criar tag aqui…'),icon:<Tag size={13}/>,disabled:!!busy,run:()=>openTag(b.sha,b.name)});
     items.push({label:t('Copiar nome'),icon:<Copy size={13}/>,run:()=>copy(b.name,t('Nome copiado.'))});
@@ -736,6 +754,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
             <span className="act-sep"/>
             {act(<GitBranchPlus size={15}/>,t('Branch'),()=>openBranch(false),{disabled:!s.head,iconOnly:true,title:t('Nova branch')})}
             {act(<GitMerge size={15}/>,'Merge',()=>openMerge(),{disabled:!s.branch||!!s.merging,iconOnly:true,title:t('Merge de outra branch')})}
+            {act(<GitPullRequestCreate size={15}/>,forge==='gitlab'?'Merge request':'Pull request',()=>{if(s.branch)openPullRequest({source:s.branch});},{disabled:!s.branch||!s.remotes.length,iconOnly:true,title:!s.remotes.length?t('Sem remoto: publique o repositório primeiro'):forge==='gitlab'?t('Abrir merge request da branch atual'):t('Abrir pull request da branch atual')})}
             <span className="act-sep"/>
             {act(<Archive size={15}/>,'Stash',openStash,{iconOnly:true,disabled:!s.files.length||!!s.merging||conflicts.length>0||!s.head,title:s.files.length?t('Guardar as alterações do WIP num stash'):t('Stash: nada para guardar')})}
             {act(<ArchiveRestore size={15}/>,'Pop',()=>{if(s.stashes[0])void applyStash(s.stashes[0],true);},{iconOnly:true,badge:s.stashes.length,disabled:!s.stashes.length||!!s.merging||conflicts.length>0,title:s.stashes[0]?t('Pop: aplicar e remover o stash mais recente ({name})',{name:s.stashes[0].message}):t('Pop: nenhum stash guardado')})}
@@ -824,10 +843,12 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
         {preview?.intoRemote&&<p className="note"><Cloud size={13}/>{tx('{remote} é remota: o merge acontece na branch local <b>{into}</b>. Depois use <b>Push</b> para publicar.',{remote:into,into:preview.into})}</p>}
         <div className="preview">{previewError?<div className="inline-error">{previewError}</div>:!preview?<p className="muted">{t('Analisando…')}</p>:preview.incoming===0?<p className="ok"><Check size={14}/>{t('{into} já contém todos os commits de {branch}. Nada a integrar.',{into:preview.into,branch:preview.branch})}</p>:(()=>{const n=preview.incoming,count=n===1?t('{n} commit',{n}):t('{n} commits',{n}),files=preview.conflicts.length;
           return preview.fastForward?<p className="ok"><Check size={14}/>{count} · {t('fast-forward, sem conflitos.')}</p>:(preview.hasConflicts||files>0)?<><p className="warn"><TriangleAlert size={14}/>{count} · <b>{!files?t('Conflitos detectados'):files===1?t('conflitos previstos em {n} arquivo:',{n:files}):t('conflitos previstos em {n} arquivos:',{n:files})}</b></p><ul className="conflict-list">{preview.conflicts.map(f=><li key={f}><code>{f}</code></li>)}</ul><p className="muted small">{t('Você poderá resolvê-los aqui depois do merge, ou abortar.')}</p></>:<p className="ok"><Check size={14}/>{count} · {t('merge automático, sem conflitos previstos.')}</p>;})()}</div>
+        {mergeProtected&&<div className="pr-protected" role="note"><ShieldAlert size={15}/><div><b>{t('{branch} é protegida em {remote}.',{branch:mergeProtected.target,remote:mergeProtected.remote})}</b><span>{t('O merge acontece aqui, mas o push para {remote}/{branch} vai ser recusado. Leve as alterações de {source} por {kind}.',{branch:mergeProtected.target,remote:mergeProtected.remote,source:target,kind:forge==='gitlab'?t('merge request'):t('pull request')})}</span><button type="button" className="btn ghost sm" disabled={!!busy||!target} onClick={()=>openPullRequest({source:target,target:mergeProtected.target,protectedBranch:mergeProtected.target,remote:mergeProtected.remote,reason:'merge'})}><GitPullRequestCreate size={13}/>{prLabel()}</button></div></div>}
         {s.files.some(f=>!f.untracked)&&!ffOk&&<div className="inline-error">{t('Faça commit das alterações locais antes do merge.')}</div>}
         <pre className="cmd">{preview?.inPlace?`git update-ref refs/heads/${preview.into} ${target}`:ffOk?`git merge --ff-only ${target}`:`${preview?.needsCheckout?`git switch ${preview.into}\n`:''}git merge --no-edit ${target}`}</pre>
         <div className="modal-actions"><button className="btn ghost" onClick={()=>setDialog(null)} disabled={!!busy}>{t('Cancelar')}</button><button className="btn primary" disabled={!!busy||!target||!preview||!!previewError||(s.files.some(f=>!f.untracked)&&!ffOk)||preview.incoming===0} onClick={runMerge}>{busy==='merge'?t('Integrando…'):ffOk?<><FastForward size={13}/>Fast-forward</>:(preview?.hasConflicts||preview?.conflicts.length)?t('Fazer merge e resolver conflitos'):t('Fazer merge')}</button></div></>}
-      {dialog==='push'&&<><h2 id="dialog-title"><ArrowUpToLine size={17}/>{tx('Push de <hl>{branch}</hl>',{branch:s.branch},{hl:c=><span className="hl">{c}</span>})}</h2><p className="modal-text">{!s.upstream?t('A branch ainda não existe no remoto. Ela será criada e passará a ser acompanhada (upstream).'):s.ahead?(s.ahead===1?t('{n} commit será enviado para {upstream}.',{n:1,upstream:s.upstream}):t('{n} commits serão enviados para {upstream}.',{n:s.ahead,upstream:s.upstream})):t('Nenhum commit local novo em relação a {upstream} (desde o último fetch).',{upstream:s.upstream})}</p>{s.behind>0&&<div className="inline-error">{s.behind===1?t('O remoto tem {n} commit que você não tem. Faça pull primeiro.',{n:1}):t('O remoto tem {n} commits que você não tem. Faça pull primeiro.',{n:s.behind})}</div>}<pre className="cmd">{pushCmd}</pre><p className="muted small">{t('Usa a autenticação Git/SSH já configurada no computador. Nunca faz force push.')}</p><div className="modal-actions"><button className="btn ghost" onClick={()=>setDialog(null)} disabled={!!busy}>{t('Cancelar')}</button><button className="btn primary" data-autofocus disabled={!!busy||s.behind>0} onClick={runPush}>{busy==='push'?t('Enviando…'):'Push'}</button></div></>}
+      {dialog==='push'&&<><h2 id="dialog-title"><ArrowUpToLine size={17}/>{tx('Push de <hl>{branch}</hl>',{branch:s.branch},{hl:c=><span className="hl">{c}</span>})}</h2><p className="modal-text">{!s.upstream?t('A branch ainda não existe no remoto. Ela será criada e passará a ser acompanhada (upstream).'):s.ahead?(s.ahead===1?t('{n} commit será enviado para {upstream}.',{n:1,upstream:s.upstream}):t('{n} commits serão enviados para {upstream}.',{n:s.ahead,upstream:s.upstream})):t('Nenhum commit local novo em relação a {upstream} (desde o último fetch).',{upstream:s.upstream})}</p>{s.behind>0&&<div className="inline-error">{s.behind===1?t('O remoto tem {n} commit que você não tem. Faça pull primeiro.',{n:1}):t('O remoto tem {n} commits que você não tem. Faça pull primeiro.',{n:s.behind})}</div>}<pre className="cmd">{pushCmd}</pre><p className="muted small">{t('Usa a autenticação Git/SSH já configurada no computador. Nunca faz force push.')}</p>{pushBlocked&&<div className="pr-protected" role="note"><ShieldAlert size={15}/><div><b>{t('{branch} é protegida em {remote}.',{branch:pushBlocked.target,remote:pushBlocked.remote})}</b><span>{pushBlocked.source?t('Leve as alterações de {source} para {branch} por {kind}.',{source:pushBlocked.source,branch:pushBlocked.target,kind:forge==='gitlab'?t('merge request'):t('pull request')}):t('Nenhuma branch tem esses commits: o GitBriar cria uma a partir do commit atual e abre o {kind} dela para {branch}.',{branch:pushBlocked.target,kind:forge==='gitlab'?t('merge request'):t('pull request')})}</span><button type="button" className="btn primary sm" disabled={!!busy} onClick={pullRequestFromPush}><GitPullRequestCreate size={13}/>{prLabel()}</button></div></div>}<div className="modal-actions"><button className="btn ghost" onClick={()=>setDialog(null)} disabled={!!busy}>{t('Cancelar')}</button><button className="btn primary" data-autofocus disabled={!!busy||s.behind>0} onClick={runPush}>{busy==='push'?t('Enviando…'):'Push'}</button></div></>}
+      {dialog==='pull-request'&&prRequest&&<PullRequest key={JSON.stringify(prRequest)} root={root} request={prRequest} busy={busy==='pull-request'} run={runPullRequest} onCancel={()=>setDialog(null)}/>}
       {dialog==='publish'&&<Publish root={root} branch={s.branch} hasCommits={!!s.head} busy={busy==='publish/github'||busy==='publish/gitlab'} onPublish={runPublish} onCancel={()=>setDialog(null)} onSettings={()=>{setDialog(null);onSettings('ai');}}/>}
       {dialog==='pull'&&<><h2 id="dialog-title"><ArrowDownToLine size={17}/>{tx('Pull em <hl>{branch}</hl>',{branch:s.branch},{hl:c=><span className="hl">{c}</span>})}</h2><p className="modal-text">{!s.upstream?t('Esta branch não acompanha um remoto. Faça push primeiro.'):s.ahead&&s.behind?t('Históricos divergentes: {ahead} commits locais e {behind} remotos. É preciso um merge.',{ahead:s.ahead,behind:s.behind}):s.behind?(s.behind===1?t('{n} commit remoto para trazer de {upstream}.',{n:1,upstream:s.upstream}):t('{n} commits remotos para trazer de {upstream}.',{n:s.behind,upstream:s.upstream})):t('Nada novo conhecido em {upstream}. O pull também consulta o remoto.',{upstream:s.upstream})}</p>
         <label className="radio"><input type="radio" checked={pullMode==='ff'} onChange={()=>setPullMode('ff')}/><span><b>{t('Somente fast-forward')}</b> <span className="muted">{t('— seguro, falha se houver divergência')}</span></span></label>
