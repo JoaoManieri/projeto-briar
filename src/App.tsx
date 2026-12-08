@@ -465,12 +465,42 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   async function runResetRemote(){if(!resetInfo?.branch)return;const p=resetInfo;const r=await action('reset-to-remote',{branch:p.branch,to:p.to,expected:p.sha},t('{branch} voltou para {to}.',{branch:p.branch!,to:p.to}));if(r){setDialog(null);setSelected('');reset();if(r.output?.reset&&p.ahead>0){setToast('');setUndo({stash:'',text:r.output.message,kind:'reset',reset:r.output.reset});}}}
   async function checkoutOnly(){if(!resetInfo?.branch)return;const p=resetInfo;setDialog(null);if(await action('switch',{branch:p.to},t('Agora em {branch}.',{branch:p.branch!}))){setSelected('');reset();}}
   function dropMerge(source:string,dest:string){if(source===dest)return;if(s?.merging){setError(t('Já existe um merge em andamento. Resolva os conflitos ou aborte antes.'));return;}openMerge(source,dest);}
+  // Soltar uma branch sobre outra abre um menu com o que dá para fazer entre as duas, no lugar onde ela caiu:
+  // fast-forward (só quando o destino está atrás, na mesma linha), merge, rebase da origem sobre o destino e PR/MR.
+  function dropMenu(e:React.DragEvent,source:string,dest:string){
+    if(!s||source===dest)return;
+    const src=allBranches.find(b=>b.name===source),dst=allBranches.find(b=>b.name===dest);if(!src||!dst)return;
+    const from=refTag(src.name,src.sha),to=refTag(dst.name,dst.sha),items:MenuItem[]=[];
+    const stopped=s.merging?t('Conclua ou aborte o {kind} em andamento primeiro.',{kind:s.merging.kind||'merge'}):'';
+    const srcUp=ancestors(src.sha,realCommits),dstUp=ancestors(dst.sha,realCommits);
+    const contained=src.sha===dst.sha||dstUp.has(src.sha),has=contained?t('{into} já contém {branch}.',{into:dst.name,branch:src.name}):'';
+    // Fast-forward: o destino (local) só anda para a frente até a origem, sem commit de merge e sem checkout.
+    if(!dst.remote&&!contained&&srcUp.has(dst.sha))
+      items.push({label:tx('Fast-forward de {branch} até {target}',{branch:to,target:from}),icon:<FastForward size={13}/>,hint:(()=>{const n=[...srcUp].filter(x=>!dstUp.has(x)).length;return n?`+${n}`:undefined;})(),disabled:!!busy||(dst.name===s.branch&&!!stopped),title:stopped||t('{into} avança até {branch}, sem commit de merge.',{into:dst.name,branch:src.name}),run:()=>action('fast-forward',{branch:dst.name,to:src.name},t('{into} avançou até {branch} (fast-forward).',{into:dst.name,branch:src.name}))});
+    items.push({label:tx('Merge de {branch} em {into}',{branch:from,into:to}),icon:<GitMerge size={13}/>,disabled:!!busy||!!stopped||!!has,title:stopped||has||undefined,run:()=>openMerge(src.name,dst.name)});
+    // Rebase: só de branch local. Se ela não é a atual, o GitBriar faz o checkout antes de abrir a confirmação.
+    if(!src.remote){
+      const why=s.merging||s.files.some(f=>!f.untracked)?blockedWhy():'',nothing=srcUp.has(dst.sha)?t('{branch} já contém {onto}: não há nada para reaplicar.',{branch:src.name,onto:dst.name}):'',current=src.name===s.branch;
+      items.push({label:tx('Rebase de {branch} sobre {onto}',{branch:from,onto:to}),icon:<GitPullRequestArrow size={13}/>,disabled:!!busy||!!why||!!nothing,
+        title:nothing||why||(current?t('Reaplica os commits de {branch} em cima de {onto}, deixando o histórico em linha reta.',{branch:src.name,onto:dst.name}):t('Faz checkout de {branch} e reaplica os commits dela em cima de {onto}.',{branch:src.name,onto:dst.name})),
+        run:async()=>{if(!current&&!await action('switch',{branch:src.name},t('Agora em {branch}.',{branch:src.name})))return;openRebase(dst.name);}});
+    }
+    // PR/MR da origem para o destino, com o diálogo de sempre (o destino precisa existir no remoto).
+    if(s.remotes.length){
+      const target=dst.remote?dst.name.slice(remoteOf(dst.name).length+1):dst.upstream?dst.upstream.slice(remoteOf(dst.upstream).length+1):dst.name;
+      const online=remoteBranches.some(x=>x.name.slice(remoteOf(x.name).length+1)===target);
+      const own=src.remote?src.name.slice(remoteOf(src.name).length+1):src.upstream?src.upstream.slice(remoteOf(src.upstream).length+1):src.name;
+      // A remota sobre a local que a acompanha (ou o contrário) é a mesma branch no serviço: não há PR/MR a abrir.
+      if(own!==target)items.push('sep',{label:prLabel(),icon:<GitPullRequestCreate size={13}/>,hint:`→ ${target}`,disabled:!!busy||!online,title:online?undefined:t('{branch} ainda não existe no remoto: faça push dela antes.',{branch:dst.name}),run:()=>openPullRequest({source:src.name,target})});
+    }
+    openMenu(e,t('Soltar {branch} em {into}',{branch:src.name,into:dst.name}),items);
+  }
   const dnd=(name:string,canDrag=true)=>({draggable:canDrag,
     onDragStart:(e:React.DragEvent)=>{e.stopPropagation();e.dataTransfer.setData(DRAG,name);e.dataTransfer.effectAllowed='move';setTimeout(()=>setDrag(name),0);}, // mexer na tela dentro do dragstart pode cancelar o arrastar no Chromium
     onDragEnd:()=>{setDrag(null);setDropOn(null);setDragRow(null);},
     onDragOver:(e:React.DragEvent)=>{if(!e.dataTransfer.types.includes(DRAG)||drag===name)return;e.preventDefault();e.dataTransfer.dropEffect='move';if(dropOn!==name)setDropOn(name);},
     onDragLeave:(e:React.DragEvent)=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setDropOn(d=>d===name?null:d);},
-    onDrop:(e:React.DragEvent)=>{e.preventDefault();e.stopPropagation();const src=e.dataTransfer.getData(DRAG)||drag;setDrag(null);setDropOn(null);setDragRow(null);if(src&&src!==name)dropMerge(src,name);}});
+    onDrop:(e:React.DragEvent)=>{e.preventDefault();e.stopPropagation();const src=e.dataTransfer.getData(DRAG)||drag;setDrag(null);setDropOn(null);setDragRow(null);if(src&&src!==name)dropMenu(e,src,name);}});
   useEffect(()=>{if(!drag)return;const end=()=>{setDrag(null);setDropOn(null);setDragRow(null);};document.addEventListener('dragend',end);document.addEventListener('drop',end);return()=>{document.removeEventListener('dragend',end);document.removeEventListener('drop',end);};},[drag]);
   function openBranch(fromSelected=false){setBranchName('');setBranchFrom(fromSelected?'selected':'head');setBranchCheckout(true);setDialog('branch');}
   function openPull(){setPullMode(s&&s.ahead>0&&s.behind>0?'merge':'ff');setDialog('pull');}
@@ -677,7 +707,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   const branchItem=(b:BranchRef)=>{const cur=!b.remote&&b.name===s.branch;const text=b.remote?b.name.slice(remoteOf(b.name).length+1):b.name;return <div key={b.name} {...dnd(b.name)} onContextMenu={e=>branchMenu(e,b.name)} className={`side-branch ${cur?'current':''} ${highlight===b.name?'highlighted':''} ${dropOn===b.name?'drop':''} ${drag===b.name?'dragging':''}`} style={{'--lane':laneColor(b.sha)} as CSSProperties}>
     <button className="side-branch-main" title={`${b.name}\n${t('Clique: localizar no grafo · Duplo clique: checkout · Arraste sobre outra branch: merge')}`} onClick={()=>{if(layout.cols.has(b.sha)){setRadarOpen(false);setSmartOpen(false);select(b.sha,true);}}} onDoubleClick={()=>openSwitch(b.name)}>
       <span className="lane-dot"/><span className="side-branch-name">{text}</span>
-      {dropOn===b.name&&drag&&<span className="drop-hint">{t('soltar: merge de {branch}',{branch:drag})}</span>}
+      {dropOn===b.name&&drag&&<span className="drop-hint">{t('soltar {branch} aqui: merge, rebase, PR…',{branch:drag})}</span>}
       {cur&&s.merging&&conflicts.length>0&&<span className="conflict-badge">{t('CONFLITO')}</span>}
       {cur?s.upstream&&(s.ahead>0||s.behind>0)&&<span className="sync-mini">{s.behind>0&&<><ArrowDown size={10}/>{s.behind}</>}{s.ahead>0&&<><ArrowUp size={10}/>{s.ahead}</>}</span>
         :!b.remote&&b.upstream&&(!!b.ahead||!!b.behind)&&<span className="sync-mini" title={t('{behind} atrás e {ahead} à frente de {upstream}',{behind:b.behind||0,ahead:b.ahead||0,upstream:b.upstream})}>{!!b.behind&&<><ArrowDown size={10}/>{b.behind}</>}{!!b.ahead&&<><ArrowUp size={10}/>{b.ahead}</>}</span>}
@@ -853,7 +883,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
         {actionsOpen?<Suspense fallback={<div className="empty" role="status">{t('Carregando…')}</div>}><GitHubActionsPanel root={root} actions={actions} sha={actionsSha} initialRun={actionsRun} visible={active} onClose={()=>setActionsOpen(false)} onClearSha={()=>setActionsSha(null)}/></Suspense>:radarOpen?<Suspense fallback={<div className="empty" role="status">{t('Carregando…')}</div>}><ConflictRadarPanel root={root} radar={radar} branches={s.branches} selection={radarSelection}
           onSelect={setRadarSelection} onClose={()=>setRadarOpen(false)} onPrepare={row=>dropMerge(radarName(row.source),radarName(row.target))}/></Suspense>:<>
         <div className="main-head">
-          <div className={`branch-pill ${s.branch&&dropOn===s.branch?'drop':''}`} {...(s.branch?dnd(s.branch,false):{})} title={t('Trocar de branch · solte uma branch aqui para fazer merge na atual')}>
+          <div className={`branch-pill ${s.branch&&dropOn===s.branch?'drop':''}`} {...(s.branch?dnd(s.branch,false):{})} title={t('Trocar de branch · solte uma branch aqui para ver merge, rebase e PR com a atual')}>
             <GitBranch size={16}/>
             <select aria-label={t('Trocar de branch')} value={s.branch||''} disabled={!!busy} onChange={e=>openSwitch(e.target.value)}>{!s.branch&&<option value="">{t('HEAD destacado')}</option>}<optgroup label="Local">{localBranches.map(b=><option key={b.name} value={b.name}>{b.name}</option>)}</optgroup>{remoteBranches.length>0&&<optgroup label={t('Remota')}>{remoteBranches.map(b=><option key={b.name} value={b.name}>{b.name}</option>)}</optgroup>}</select>
             <ChevronDown size={13} className="branch-pill-chev"/>
