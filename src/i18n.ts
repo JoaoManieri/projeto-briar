@@ -14,6 +14,7 @@ import smartCommit from '../locales/smart-commit.json';
 import publish from '../locales/publish.json';
 import integrations from '../locales/integrations.json';
 import branchMenu from '../locales/branch-menu.json';
+import pullRequest from '../locales/pull-request.json';
 
 export type Lang='pt'|'en'|'es';
 export const LANGS:{id:Lang;name:string;locale:string}[]=[
@@ -21,7 +22,7 @@ export const LANGS:{id:Lang;name:string;locale:string}[]=[
   {id:'en',name:'English',locale:'en-US'},
   {id:'es',name:'Español',locale:'es-ES'},
 ];
-const dict=Object.assign({},changelog,server,screens,app,common,radar,actions,smartCommit,publish,integrations,branchMenu) as Record<string,string[]>;
+const dict=Object.assign({},changelog,server,screens,app,common,radar,actions,smartCommit,publish,integrations,branchMenu,pullRequest) as Record<string,string[]>;
 
 let lang:Lang='pt';
 export const getLang=()=>lang;

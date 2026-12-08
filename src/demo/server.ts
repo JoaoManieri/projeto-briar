@@ -84,6 +84,9 @@ function handle(route:string,body:any,repoKey:string|undefined,signal?:AbortSign
       case 'gitlab/repos':throw new GitError('Conecte o GitLab primeiro.',401);
       case 'vercel':return vercelStatus();
       case 'publish/github':case 'publish/gitlab':throw unavailable();
+      case 'pull-request/forge':needRepo();return {kind:null,remote:null};
+      case 'pull-request/protected':needRepo();return {protected:null,kind:null,remote:null,target:null};
+      case 'pull-request':throw unavailable();
       case 'setup':return setupState();
       case 'prefs':return d.prefs;
       case 'git-config':{const scope=q.get('scope');if(scope==='local')return {scope,entries:entries(localConfig(needRepo().repo))};return {scope,entries:entries(d.global)};}
@@ -108,7 +111,7 @@ function handle(route:string,body:any,repoKey:string|undefined,signal?:AbortSign
     case 'workspace/activate':if(!d.open.includes(body.root))throw new GitError('Essa aba não está aberta.',404);d.active=body.root;return {ok:true,workspace:workspace()};
     case 'workspace/close':{const i=d.open.indexOf(body.root);if(i>=0){d.open.splice(i,1);if(d.active===body.root)d.active=d.open[Math.min(i,d.open.length-1)]||null;d.smart.discard(body.root);}return {ok:true,workspace:workspace()};}
     case 'workspace/forget':return {ok:true,workspace:workspace()};
-    case 'clone/start':case 'publish/github':case 'publish/gitlab':case 'publish/suggest':case 'github/connect':case 'gitlab/connect':case 'vercel/connect':case 'github/device/start':case 'setup/install-git':case 'explorer':throw unavailable();
+    case 'clone/start':case 'pull-request':case 'publish/github':case 'publish/gitlab':case 'publish/suggest':case 'github/connect':case 'gitlab/connect':case 'vercel/connect':case 'github/device/start':case 'setup/install-git':case 'explorer':throw unavailable();
     case 'clone/cancel':return {state:'idle'};
     case 'github/device/cancel':return {state:'idle'};
     case 'github/disconnect':return githubStatus();
