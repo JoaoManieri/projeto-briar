@@ -4,7 +4,7 @@ import {
   Archive,ArchiveRestore,CloudDownload,FastForward,ArrowDown,ArrowDownToLine,Download,LoaderCircle,RotateCw,ArrowLeft,ArrowRight,ArrowUp,ArrowUpToLine,Check,ChevronDown,ChevronRight,ChevronsUpDown,CircleAlert,CircleHelp,Cloud,Copy,ExternalLink,
   FileCode2,Folder,FolderGit2,GitBranch,GitBranchPlus,GitCommitHorizontal,GitMerge,GitPullRequestCreate,ShieldAlert,Laptop,LockKeyhole,Maximize2,Minus,Pencil,Plus,
   FlaskConical,Gift,Play,Radar,RefreshCw,Search,Send,Settings,Settings2,Sparkles,Sprout,Tag,Terminal,Trash2,TriangleAlert,Undo2,X,
-  Cherry,RotateCcw,SkipForward,PencilLine,GitPullRequestArrow,LocateFixed,MessageSquareText,Link2,Unlink
+  Cherry,RotateCcw,SkipForward,PencilLine,GitPullRequest,GitPullRequestArrow,LocateFixed,MessageSquareText,Link2,Unlink
 } from 'lucide-react';
 import {ancestors,laneGeometry,layoutGraph,palette,type History,type Commit} from './history';
 import {api} from './api';
@@ -25,6 +25,7 @@ import {DiffCode} from './DiffCode';
 import {ConflictResolver} from './ConflictResolver';
 import {Publish,type PublishInput} from './Publish';
 import {PullRequest,type PrForge,type PrRequest} from './PullRequest';
+import {openLink} from './links';
 import {DEMO,DEMO_BUILD,enterDemo,exitDemo} from './demo/flag';
 import {TabBar,moveTo,tabTitle,type Tab,type TabMeta} from './TabBar';
 
@@ -36,6 +37,8 @@ const SmartCommitResult=lazy(()=>import('./SmartCommitPanel').then(m=>({default:
 
 type FileState={path:string;oldPath?:string;index:string;worktree:string;staged:boolean;unstaged:boolean;untracked:boolean;conflicted:boolean;additions?:number;deletions?:number;binary?:boolean};
 type BranchRef={name:string;sha:string;remote:boolean;upstream?:string|null;ahead?:number;behind?:number};
+// PR (GitHub) ou MR (GitLab) aberto. ref: "remoto/branch de origem".
+type OpenRequest={ref:string;remote:string;kind:'github'|'gitlab';source:string;number:number;url:string;title:string;target:string;draft:boolean};
 type Stash={sha:string;index:number;base:string|null;untracked:boolean;date:string;branch:string|null;message:string};
 // Operação parada no meio (em geral por conflito). source é o lado que chega; ours, o rótulo da sua versão
 // (no rebase, a base onde os commits estão sendo reaplicados).
@@ -175,6 +178,9 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   // Pull request / merge request: o pedido do diálogo, o serviço do remoto (para os rótulos), a recusa de
   // push por branch protegida e a proteção do destino do merge.
   const [prRequest,setPrRequest]=useState<PrRequest|null>(null);
+  const [openRequests,setOpenRequests]=useState<Map<string,OpenRequest>>(()=>new Map());
+  const [requestsTick,setRequestsTick]=useState(0);
+  const requestsRefresh=useRef(false);
   const [forge,setForge]=useState<PrForge>(null);
   const [pushBlocked,setPushBlocked]=useState<{branch:string;remote:string;target:string;source:string|null;head:string;ahead:number}|null>(null);
   const [mergeProtected,setMergeProtected]=useState<{remote:string;target:string}|null>(null);
@@ -468,7 +474,21 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   // Pull request (GitHub) ou merge request (GitLab) da branch, com tudo o que ela tem e o destino não.
   function openPullRequest(req:PrRequest){setError('');setPrRequest(req);setDialog('pull-request');}
   const prLabel=(gitlab=forge==='gitlab')=>gitlab?t('Abrir merge request…'):t('Abrir pull request…');
-  async function runPullRequest(body:unknown){return action('pull-request',body,t('Pedido aberto.'));}
+  async function runPullRequest(body:unknown){const r=await action('pull-request',body,t('Pedido aberto.'));if(r){requestsRefresh.current=true;setRequestsTick(x=>x+1);}return r;}
+  // PRs/MRs abertos, para marcar as branches. Pede de novo ao mudar as branches remotas, ao voltar para a
+  // janela e a cada 3 minutos com a aba aberta (o servidor guarda a resposta por 60 s).
+  const remoteNames=remoteBranches.map(b=>b.name).join(' ');
+  useEffect(()=>{
+    if(!s?.remotes.length){setOpenRequests(new Map());return;}
+    const c=new AbortController(),fresh=requestsRefresh.current;requestsRefresh.current=false;
+    call('pull-request/open'+(fresh?'?refresh=1':''),undefined,c.signal).then((r:{requests:OpenRequest[]})=>setOpenRequests(new Map(r.requests.map(x=>[x.ref,x])))).catch(()=>{});
+    return()=>c.abort();
+  },[root,s?.remotes.join(' '),remoteNames,requestsTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(()=>{if(!active)return;const tick=()=>setRequestsTick(x=>x+1);const id=window.setInterval(tick,180000);window.addEventListener('focus',tick);return()=>{window.clearInterval(id);window.removeEventListener('focus',tick);};},[active]);
+  // PR/MR de uma branch: a remota pelo nome; a local pelo upstream ou, sem upstream, pelo mesmo nome num remoto.
+  const requestFor=(b:{name:string;remote:boolean;upstream?:string|null}|undefined):OpenRequest|undefined=>!b?undefined:b.remote?openRequests.get(b.name):b.upstream?openRequests.get(b.upstream):s?.remotes.map(r=>openRequests.get(`${r}/${b.name}`)).find(Boolean);
+  const requestTitle=(r:OpenRequest)=>[`${r.kind==='gitlab'?'Merge request !':'Pull request #'}${r.number}${r.draft?` · ${t('Rascunho')}`:''}: ${r.title}`,`${r.source} → ${r.target}`,t('Clique para abrir no {service}',{service:r.kind==='gitlab'?'GitLab':'GitHub'})].join('\n');
+  const openRequest=(r:OpenRequest)=>void openLink(r.url).catch(()=>{});
   // Push recusado por branch protegida: PR da feature que entrou no merge, ou de uma branch nova a partir do HEAD.
   function pullRequestFromPush(){if(!pushBlocked)return;const b=pushBlocked;openPullRequest({...(b.source?{source:b.source}:{from:b.head,suggestedName:`${b.target}-pr-${b.head.slice(0,7)}`}),target:b.target,protectedBranch:b.target,remote:b.remote,ahead:b.ahead,reason:'push'});}
   useEffect(()=>{if(dialog!=='push')setPushBlocked(null);},[dialog]);
@@ -546,7 +566,9 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
     if(lb?.upstream&&lb.behind){sections[0].push(canFF(lb)
       ?{label:tx('Fast-forward {branch} até {upstream} ({n})',{branch:refTag(lb.name,lb.sha),upstream:lb.upstream,n:lb.behind}),icon:<FastForward size={13}/>,disabled:!!busy||(lb.name===s.branch&&!!s.merging),run:()=>fastForward(lb)}
       :{label:t('Fast-forward até {upstream}',{upstream:lb.upstream}),icon:<FastForward size={13}/>,disabled:true,title:t('{branch} e {upstream} divergiram ({ahead} só aqui, {behind} só lá): use merge.',{branch:lb.name,upstream:lb.upstream,ahead:lb.ahead??0,behind:lb.behind})});}
-    if(s.remotes.length)sections[0].push({label:prLabel(),icon:<GitPullRequestCreate size={13}/>,disabled:!!busy,run:()=>openPullRequest({source:b.name})});
+    const req=requestFor(b);
+    if(req)sections[0].push({label:req.kind==='gitlab'?t('Abrir merge request !{number} no GitLab',{number:req.number}):t('Abrir pull request #{number} no GitHub',{number:req.number}),icon:<ExternalLink size={13}/>,title:req.title,run:()=>openRequest(req)});
+    else if(s.remotes.length)sections[0].push({label:prLabel(),icon:<GitPullRequestCreate size={13}/>,disabled:!!busy,run:()=>openPullRequest({source:b.name})});
     if(lb&&remote&&lb.upstream===remote&&lb.ahead)sections[0].push({label:t('Voltar {branch} para {upstream}…',{branch:lb.name,upstream:remote}),icon:<RotateCcw size={13}/>,danger:true,disabled:!!busy,title:t('Descarta os commits locais que não estão em {upstream}',{upstream:remote}),run:()=>openResetFor(remote)});
     if(lb?.upstream)sections[0].push({label:t('Parar de acompanhar {upstream}',{upstream:lb.upstream}),icon:<Unlink size={13}/>,disabled:!!busy,run:()=>action('branch-upstream',{branch:lb.name},t('Upstream removido.'))});
     else if(lb&&remote)sections[0].push({label:t('Acompanhar {upstream}',{upstream:remote}),icon:<Link2 size={13}/>,disabled:!!busy,run:()=>action('branch-upstream',{branch:lb.name,upstream:remote},t('Upstream definido.'))});
@@ -663,6 +685,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
         :!b.remote&&b.upstream&&(!!b.ahead||!!b.behind)&&<span className="sync-mini" title={t('{behind} atrás e {ahead} à frente de {upstream}',{behind:b.behind||0,ahead:b.ahead||0,upstream:b.upstream})}>{!!b.behind&&<><ArrowDown size={10}/>{b.behind}</>}{!!b.ahead&&<><ArrowUp size={10}/>{b.ahead}</>}</span>}
       {cur&&<Check size={14} strokeWidth={2.6} className="cur-check"/>}
     </button>
+    {(()=>{const req=requestFor(b);return req&&<button type="button" className={`pr-badge ${req.draft?'draft':''}`} title={requestTitle(req)} aria-label={requestTitle(req)} onClick={()=>openRequest(req)}><GitPullRequest size={11}/>{req.kind==='gitlab'?'!':'#'}{req.number}</button>;})()}
     <RadarIndicator rows={radar.byBranch.get(radarRef(b))} open={openRadar}/>
     <span className="side-actions">
       <button title={highlight===b.name?t('Remover destaque'):t('Destacar no grafo')} onClick={()=>setHighlight(highlight===b.name?'all':b.name)}><Search size={12}/></button>
@@ -679,6 +702,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
     <span className="pill-text">{l.text}</span>
     {l.local&&<Laptop size={11} className="pill-icon"/>}
     {l.remote&&<Cloud size={12} className="pill-icon"/>}
+    {(()=>{const req=l.tag?undefined:l.local?requestFor(localBranches.find(x=>x.name===l.local)):l.remote?openRequests.get(l.remote):undefined;return req&&<span role="link" tabIndex={-1} className={`pill-pr ${req.draft?'draft':''}`} title={requestTitle(req)} onClick={e=>{e.stopPropagation();openRequest(req);}} onDoubleClick={e=>e.stopPropagation()}><GitPullRequest size={10}/>{req.number}</span>;})()}
   </span>;};
 
   // Operação parada: nome, rótulo da "sua versão" (no rebase, a base) e o que dá para fazer além de concluir.

@@ -88,6 +88,8 @@ function handle(route:string,body:any,repoKey:string|undefined,signal?:AbortSign
       case 'publish/github':case 'publish/gitlab':throw unavailable();
       case 'pull-request/forge':needRepo();return {kind:null,remote:null};
       case 'pull-request/protected':needRepo();return {protected:null,kind:null,remote:null,target:null};
+      case 'pull-request/open':needRepo();return {requests:[]};
+      case 'pull-request/options':throw unavailable();
       case 'pull-request':throw unavailable();
       case 'setup':return setupState();
       case 'prefs':return d.prefs;

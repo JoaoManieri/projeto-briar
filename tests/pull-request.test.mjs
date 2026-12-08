@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {GitRepository} from '../server/git.mjs';
 import {createApp} from '../server/index.mjs';
-import {protectedRejection,forgeOf,suggestPullRequest,titleFromBranch,compareUrl,pullRequestInfo,openPullRequest,protectedContext,protectionFor} from '../server/pull-request.mjs';
+import {protectedRejection,forgeOf,suggestPullRequest,titleFromBranch,compareUrl,pullRequestInfo,openPullRequest,protectedContext,protectionFor,pullRequestType,suggestedLabels,pullRequestOptions,openRequests,optionsFor} from '../server/pull-request.mjs';
 const exec=promisify(execFile);
 Object.assign(process.env,{GIT_CONFIG_COUNT:'1',GIT_CONFIG_KEY_0:'core.autocrlf',GIT_CONFIG_VALUE_0:'false',GIT_CONFIG_NOSYSTEM:'1'});
 const git=async(p,...args)=>(await exec('git',['-C',p,...args],{encoding:'utf8'})).stdout.trim();
@@ -162,4 +162,118 @@ test('push recusado por branch protegida: a API explica e indica a feature que e
   const info=await (await fetch(base+'/api/pull-request?branch=feature%2Flogin-social',{headers})).json();
   assert.equal(info.connected,false);assert.equal(info.total,2);
  }finally{await new Promise(resolve=>app.server.close(resolve));await rm(dir,{recursive:true,force:true});}
+});
+
+test('tipo do pedido pela branch ou pelos commits, e a label que corresponde a ele',()=>{
+ assert.equal(pullRequestType('feature/login',[]),'feat');
+ assert.equal(pullRequestType('hotfix/sair',[{subject:'feat: x'}]),'fix');
+ assert.equal(pullRequestType('login-social',[{subject:'fix: a'},{subject:'fix(ui): b'},{subject:'feat: c'},{subject:'Merge x',merge:true}]),'fix');
+ assert.equal(pullRequestType('qualquer',[{subject:'sem padrão'}]),null);
+ const labels=[{name:'bug'},{name:'type::bug'},{name:'enhancement'},{name:'priority::high'},{name:'kind/documentation'}];
+ assert.deepEqual(suggestedLabels(labels,'fix'),['type::bug']);
+ assert.deepEqual(suggestedLabels(labels,'feat'),['enhancement']);
+ assert.deepEqual(suggestedLabels(labels,'docs'),['kind/documentation']);
+ assert.deepEqual(suggestedLabels(labels,'chore'),[]);
+ assert.deepEqual(suggestedLabels(labels,null),[]);
+});
+
+test('página de criação no navegador leva labels, responsáveis e revisores quando o serviço aceita',()=>{
+ const gh=new URL(compareUrl(forgeOf('https://github.com/ana/proj.git'),{source:'f',target:'main',title:'T',reviewers:['bia'],assignees:['ana'],labels:['bug','ui']}));
+ assert.equal(gh.searchParams.get('labels'),'bug,ui');assert.equal(gh.searchParams.get('assignees'),'ana');assert.equal(gh.searchParams.has('reviewers'),false);
+ const lab=new URL(compareUrl(forgeOf('https://gitlab.com/acme/app.git'),{source:'f',target:'main',title:'T',reviewers:['7'],assignees:['3','4'],labels:['bug'],labelIds:[11]}));
+ assert.deepEqual(lab.searchParams.getAll('merge_request[assignee_ids][]'),['3','4']);
+ assert.deepEqual(lab.searchParams.getAll('merge_request[reviewer_ids][]'),['7']);
+ assert.deepEqual(lab.searchParams.getAll('merge_request[label_ids][]'),['11']);
+});
+
+test('GitHub: responsáveis, labels, revisores (sem o autor) e notificações desligadas depois de criar',async()=>{
+ const {dir,repo}=await fixture();
+ try{
+  const calls=[];
+  const base=githubFake(calls);
+  const fetcher=async(url,init={})=>{
+   const u=new URL(url);
+   if(u.pathname==='/repos/ana/proj/pulls'&&init.method==='POST'){calls.push({method:'POST',path:u.pathname,body:JSON.parse(init.body)});return response({number:7,html_url:'https://github.com/ana/proj/pull/7',node_id:'PR_kw1',user:{login:'Ana'}},{status:201});}
+   if(u.pathname==='/repos/ana/proj/issues/7'){calls.push({method:init.method,path:u.pathname,body:JSON.parse(init.body)});return response({});}
+   if(u.pathname==='/repos/ana/proj/pulls/7/requested_reviewers'){calls.push({method:init.method,path:u.pathname,body:JSON.parse(init.body)});return response({message:'Reviews may only be requested from collaborators.'},{status:422});}
+   if(u.pathname==='/graphql'){calls.push({method:init.method,path:u.pathname,body:JSON.parse(init.body)});return response({data:{updateSubscription:{subscribable:{viewerSubscription:'UNSUBSCRIBED'}}}});}
+   return base(url,init);
+  };
+  const out=await openPullRequest(repo,{branch:'feature/login-social',target:'main',title:'Login',reviewers:['ana','bia'],assignees:['ana'],labels:['bug'],subscribe:false},ctxFor(fetcher),'en');
+  assert.equal(out.number,7);
+  assert.deepEqual(calls.find(c=>c.path==='/repos/ana/proj/issues/7'),{method:'PATCH',path:'/repos/ana/proj/issues/7',body:{assignees:['ana'],labels:['bug']}});
+  assert.deepEqual(calls.find(c=>c.path.endsWith('/requested_reviewers')).body,{reviewers:['bia']});
+  assert.equal(calls.find(c=>c.path==='/graphql').body.variables.id,'PR_kw1');
+  // O revisor recusado não desfaz o PR: vira aviso, no idioma pedido.
+  assert.deepEqual(out.warnings,["The pull request was opened, but GitHub didn't accept the reviewers: Reviews may only be requested from collaborators."]);
+  await assert.rejects(()=>openPullRequest(repo,{branch:'feature/login-social',target:'main',title:'x',reviewers:['a b']},ctxFor(fetcher)),/revisores inválida/);
+  await assert.rejects(()=>openPullRequest(repo,{branch:'feature/login-social',target:'main',title:'x',labels:['a,b']},ctxFor(fetcher)),/labels inválida/);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('GitLab: revisores, responsáveis e labels na criação; notificações só mudam quando diferem',async()=>{
+ const {dir,repo}=await fixture('https://gitlab.com/acme/web/app.git');
+ try{
+  const calls=[];
+  const fetcher=async(url,init={})=>{
+   const u=new URL(url);calls.push({method:init.method||'GET',path:u.pathname,body:init.body?JSON.parse(init.body):null});
+   if(u.pathname==='/api/v4/projects/acme%2Fweb%2Fapp')return response({default_branch:'main'});
+   if(u.pathname==='/api/v4/projects/acme%2Fweb%2Fapp/merge_requests'&&init.method==='POST')return response({iid:3,web_url:'https://gitlab.com/acme/web/app/-/merge_requests/3',subscribed:true},{status:201});
+   if(u.pathname==='/api/v4/projects/acme%2Fweb%2Fapp/merge_requests/3/unsubscribe')return response({},{status:201});
+   if(u.pathname==='/api/v4/projects/acme%2Fweb%2Fapp/merge_requests')return response([]);
+   if(u.pathname.startsWith('/api/v4/projects/acme%2Fweb%2Fapp/repository/branches/'))return response({protected:false});
+   throw new Error('rota inesperada '+url);
+  };
+  const ctx={token:async kind=>kind==='gitlab'?'glpat-1234567890abcdefghij':null,gitlabHost:'gitlab.com',options:()=>({host:'gitlab.com',fetcher})};
+  const out=await openPullRequest(repo,{branch:'feature/login-social',target:'main',title:'Login',reviewers:['7'],assignees:['3'],labels:['type::bug','ui'],subscribe:false},ctx);
+  assert.equal(out.number,3);assert.equal(out.warnings,undefined);
+  const post=calls.find(c=>c.method==='POST'&&c.path.endsWith('/merge_requests')).body;
+  assert.deepEqual([post.reviewer_ids,post.assignee_ids,post.labels],[[7],[3],'type::bug,ui']);
+  assert.ok(calls.some(c=>c.path.endsWith('/merge_requests/3/unsubscribe')));
+  calls.length=0;
+  await openPullRequest(repo,{branch:'feature/login-social',target:'main',title:'Login',subscribe:true},ctx);
+  assert.ok(!calls.some(c=>/subscribe$/.test(c.path)));
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('pessoas e labels do GitLab (sem repetidos nem bloqueados) e a label sugerida',async()=>{
+ const forge=forgeOf('https://gitlab.com/acme/app.git');
+ const fetcher=async url=>{
+  const u=new URL(url);
+  if(u.pathname==='/api/v4/user')return response({id:3,username:'ana'});
+  if(u.pathname==='/api/v4/projects/acme%2Fapp/members/all')return response([{id:3,username:'ana',name:'Ana',state:'active'},{id:7,username:'bia',name:'Bia',state:'active'},{id:3,username:'ana',state:'active'},{id:9,username:'zeca',state:'blocked'}]);
+  if(u.pathname==='/api/v4/projects/acme%2Fapp/labels')return response([{id:11,name:'type::feature',color:'#1f75cb',description:'Nova'},{id:12,name:'bug',color:'red'}]);
+  throw new Error('rota inesperada '+url);
+ };
+ const o=await pullRequestOptions(forge,'t',{host:'gitlab.com',fetcher},{type:'feat'});
+ assert.deepEqual(o.me,{key:'3',login:'ana'});
+ assert.deepEqual(o.users.map(u=>u.key),['3','7']);
+ assert.deepEqual(o.labels,[{name:'type::feature',color:'#1f75cb',description:'Nova',id:11},{name:'bug',color:null,description:'',id:12}]);
+ assert.deepEqual(o.suggested,['type::feature']);
+ assert.equal(o.selfReview,true);
+});
+
+test('PRs abertos por remoto, sem os que vêm de forks',async()=>{
+ const {dir,repo,root}=await fixture();
+ try{
+  await git(root,'remote','add','lab','https://gitlab.com/acme/app.git');
+  const fetcher=async url=>{
+   const u=new URL(url);
+   if(u.pathname==='/repos/ana/proj/pulls')return response([
+    {number:7,html_url:'https://github.com/ana/proj/pull/7',title:'Login',draft:true,head:{ref:'feature/login-social',repo:{full_name:'Ana/Proj'}},base:{ref:'main'}},
+    {number:8,html_url:'https://github.com/ana/proj/pull/8',title:'Fork',head:{ref:'main',repo:{full_name:'zeca/proj'}},base:{ref:'main'}},
+   ]);
+   if(u.pathname==='/api/v4/projects/acme%2Fapp/merge_requests')return response([
+    {iid:2,web_url:'https://gitlab.com/acme/app/-/merge_requests/2',title:'X',source_branch:'x',target_branch:'main',source_project_id:1,target_project_id:1},
+    {iid:5,web_url:'https://gitlab.com/acme/app/-/merge_requests/5',title:'Fork',source_branch:'y',target_branch:'main',source_project_id:9,target_project_id:1},
+   ]);
+   throw new Error('rota inesperada '+url);
+  };
+  const ctx={token:async()=>'tok_1234567890abcdef',gitlabHost:'gitlab.com',options:()=>({host:'gitlab.com',fetcher})};
+  const {requests}=await openRequests(repo,ctx);
+  assert.deepEqual(requests.map(r=>[r.ref,r.kind,r.number,r.draft]).sort(),[['lab/x','gitlab',2,false],['origin/feature/login-social','github',7,true]]);
+  // Sem conta conectada: nada, e sem chamar a API.
+  assert.deepEqual(await openRequests(repo,{...ctx,token:async()=>null,options:()=>({fetcher:()=>{throw new Error('não devia chamar');}})}),{requests:[]});
+  await assert.rejects(()=>optionsFor(repo,{remote:'nao-existe'},ctx),/Remoto não encontrado/);
+ }finally{await rm(dir,{recursive:true,force:true});}
 });

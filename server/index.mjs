@@ -20,7 +20,7 @@ import {locateInExplorer,systemOpenFile} from './explorer.mjs';
 import {langOf,errorText,msg,tr} from './i18n.mjs';
 import {LocalAI} from './smart-commit/ai/manager.mjs';
 import {SmartCommit} from './smart-commit/index.mjs';
-import {pullRequestInfo,openPullRequest,forgeFor,protectionFor,protectedRejection,protectedContext} from './pull-request.mjs';
+import {pullRequestInfo,openPullRequest,forgeFor,protectionFor,protectedRejection,protectedContext,optionsFor,openRequests} from './pull-request.mjs';
 import {checkPublish,createGitHubRepo,githubOwners,createGitLabProject,gitlabNamespaces,repoContext,ruleSuggestion,aiSuggestion} from './publish.mjs';
 const project=path.resolve(fileURLToPath(new URL('../',import.meta.url)));
 const RADAR_ACTIONS=new Set(['commit','switch','pull','push','branch','branch-delete','merge','fast-forward','merge-abort','stash-branch','cherry-pick','revert','reset','undo-move','rebase','operation-skip','branch-rename','checkout-commit','push-branch','reset-to-remote','reset-undo']);
@@ -99,6 +99,8 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
   saveTail=result.catch(()=>{});
   return result;
  }
+ // PRs/MRs abertos por clone: a lista de branches pede de novo a cada foco da janela, então guarda 60 s.
+ const openCache=new Map();
  // Pull request (GitHub) e merge request (GitLab): tokens e opções de teste de cada serviço.
  const prContext=()=>({token:kind=>kind==='gitlab'?gitlabToken():githubToken(),gitlabHost:gitlabHost(),options:kind=>kind==='gitlab'?{host:gitlabHost(),...gitlabOptions}:{...publishOptions}});
  const startError=lang=>initialError?`${initialError.path}: ${errorText(initialError.error,lang)}`:'';
@@ -251,6 +253,14 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
      if(!repo)throw key?new GitError('Essa aba não está mais aberta.',404):new GitError('Abra um clone local primeiro.');
      const q=url.searchParams;
      if(url.pathname==='/api/pull-request/forge')return send(res,200,await forgeFor(repo,gitlabHost()));
+     if(url.pathname==='/api/pull-request/options')return send(res,200,await optionsFor(repo,{remote:q.get('remote'),type:q.get('type')},prContext()));
+     if(url.pathname==='/api/pull-request/open'){
+      const hit=openCache.get(repo.root);
+      if(hit&&!q.has('refresh')&&Date.now()-hit.at<60000)return send(res,200,hit.data);
+      const data=await openRequests(repo,prContext());
+      openCache.set(repo.root,{at:Date.now(),data});
+      return send(res,200,data);
+     }
      if(url.pathname==='/api/pull-request/protected')return send(res,200,await protectionFor(repo,q.get('branch'),prContext()));
      if(url.pathname==='/api/pull-request')return send(res,200,await pullRequestInfo(repo,{branch:q.get('branch')||undefined,target:q.get('target')||undefined,from:q.get('from')||undefined},prContext(),lang));
     }
@@ -421,7 +431,7 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
     if(url.pathname==='/api/pull-request'){
      let out;
      try{out=await openPullRequest(repo,input,prContext(),lang);}
-     finally{if(radars.get(repo.root)===radar)radar.schedule();}
+     finally{openCache.delete(repo.root);if(radars.get(repo.root)===radar)radar.schedule();}
      const {pushed,...result}=out;
      if(pushed&&actionMonitors.get(repo.root)===actionMonitor)void actionMonitor.pushed(pushed);
      return send(res,200,{ok:true,output:localized(result,lang)});

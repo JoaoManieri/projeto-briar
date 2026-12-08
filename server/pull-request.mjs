@@ -70,14 +70,18 @@ export function suggestPullRequest(branch,commits,lang='pt'){
 }
 
 // Endereço da página de criação no navegador, com origem, destino e título (e a descrição, se couber).
-export function compareUrl(forge,{source,target,title,body}){
+// O GitHub aceita labels e responsáveis no endereço (revisores não); o GitLab aceita os três, por id.
+export function compareUrl(forge,{source,target,title,body,reviewers=[],assignees=[],labels=[],labelIds=[]}){
  const limit=2000;
  const build=withBody=>{
   if(forge.kind==='github'){
-   const q=new URLSearchParams({expand:'1',...(title?{title}:{}),...(withBody&&body?{body}:{})});
+   const q=new URLSearchParams({expand:'1',...(title?{title}:{}),...(withBody&&body?{body}:{}),...(labels.length?{labels:labels.join(',')}:{}),...(assignees.length?{assignees:assignees.join(',')}:{})});
    return `${forge.web}/compare/${encodeURIComponent(target)}...${encodeURIComponent(source)}?${q}`;
   }
   const q=new URLSearchParams({'merge_request[source_branch]':source,'merge_request[target_branch]':target,...(title?{'merge_request[title]':title}:{}),...(withBody&&body?{'merge_request[description]':body}:{})});
+  for(const id of assignees)q.append('merge_request[assignee_ids][]',String(id));
+  for(const id of reviewers)q.append('merge_request[reviewer_ids][]',String(id));
+  for(const id of labelIds)q.append('merge_request[label_ids][]',String(id));
   return `${forge.web}/-/merge_requests/new?${q}`;
  };
  const full=build(true);
@@ -122,10 +126,27 @@ export async function isProtected(forge,token,branch,options){
  return r.ok&&typeof r.data?.protected==='boolean'?r.data.protected:null;
 }
 
-export async function createPullRequest(forge,token,{source,target,title,body,draft,removeSource},options){
+// extras: reviewers e assignees (GitHub: logins; GitLab: ids), labels (nomes) e subscribe (true/false:
+// receber ou não as notificações do pedido; undefined deixa como o serviço fizer). No GitHub, revisores,
+// responsáveis, labels e notificações vão em chamadas depois da criação: se uma falhar, o PR continua
+// aberto e o motivo volta em warnings.
+export async function createPullRequest(forge,token,{source,target,title,body,draft,removeSource,reviewers=[],assignees=[],labels=[],subscribe},options){
  if(forge.kind==='github'){
   const r=await request(forge,token,`/repos/${forge.repository}/pulls`,{method:'POST',body:{title,head:source,base:target,body,draft:!!draft},options});
-  if(r.ok&&typeof r.data?.html_url==='string')return {number:Number(r.data.number),url:r.data.html_url};
+  if(r.ok&&typeof r.data?.html_url==='string'){
+   const number=Number(r.data.number),warnings=[];
+   const step=async(text,fn)=>{try{const x=await fn();if(!x.ok)warnings.push({text,reason:reasonsOf(x.data)||String(x.status)});}catch(e){warnings.push({text,reason:e.message});}};
+   const author=String(r.data.user?.login||'').toLowerCase();
+   const review=reviewers.filter(l=>l.toLowerCase()!==author);
+   if(assignees.length||labels.length)await step(msg('O pull request foi aberto, mas o GitHub não aceitou os responsáveis e as labels: {reason}'),()=>request(forge,token,`/repos/${forge.repository}/issues/${number}`,{method:'PATCH',body:{...(assignees.length?{assignees}:{}),...(labels.length?{labels}:{})},options}));
+   if(review.length)await step(msg('O pull request foi aberto, mas o GitHub não aceitou os revisores: {reason}'),()=>request(forge,token,`/repos/${forge.repository}/pulls/${number}/requested_reviewers`,{method:'POST',body:{reviewers:review},options}));
+   // Quem abre o PR já fica inscrito; para sair, só pelo GraphQL (updateSubscription).
+   if(subscribe===false&&typeof r.data.node_id==='string')await step(msg('O pull request foi aberto, mas não deu para desligar as notificações: {reason}'),async()=>{
+    const x=await request(forge,token,'/graphql',{method:'POST',body:{query:'mutation($id:ID!){updateSubscription(input:{subscribableId:$id,state:UNSUBSCRIBED}){subscribable{viewerSubscription}}}',variables:{id:r.data.node_id}},options});
+    return x.ok&&Array.isArray(x.data?.errors)&&x.data.errors.length?{ok:false,status:x.status,data:x.data}:x;
+   });
+   return {number,url:r.data.html_url,warnings};
+  }
   const reasons=reasonsOf(r.data);
   if(r.status===401)throw new GitError('O GitHub recusou o acesso: o token é inválido ou expirou.',401);
   if(/already exists/i.test(reasons))throw Object.assign(new GitError('Já existe um pull request aberto de {source} para {target}.',409,{source,target}),{existing:true});
@@ -134,13 +155,122 @@ export async function createPullRequest(forge,token,{source,target,title,body,dr
   if(r.status===403||r.status===404)throw new GitError('A conta conectada não pode abrir pull request em {repo}. Confira o acesso ao repositório (em organizações, o GitBriar também precisa estar autorizado).',403,{repo:forge.repository});
   throw new GitError('O GitHub recusou: {reason}',400,{reason:reasons||String(r.status)});
  }
- const r=await request(forge,token,`${projectRoute(forge.repository)}/merge_requests`,{method:'POST',body:{source_branch:source,target_branch:target,title:draft&&!/^draft:/i.test(title)?`Draft: ${title}`:title,description:body,remove_source_branch:!!removeSource},options});
- if(r.ok&&typeof r.data?.web_url==='string')return {number:Number(r.data.iid),url:r.data.web_url};
+ const extra={...(reviewers.length?{reviewer_ids:reviewers.map(Number)}:{}),...(assignees.length?{assignee_ids:assignees.map(Number)}:{}),...(labels.length?{labels:labels.join(',')}:{})};
+ const r=await request(forge,token,`${projectRoute(forge.repository)}/merge_requests`,{method:'POST',body:{source_branch:source,target_branch:target,title:draft&&!/^draft:/i.test(title)?`Draft: ${title}`:title,description:body,remove_source_branch:!!removeSource,...extra},options});
+ if(r.ok&&typeof r.data?.web_url==='string'){
+  const number=Number(r.data.iid),warnings=[];
+  // O MR já diz se quem abriu está inscrito; só muda quando é diferente do pedido.
+  if(typeof subscribe==='boolean'&&r.data.subscribed!==subscribe){
+   const x=await request(forge,token,`${projectRoute(forge.repository)}/merge_requests/${number}/${subscribe?'subscribe':'unsubscribe'}`,{method:'POST',options}).catch(e=>({ok:false,status:0,data:{message:e.message}}));
+   if(!x.ok&&x.status!==304)warnings.push({text:subscribe?msg('O merge request foi aberto, mas não deu para ligar as notificações: {reason}'):msg('O merge request foi aberto, mas não deu para desligar as notificações: {reason}'),reason:reasonsOf(x.data)||String(x.status)});
+  }
+  return {number,url:r.data.web_url,warnings};
+ }
  const reasons=reasonsOf(r.data);
  if(r.status===401)throw new GitError('O GitLab recusou o acesso: o token é inválido ou expirou.',401);
  if(r.status===409||/already exists/i.test(reasons))throw Object.assign(new GitError('Já existe um merge request aberto de {source} para {target}.',409,{source,target}),{existing:true});
  if(r.status===403||r.status===404)throw new GitError('A conta conectada não pode abrir merge request em {repo}. Confira se ela é pelo menos developer no projeto e se o token tem o escopo api.',403,{repo:forge.repository});
  throw new GitError('O GitLab recusou: {reason}',400,{reason:reasons||String(r.status)});
+}
+
+// ---- Revisores, responsáveis e labels ----
+// Tipo do pedido: o prefixo da branch (feature/…, fix/…) ou, senão, o tipo mais comum entre os commits no
+// formato Conventional Commits. null quando não dá para dizer.
+const TYPE_OF={feat:'feat',feature:'feat',features:'feat',fix:'fix',bugfix:'fix',hotfix:'fix',bug:'fix',docs:'docs',doc:'docs',refactor:'refactor',perf:'perf',test:'test',tests:'test',chore:'chore',ci:'ci',build:'build'};
+export function pullRequestType(branch,commits=[]){
+ const parts=String(branch||'').toLowerCase().split('/');
+ if(parts.length>1&&TYPE_OF[parts[0]])return TYPE_OF[parts[0]];
+ const count=new Map();
+ for(const c of commits){
+  if(c.merge)continue;
+  const m=CC.exec(c.subject||'');if(!m)continue;
+  const k=TYPE_OF[m[1].toLowerCase()]||m[1].toLowerCase();count.set(k,(count.get(k)||0)+1);
+ }
+ let best=null,n=0;for(const [k,v] of count)if(v>n){best=k;n=v;}
+ return best;
+}
+// Nomes comuns de label para cada tipo. "type::feature", "kind/bug" e "Type: Bug" contam pelo que vem depois do escopo.
+const LABEL_WORDS={
+ feat:['feature','feat','features','enhancement','new feature','funcionalidade','nova funcionalidade','melhoria','story'],
+ fix:['bug','fix','bugfix','hotfix','correção','correcao','defect','defeito','erro'],
+ docs:['documentation','docs','doc','documentação','documentacao'],
+ refactor:['refactor','refactoring','tech debt','technical debt','refatoração','refatoracao'],
+ perf:['performance','perf'],
+ test:['test','tests','testing','teste','testes'],
+ chore:['chore','maintenance','manutenção','manutencao'],
+ ci:['ci','ci/cd','pipeline'],
+ build:['build','dependencies','dependências','dependencias'],
+};
+const TYPE_SCOPE=/^(?:type|kind|tipo|category|categoria)\s*(?:::|\/|:)\s*/i;
+// Label do repositório que corresponde ao tipo; a com escopo de tipo (type::feature) ganha da solta.
+export function suggestedLabels(labels,type){
+ const words=LABEL_WORDS[type];if(!words)return [];
+ const hits=labels.filter(l=>words.includes(String(l.name).replace(TYPE_SCOPE,'').trim().toLowerCase()));
+ hits.sort((a,b)=>Number(TYPE_SCOPE.test(b.name))-Number(TYPE_SCOPE.test(a.name)));
+ return hits.length?[hits[0].name]:[];
+}
+const color=c=>{const v=String(c||'').trim();return /^#?[0-9a-f]{6}$/i.test(v)?(v.startsWith('#')?v:'#'+v):null;};
+// Até 5 páginas de 100 de uma lista da API; a primeira página com erro vira GitError.
+async function listAll(forge,token,route,options){
+ const out=[];
+ for(let page=1;page<=5;page++){
+  const r=await request(forge,token,`${route}${route.includes('?')?'&':'?'}per_page=100&page=${page}`,{options});
+  if(!r.ok){
+   if(page>1)break;
+   if(r.status===401)throw forge.kind==='github'?new GitError('O GitHub recusou o acesso: o token é inválido ou expirou.',401):new GitError('O GitLab recusou o acesso: o token é inválido ou expirou.',401);
+   throw new GitError('Não deu para carregar revisores e labels de {repo} ({status}).',r.status===404?404:403,{repo:forge.repository,status:r.status});
+  }
+  if(!Array.isArray(r.data))break;
+  out.push(...r.data);
+  if(r.data.length<100)break;
+ }
+ return out;
+}
+// Pessoas e labels do repositório para o pedido. key: o que vai para a API (GitHub: login; GitLab: id).
+// type: tipo do pedido (pullRequestType), para já sugerir a label certa.
+export async function pullRequestOptions(forge,token,options,{type}={}){
+ const lab=forge.kind==='gitlab';
+ if(!lab){
+  const [me,users,labels]=await Promise.all([
+   request(forge,token,'/user',{options}),
+   listAll(forge,token,`/repos/${forge.repository}/assignees`,options),
+   listAll(forge,token,`/repos/${forge.repository}/labels`,options),
+  ]);
+  const list=labels.filter(l=>typeof l?.name==='string').map(l=>({name:l.name,color:color(l.color),description:String(l.description||'')}));
+  return {
+   me:me.ok&&typeof me.data?.login==='string'?{key:me.data.login,login:me.data.login}:null,
+   users:users.filter(u=>typeof u?.login==='string').map(u=>({key:u.login,login:u.login,name:null})).sort((a,b)=>a.login.localeCompare(b.login)),
+   labels:list,suggested:suggestedLabels(list,type),selfReview:false,
+  };
+ }
+ const route=projectRoute(forge.repository);
+ const [me,users,labels]=await Promise.all([
+  request(forge,token,'/user',{options}),
+  listAll(forge,token,`${route}/members/all`,options),
+  listAll(forge,token,`${route}/labels?include_ancestor_groups=true`,options),
+ ]);
+ const seen=new Set();
+ const people=users.filter(u=>Number.isInteger(u?.id)&&typeof u.username==='string'&&(!u.state||u.state==='active')&&!seen.has(u.id)&&seen.add(u.id))
+  .map(u=>({key:String(u.id),login:u.username,name:u.name?String(u.name):null})).sort((a,b)=>a.login.localeCompare(b.login));
+ const list=labels.filter(l=>typeof l?.name==='string').map(l=>({name:l.name,color:color(l.color),description:String(l.description||''),id:Number.isInteger(l.id)?l.id:null}));
+ return {
+  me:me.ok&&Number.isInteger(me.data?.id)?{key:String(me.data.id),login:String(me.data.username||'')}:null,
+  users:people,labels:list,suggested:suggestedLabels(list,type),selfReview:true,
+ };
+}
+
+// PRs/MRs abertos do repositório, pela branch de origem. Só os que saem do próprio repositório: os de
+// forks têm nomes de branch que não são os deste remoto.
+export async function listOpen(forge,token,options){
+ if(forge.kind==='github'){
+  const all=await listAll(forge,token,`/repos/${forge.repository}/pulls?state=open`,options);
+  const repo=forge.repository.toLowerCase();
+  return all.filter(p=>typeof p?.html_url==='string'&&typeof p.head?.ref==='string'&&String(p.head.repo?.full_name||'').toLowerCase()===repo)
+   .map(p=>({source:p.head.ref,number:Number(p.number),url:p.html_url,title:String(p.title||''),target:String(p.base?.ref||''),draft:!!p.draft}));
+ }
+ const all=await listAll(forge,token,`${projectRoute(forge.repository)}/merge_requests?state=opened`,options);
+ return all.filter(m=>typeof m?.web_url==='string'&&typeof m.source_branch==='string'&&m.source_project_id===m.target_project_id)
+  .map(m=>({source:m.source_branch,number:Number(m.iid),url:m.web_url,title:String(m.title||''),target:String(m.target_branch||''),draft:!!(m.draft||m.work_in_progress)}));
 }
 
 // ---- Git local ----
@@ -187,6 +317,31 @@ export async function forgeFor(repo,gitlabHost){
  const url=(await repo.git(['remote','get-url',remote],{allow:[0,2,128]})).trim();
  return {kind:forgeOf(url,gitlabHost)?.kind||null,remote};
 }
+// Revisores, responsáveis e labels do repositório do remoto (o da branch do pedido).
+export async function optionsFor(repo,{remote,type},ctx){
+ const s=await repo.status();
+ if(typeof remote!=='string'||!s.remotes.includes(remote))throw new GitError('Remoto não encontrado.');
+ const forge=forgeOf((await repo.git(['remote','get-url',remote],{allow:[0,2,128]})).trim(),ctx.gitlabHost);
+ if(!forge)throw new GitError('O remoto {remote} não é do GitHub nem do GitLab conectado ao GitBriar. Abra o pull request pelo site do servidor.',400,{remote});
+ const token=await ctx.token(forge.kind).catch(()=>null);
+ if(!token)throw forge.kind==='gitlab'?new GitError('Conecte o GitLab primeiro.',401):new GitError('Conecte o GitHub primeiro.',401);
+ return {kind:forge.kind,...await pullRequestOptions(forge,token,ctx.options(forge.kind),{type:typeof type==='string'?type:null})};
+}
+// PRs/MRs abertos em todos os remotos do GitHub/GitLab com conta conectada. ref: "remoto/branch de origem",
+// para a interface achar a branch remota (e a local que a acompanha).
+export async function openRequests(repo,ctx){
+ const s=await repo.status(),out=[];
+ for(const remote of s.remotes.slice(0,6)){
+  if(remote.startsWith('-'))continue;
+  const forge=forgeOf((await repo.git(['remote','get-url',remote],{allow:[0,2,128]})).trim(),ctx.gitlabHost);
+  if(!forge)continue;
+  const token=await ctx.token(forge.kind).catch(()=>null);
+  if(!token)continue;
+  const list=await listOpen(forge,token,ctx.options(forge.kind)).catch(()=>null);
+  for(const p of list||[])out.push({...p,ref:`${remote}/${p.source}`,remote,kind:forge.kind});
+ }
+ return {requests:out};
+}
 // Proteção da branch de destino de um merge: a remota ("origin/main") ou a que a local acompanha.
 export async function protectionFor(repo,branch,ctx){
  const none={protected:null,kind:null,remote:null,target:null};
@@ -225,7 +380,7 @@ export async function pullRequestInfo(repo,{branch,target,from}={},ctx,lang='pt'
  if(chosen&&!targets.includes(chosen))throw new GitError('A branch {name} não existe em {remote}. Faça fetch se ela acabou de ser criada.',400,{name:chosen,remote:source.remote});
  const base={forge:{kind:forge.kind,repository:forge.repository,web:forge.web,host:forge.host},remote:source.remote,connected:!!token,
   source:{name:source.name,remoteName:source.remoteName,local:source.local,create:source.create,sha:source.sha},targets,defaultTarget,target:chosen,existing,warning};
- if(!chosen)return {...base,commits:[],total:0,needsPush:false,diverged:false,protected:null,suggestion:{title:titleFromBranch(source.name),body:''},browserUrl:null};
+ if(!chosen)return {...base,commits:[],total:0,needsPush:false,diverged:false,protected:null,suggestion:{title:titleFromBranch(source.name),body:'',type:pullRequestType(source.name)},browserUrl:null};
  const targetRef=`refs/remotes/${source.remote}/${chosen}`;
  const remoteSourceSha=await refSha(repo,`refs/remotes/${source.remote}/${source.remoteName}`);
  const diverged=!!remoteSourceSha&&remoteSourceSha!==source.sha&&!await repo.isAncestor(remoteSourceSha,source.sha);
@@ -234,7 +389,7 @@ export async function pullRequestInfo(repo,{branch,target,from}={},ctx,lang='pt'
  const raw=await repo.git(['log',`--max-count=${MAX_COMMITS}`,'--format=%H%x00%P%x00%an%x00%s',`${targetRef}..${source.sha}`]);
  const commits=raw.split('\n').filter(Boolean).map(l=>{const [sha,parents,author,subject]=l.split('\0');return {sha,author,subject,merge:parents.trim().includes(' ')};}).reverse();
  const prot=token?await safe(()=>isProtected(forge,token,chosen,options)):null;
- const suggestion=suggestPullRequest(source.name,commits,lang);
+ const suggestion={...suggestPullRequest(source.name,commits,lang),type:pullRequestType(source.name,commits)};
  return {...base,commits,total,needsPush,diverged,ahead:remoteSourceSha?Number((await repo.git(['rev-list','--count',`${remoteSourceSha}..${source.sha}`])).trim())||0:total,protected:prot,suggestion,
   browserUrl:compareUrl(forge,{source:source.remoteName,target:chosen,title:suggestion.title,body:''})};
 }
@@ -261,7 +416,18 @@ export function checkPullRequestInput(input={}){
  if(title.length>250)throw new GitError('O título pode ter até 250 caracteres.');
  if(body.length>60000||body.includes('\0'))throw new GitError('A descrição está grande demais.');
  if(typeof input.target!=='string'||!input.target)throw new GitError('Escolha a branch de destino.');
- return {title,body,draft:input.draft===true,removeSource:input.removeSource===true,browser:input.browser===true};
+ const keys=(v,error)=>{
+  if(v==null)return [];
+  if(!Array.isArray(v)||v.length>20||v.some(k=>typeof k!=='string'||!/^[\w.-]{1,100}$/.test(k)))throw error();
+  return [...new Set(v)];
+ };
+ const labels=input.labels==null?[]:input.labels;
+ if(!Array.isArray(labels)||labels.length>30||labels.some(l=>typeof l!=='string'||!l.trim()||l.length>255||/[\0,\r\n]/.test(l)))throw new GitError('Lista de labels inválida.');
+ const labelIds=input.labelIds==null?[]:input.labelIds;
+ if(!Array.isArray(labelIds)||labelIds.length>30||labelIds.some(n=>!Number.isSafeInteger(n)||n<1))throw new GitError('Lista de labels inválida.');
+ return {title,body,draft:input.draft===true,removeSource:input.removeSource===true,browser:input.browser===true,
+  reviewers:keys(input.reviewers,()=>new GitError('Lista de revisores inválida.')),assignees:keys(input.assignees,()=>new GitError('Lista de responsáveis inválida.')),labels:[...new Set(labels)],labelIds,
+  subscribe:typeof input.subscribe==='boolean'?input.subscribe:undefined};
 }
 
 // Abre o PR/MR: confere tudo de novo, envia a branch se preciso e cria pelo serviço (ou devolve o
@@ -281,10 +447,11 @@ export async function openPullRequest(repo,input,ctx,lang='pt'){
   catch(e){throw new GitError('Não foi possível enviar {branch} para {remote}, então o pull request não foi aberto.\n\n{output}',409,{branch:info.source.name,remote:info.remote,output:e.message});}
  }
  const done=(text,extra)=>({...reply(text,{source:info.source.remoteName,target:info.target,number:extra.number??''},extra),pushed});
- if(data.browser)return done(msg('{source} está no remoto. Termine de abrir o pedido no navegador.'),{url:compareUrl(info.forge,{source:info.source.remoteName,target:info.target,title:data.title,body:data.body}),browser:true});
+ if(data.browser)return done(msg('{source} está no remoto. Termine de abrir o pedido no navegador.'),{url:compareUrl(info.forge,{source:info.source.remoteName,target:info.target,title:data.title,body:data.body,reviewers:data.reviewers,assignees:data.assignees,labels:data.labels,labelIds:data.labelIds}),browser:true});
  try{
-  const created=await createPullRequest(info.forge,token,{source:info.source.remoteName,target:info.target,title:data.title,body:data.body,draft:data.draft,removeSource:data.removeSource},ctx.options(info.forge.kind));
-  return done(lab?msg('Merge request !{number} aberto: {source} → {target}.'):msg('Pull request #{number} aberto: {source} → {target}.'),{url:created.url,number:created.number});
+  const created=await createPullRequest(info.forge,token,{source:info.source.remoteName,target:info.target,title:data.title,body:data.body,draft:data.draft,removeSource:data.removeSource,reviewers:data.reviewers,assignees:data.assignees,labels:data.labels,subscribe:data.subscribe},ctx.options(info.forge.kind));
+  const warnings=(created.warnings||[]).map(w=>tr(w.text,lang,{reason:w.reason}));
+  return done(lab?msg('Merge request !{number} aberto: {source} → {target}.'):msg('Pull request #{number} aberto: {source} → {target}.'),{url:created.url,number:created.number,...(warnings.length?{warnings}:{})});
  }catch(e){
   if(e?.existing){const open=await findOpen(info.forge,token,info.source.remoteName,ctx.options(info.forge.kind)).catch(()=>null);if(open)return done(lab?msg('Já existe um merge request aberto para {source}: !{number}.'):msg('Já existe um pull request aberto para {source}: #{number}.'),{url:open.url,number:open.number,existing:true});}
   if(pushed)throw new GitError('{branch} foi enviada para {remote}, mas o pedido não foi aberto: {reason}',e?.status||409,{branch:info.source.name,remote:info.remote,reason:e.message});

@@ -29,6 +29,8 @@ export const CHANGELOG:Release[]=[
     msg("Editor de conflitos novo: cada trecho em conflito vira um cartão com a sua versão, a recebida e a <b>base</b>, com as diferenças destacadas por palavra. Escolha um lado, os dois, ou <b>monte</b> o resultado clicando nas palavras ou linhas que devem ficar de cada lado, e ajuste o resultado à mão se quiser."),
     msg("<b>Sugerir com IA</b>: a IA local propõe uma resolução que combina os dois lados, com uma explicação curta, para você revisar antes de salvar. Trechos simples (só um lado mudou, ou só espaços diferem) se resolvem com um clique."),
     msg("Também dá para editar o arquivo inteiro como texto ou abrir o conflito no editor do sistema ou numa ferramenta de merge (Meld, KDiff3, VS Code…). Atalhos: <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> escolhem o lado, <kbd>M</kbd> monta, <kbd>E</kbd> edita e <kbd>J</kbd> <kbd>K</kbd> passam de um trecho a outro."),
+    msg("Pull requests e merge requests abertos aparecem como um selo (<b>#12</b> ou <b>!12</b>) nas branches, na lista e no grafo. Um clique abre o pedido no navegador, e o menu da branch oferece abrir o que já existe em vez de criar outro."),
+    msg("Ao abrir um pull request ou merge request, dá para escolher <b>revisores</b>, <b>responsáveis</b> e <b>etiquetas</b> (com sugestão pelo tipo da mudança), além de rascunho e apagar a branch depois do merge."),
   ]},
   {version:'1.1.0',date:'2026-12-08',items:[
     msg("Botão direito em branches e commits com ferramentas avançadas: <b>rebase</b>, <b>cherry-pick</b>, <b>revert</b>, <b>reset</b> (soft, mixed ou hard), checkout de um commit, renomear branch, acompanhar ou parar de acompanhar a branch remota e push de uma branch que não é a atual."),
