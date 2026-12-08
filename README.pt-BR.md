@@ -118,6 +118,11 @@ A fixture cria repositórios descartáveis com dois remotos GitHub, vários work
   - Se o destino é remoto, o merge vai para a branch local equivalente. Depois é só dar **Push**.
   - **Fast-forward:** se o destino só está atrás, na mesma linha, o GitBriar apenas avança a branch. Quando não é a branch atual, isso acontece sem checkout, e você continua onde está. O WIP não precisa estar limpo nesse caso.
   - Uma branch local atrás do remoto mostra ↓N na lateral. O botão ⏩ (ou **Fast-forward até origin/…** no botão direito) a atualiza sem trocar de branch.
+- **Pull request e merge request da feature.** O botão ao lado do **Merge** (ou botão direito numa branch → **Abrir pull request…**) abre um pull request no GitHub ou um merge request no GitLab com todo o trabalho da branch.
+  - O GitBriar lista os commits que o destino ainda não tem e sugere título e descrição a partir deles (commits no padrão Conventional Commits ficam agrupados em funcionalidades, correções etc.). Dá para editar tudo, marcar como rascunho e, no GitLab, apagar a branch depois do merge.
+  - Se a branch ainda não está no remoto (ou está atrás), ela é enviada antes, sem force push. Se já existe um pedido aberto para ela, aparece o link dele em vez de criar outro.
+  - Sem conta conectada, o GitBriar envia a branch e abre a página de criação no navegador, já preenchida.
+- **Branch protegida.** Quando o push é recusado porque o destino só aceita alterações por PR/MR (GitHub `GH006` ou rulesets, branches protegidas do GitLab), o GitBriar explica e oferece abrir o pedido a partir da branch de feature que entrou no merge. Se nenhuma branch tem esses commits, ele cria uma a partir do commit atual. O diálogo de merge também avisa antes quando o destino é protegido no GitHub ou no GitLab.
 - **Conflitos visíveis até alguém resolver.**
   - Uma faixa vermelha fica acima do grafo e a branch aparece como **CONFLITO**. Isso continua mesmo depois de fechar e abrir o app, porque é o estado do próprio Git.
   - Cada arquivo abre num editor por trecho, com *sua versão* e *recebida* lado a lado e os botões *Usar a minha*, *Usar a recebida* ou *As duas*.
@@ -149,7 +154,7 @@ A fixture cria repositórios descartáveis com dois remotos GitHub, vários work
   - **IA local:** hardware detectado, runtime llama.cpp, modelos (baixar, usar, remover, importar, benchmark), onde rodar (CPU/GPU), idioma e formato das mensagens, agrupamento e preferências por repositório.
   - **Idioma:** português, inglês ou espanhol, ou automático (segue o idioma do sistema). Troca na hora, sem reiniciar.
 
-Não há rebase, reset hard nem force push. A troca de branch é bloqueada quando há alterações em arquivos rastreados (arquivos novos não atrapalham). Push, pull e fetch usam a configuração de Git/SSH já existente: o GitBriar nunca pede senha. O token do GitHub é opcional e só serve para listar e clonar repositórios.
+Não há rebase, reset hard nem force push. A troca de branch é bloqueada quando há alterações em arquivos rastreados (arquivos novos não atrapalham). Push, pull e fetch usam a configuração de Git/SSH já existente: o GitBriar nunca pede senha. O token do GitHub é opcional e serve para listar e clonar repositórios, acompanhar o Actions e abrir pull requests.
 
 Cada pessoa usa o GitBriar no próprio computador, com o próprio clone. O time continua se comunicando pelo remoto Git (push/pull).
 

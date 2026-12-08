@@ -428,5 +428,19 @@
   "A Store costuma atualizar sozinha, mas pode demorar. Na página do GitBriar dá para atualizar agora.": ["The Store usually updates on its own, but it can take a while. You can update now from the GitBriar page.", "La Store suele actualizar sola, pero puede tardar. Desde la página de GitBriar puedes actualizar ahora."],
   "Abrir na Microsoft Store": ["Open in the Microsoft Store", "Abrir en Microsoft Store"],
   "Receber versões beta": ["Get beta versions", "Recibir versiones beta"],
-  "Builds de teste da branch beta, com correções e melhorias antes da versão estável. Só para Linux (AppImage e .deb). Quando sai uma estável mais nova, ela chega normalmente.": ["Test builds from the beta branch, with fixes and improvements before the stable version. Linux only (AppImage and .deb). When a newer stable version comes out, you get it as usual.", "Builds de prueba de la rama beta, con correcciones y mejoras antes de la versión estable. Solo para Linux (AppImage y .deb). Cuando sale una versión estable más nueva, llega normalmente."]
+  "Builds de teste da branch beta, com correções e melhorias antes da versão estável. Só para Linux (AppImage e .deb). Quando sai uma estável mais nova, ela chega normalmente.": ["Test builds from the beta branch, with fixes and improvements before the stable version. Linux only (AppImage and .deb). When a newer stable version comes out, you get it as usual.", "Builds de prueba de la rama beta, con correcciones y mejoras antes de la versión estable. Solo para Linux (AppImage y .deb). Cuando sale una versión estable más nueva, llega normalmente."],
+  "{branch} voltou para {to}.": ["{branch} is back at {to}.", "{branch} volvió a {to}."],
+  "Voltar {branch} para {upstream}…": ["Reset {branch} to {upstream}…", "Volver {branch} a {upstream}…"],
+  "Descarta os commits locais que não estão em {upstream}": ["Discards the local commits that aren't on {upstream}", "Descarta los commits locales que no están en {upstream}"],
+  "Reset desfeito.": ["Reset undone.", "Reset deshecho."],
+  "Voltar <hl>{branch}</hl> para {to}": ["Reset <hl>{branch}</hl> to {to}", "Volver <hl>{branch}</hl> a {to}"],
+  "{branch} tem {n} commit que não está em {to}. Ao voltar para a origem, ele sai da branch e os arquivos ficam iguais aos de {to}.": ["{branch} has {n} commit that isn't on {to}. Going back to the origin removes it from the branch and makes the files match {to}.", "{branch} tiene {n} commit que no está en {to}. Al volver al origen, sale de la rama y los archivos quedan iguales a los de {to}."],
+  "{branch} tem {n} commits que não estão em {to}. Ao voltar para a origem, eles saem da branch e os arquivos ficam iguais aos de {to}.": ["{branch} has {n} commits that aren't on {to}. Going back to the origin removes them from the branch and makes the files match {to}.", "{branch} tiene {n} commits que no están en {to}. Al volver al origen, salen de la rama y los archivos quedan iguales a los de {to}."],
+  "Também traz {n} commit novo de {to}.": ["It also brings {n} new commit from {to}.", "También trae {n} commit nuevo de {to}."],
+  "Também traz {n} commits novos de {to}.": ["It also brings {n} new commits from {to}.", "También trae {n} commits nuevos de {to}."],
+  "Dá para desfazer logo depois pelo aviso que aparece embaixo. Arquivos novos (não rastreados) não são mexidos.": ["You can undo it right after from the notice at the bottom. New (untracked) files are left alone.", "Se puede deshacer justo después desde el aviso que aparece abajo. Los archivos nuevos (sin seguimiento) no se tocan."],
+  "Troca para {branch} sem descartar nada": ["Switches to {branch} without discarding anything", "Cambia a {branch} sin descartar nada"],
+  "Só checkout": ["Checkout only", "Solo checkout"],
+  "Voltando…": ["Resetting…", "Volviendo…"],
+  "Voltar para {to}": ["Reset to {to}", "Volver a {to}"]
 }

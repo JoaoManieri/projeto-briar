@@ -84,6 +84,9 @@ function handle(route:string,body:any,repoKey:string|undefined,signal?:AbortSign
       case 'gitlab/repos':throw new GitError('Conecte o GitLab primeiro.',401);
       case 'vercel':return vercelStatus();
       case 'publish/github':case 'publish/gitlab':throw unavailable();
+      case 'pull-request/forge':needRepo();return {kind:null,remote:null};
+      case 'pull-request/protected':needRepo();return {protected:null,kind:null,remote:null,target:null};
+      case 'pull-request':throw unavailable();
       case 'setup':return setupState();
       case 'prefs':return d.prefs;
       case 'git-config':{const scope=q.get('scope');if(scope==='local')return {scope,entries:entries(localConfig(needRepo().repo))};return {scope,entries:entries(d.global)};}
@@ -108,7 +111,7 @@ function handle(route:string,body:any,repoKey:string|undefined,signal?:AbortSign
     case 'workspace/activate':if(!d.open.includes(body.root))throw new GitError('Essa aba não está aberta.',404);d.active=body.root;return {ok:true,workspace:workspace()};
     case 'workspace/close':{const i=d.open.indexOf(body.root);if(i>=0){d.open.splice(i,1);if(d.active===body.root)d.active=d.open[Math.min(i,d.open.length-1)]||null;d.smart.discard(body.root);}return {ok:true,workspace:workspace()};}
     case 'workspace/forget':return {ok:true,workspace:workspace()};
-    case 'clone/start':case 'publish/github':case 'publish/gitlab':case 'publish/suggest':case 'github/connect':case 'gitlab/connect':case 'vercel/connect':case 'github/device/start':case 'setup/install-git':case 'explorer':throw unavailable();
+    case 'clone/start':case 'pull-request':case 'publish/github':case 'publish/gitlab':case 'publish/suggest':case 'github/connect':case 'gitlab/connect':case 'vercel/connect':case 'github/device/start':case 'setup/install-git':case 'explorer':throw unavailable();
     case 'clone/cancel':return {state:'idle'};
     case 'github/device/cancel':return {state:'idle'};
     case 'github/disconnect':return githubStatus();
@@ -151,10 +154,11 @@ function handle(route:string,body:any,repoKey:string|undefined,signal?:AbortSign
     case 'stash-files':return repo.stashFiles(body.sha);
     case 'commit-files':return repo.commitFiles(body.sha);
     case 'merge-preview':return repo.mergePreview(body);
+    case 'reset-preview':return repo.resetPreview(body);
   }
   const actions:Record<string,()=>unknown>={stage:()=>repo.stage(body.paths),unstage:()=>repo.unstage(body.paths),discard:()=>repo.discard(body.paths),'undo-discard':()=>repo.undoDiscard(body.stash),commit:()=>repo.commit(body),
     switch:()=>repo.switchBranch(body.branch),fetch:()=>repo.fetch().output,'auto-fetch':()=>repo.autoFetch({minAge:Math.max(30000,Number(body.minAge)||60000)}),pull:()=>repo.pull(body),push:()=>repo.push(),
-    branch:()=>repo.createBranch(body),merge:()=>repo.merge(body),'fast-forward':()=>repo.fastForward(body),'merge-abort':()=>repo.abortMerge(),tag:()=>repo.createTag(body),'tag-push':()=>repo.pushTag(body.name),
+    branch:()=>repo.createBranch(body),merge:()=>repo.merge(body),'fast-forward':()=>repo.fastForward(body),'reset-to-remote':()=>repo.resetToRemote(body),'reset-undo':()=>repo.undoReset(body),'merge-abort':()=>repo.abortMerge(),tag:()=>repo.createTag(body),'tag-push':()=>repo.pushTag(body.name),
     'tag-delete':()=>repo.deleteTag(body),'branch-delete':()=>repo.deleteBranch(body),resolve:()=>repo.resolve(body),'stash-push':()=>repo.stashPush(body),'stash-apply':()=>repo.stashApply(body),
     'stash-drop':()=>repo.stashDrop(body),'stash-restore':()=>repo.stashRestore(body),'stash-branch':()=>repo.stashBranch(body)};
   if(!Object.hasOwn(actions,path))throw new GitError('Ação não encontrada.',404);
