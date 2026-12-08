@@ -246,5 +246,14 @@
   "GitBriar não pôde iniciar": ["GitBriar couldn't start", "GitBriar no pudo iniciar"],
   "A instalação foi cancelada ou falhou. Tente de novo.": ["The installation was canceled or failed. Try again.", "La instalación se canceló o falló. Inténtalo de nuevo."],
   "O GitHub respondeu com erro.": ["GitHub responded with an error.", "GitHub respondió con un error."],
-  "A Microsoft Store respondeu com erro.": ["The Microsoft Store responded with an error.", "Microsoft Store respondió con un error."]
+  "A Microsoft Store respondeu com erro.": ["The Microsoft Store responded with an error.", "Microsoft Store respondió con un error."],
+  "Há alterações não commitadas. Descarte ou guarde no stash antes de voltar {branch} para {to}.": ["There are uncommitted changes. Discard them or stash them before resetting {branch} to {to}.", "Hay cambios sin commit. Descártalos o guárdalos en el stash antes de volver {branch} a {to}."],
+  "{branch} mudou depois do aviso. Confira de novo antes de voltar para {to}.": ["{branch} changed after the warning. Check again before resetting to {to}.", "{branch} cambió después del aviso. Revisa de nuevo antes de volver a {to}."],
+  "Agora em {branch}, igual a {to}.": ["Now on {branch}, same as {to}.", "Ahora en {branch}, igual a {to}."],
+  "{branch} voltou para {to}: {n} commit local saiu da branch. Dá para desfazer.": ["{branch} is back at {to}: {n} local commit left the branch. You can undo this.", "{branch} volvió a {to}: {n} commit local salió de la rama. Se puede deshacer."],
+  "{branch} voltou para {to}: {n} commits locais saíram da branch. Dá para desfazer.": ["{branch} is back at {to}: {n} local commits left the branch. You can undo this.", "{branch} volvió a {to}: {n} commits locales salieron de la rama. Se puede deshacer."],
+  "{branch} mudou depois do reset, então não dá para desfazer automaticamente. O commit anterior era {sha}.": ["{branch} changed after the reset, so it can't be undone automatically. The previous commit was {sha}.", "{branch} cambió después del reset, así que no se puede deshacer automáticamente. El commit anterior era {sha}."],
+  "Há alterações não commitadas. Descarte ou guarde no stash antes de desfazer.": ["There are uncommitted changes. Discard them or stash them before undoing.", "Hay cambios sin commit. Descártalos o guárdalos en el stash antes de deshacer."],
+  "{branch} voltou para onde estava.": ["{branch} is back where it was.", "{branch} volvió a donde estaba."],
+  "{branch} já está igual a {to}.": ["{branch} is already the same as {to}.", "{branch} ya está igual a {to}."]
 }

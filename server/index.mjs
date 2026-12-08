@@ -19,9 +19,10 @@ import {locateInExplorer} from './explorer.mjs';
 import {langOf,errorText,msg,tr} from './i18n.mjs';
 import {LocalAI} from './smart-commit/ai/manager.mjs';
 import {SmartCommit} from './smart-commit/index.mjs';
+import {pullRequestInfo,openPullRequest,forgeFor,protectionFor,protectedRejection,protectedContext} from './pull-request.mjs';
 import {checkPublish,createGitHubRepo,githubOwners,createGitLabProject,gitlabNamespaces,repoContext,ruleSuggestion,aiSuggestion} from './publish.mjs';
 const project=path.resolve(fileURLToPath(new URL('../',import.meta.url)));
-const RADAR_ACTIONS=new Set(['commit','switch','pull','push','branch','branch-delete','merge','fast-forward','merge-abort','stash-branch','cherry-pick','revert','reset','undo-move','rebase','operation-skip','branch-rename','checkout-commit','push-branch']);
+const RADAR_ACTIONS=new Set(['commit','switch','pull','push','branch','branch-delete','merge','fast-forward','merge-abort','stash-branch','cherry-pick','revert','reset','undo-move','rebase','operation-skip','branch-rename','checkout-commit','push-branch','reset-to-remote','reset-undo']);
 // Vários repositórios abertos ao mesmo tempo (abas). Cada pedido da interface diz qual aba é
 // pelo cabeçalho X-Briar-Repo; sem ele, vale a aba ativa.
 // settings.json: {tabs:[caminhos abertos], active:caminho, recent:[caminhos já usados], cloneDir, cloneProtocol, github, setupDone, prefs}.
@@ -95,6 +96,8 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
   saveTail=result.catch(()=>{});
   return result;
  }
+ // Pull request (GitHub) e merge request (GitLab): tokens e opções de teste de cada serviço.
+ const prContext=()=>({token:kind=>kind==='gitlab'?gitlabToken():githubToken(),gitlabHost:gitlabHost(),options:kind=>kind==='gitlab'?{host:gitlabHost(),...gitlabOptions}:{...publishOptions}});
  const startError=lang=>initialError?`${initialError.path}: ${errorText(initialError.error,lang)}`:'';
  const workspace=lang=>({tabs:[...open.values()].map(r=>({root:r.root,name:path.basename(r.root)})),active,recent:recent.map(root=>({root,name:path.basename(root),open:open.has(root)})),cloneDir:defaultCloneDir(),initialError:startError(lang)});
  async function githubToken(){
@@ -239,6 +242,14 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
      if(!token)return send(res,200,{...base,connected:false,owners:[]});
      const user=await gitlabUserFor(token);
      return send(res,200,{...base,connected:true,owners:(await gitlabNamespaces(token,user,{host:gitlabHost(),...gitlabOptions})).map(({id,...o})=>o)});
+    }
+    // Pull request / merge request de uma branch: o que vai entrar, destino, sugestão e se já existe um aberto.
+    if(url.pathname.startsWith('/api/pull-request')&&req.method==='GET'){
+     if(!repo)throw key?new GitError('Essa aba não está mais aberta.',404):new GitError('Abra um clone local primeiro.');
+     const q=url.searchParams;
+     if(url.pathname==='/api/pull-request/forge')return send(res,200,await forgeFor(repo,gitlabHost()));
+     if(url.pathname==='/api/pull-request/protected')return send(res,200,await protectionFor(repo,q.get('branch'),prContext()));
+     if(url.pathname==='/api/pull-request')return send(res,200,await pullRequestInfo(repo,{branch:q.get('branch')||undefined,target:q.get('target')||undefined,from:q.get('from')||undefined},prContext(),lang));
     }
     if(url.pathname==='/api/local-ai'&&req.method==='GET')return send(res,200,await localAI.view());
     if(url.pathname==='/api/local-ai/settings'&&req.method==='GET')return send(res,200,localAI.settings);
@@ -388,6 +399,15 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
      if(out?.pushed&&actionMonitors.get(repo.root)===actionMonitor)void actionMonitor.pushed(out.pushed);
      return done(localized(reply(msg('Publicado em {name}.'),{name:created.fullName}),lang));
     }
+    // Abre o PR/MR (envia a branch antes, se preciso) ou só envia e devolve a página de criação no navegador.
+    if(url.pathname==='/api/pull-request'){
+     let out;
+     try{out=await openPullRequest(repo,input,prContext(),lang);}
+     finally{if(radars.get(repo.root)===radar)radar.schedule();}
+     const {pushed,...result}=out;
+     if(pushed&&actionMonitors.get(repo.root)===actionMonitor)void actionMonitor.pushed(pushed);
+     return send(res,200,{ok:true,output:localized(result,lang)});
+    }
     if(url.pathname==='/api/explorer')return send(res,200,await locateInExplorer(repo.root,input,fileManager));
     // Smart Commit: analisar não mexe no repositório; executar cria só os commits aprovados.
     if(url.pathname==='/api/smart-commit/analyze'){
@@ -425,10 +445,19 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
     if(url.pathname==='/api/commit-files')return send(res,200,await repo.commitFiles(input.sha));
     if(url.pathname==='/api/merge-preview')return send(res,200,await repo.mergePreview(input));
     if(url.pathname==='/api/rebase-preview')return send(res,200,await repo.rebasePreview(input));
-    const actions={stage:()=>repo.stage(input.paths),unstage:()=>repo.unstage(input.paths),discard:()=>repo.discard(input.paths),'undo-discard':()=>repo.undoDiscard(input.stash),commit:()=>repo.commit(input),switch:()=>repo.switchBranch(input.branch),fetch:()=>repo.fetch(),'auto-fetch':()=>repo.autoFetch({minAge:Math.max(30000,Number(input.minAge)||60000)}),pull:()=>repo.pull(input),push:()=>repo.push({force:input.force===true}),branch:()=>repo.createBranch(input),merge:()=>repo.merge(input),'fast-forward':()=>repo.fastForward(input),'merge-abort':()=>repo.abortMerge(),tag:()=>repo.createTag(input),'tag-push':()=>repo.pushTag(input.name),'tag-delete':()=>repo.deleteTag(input),'branch-delete':()=>repo.deleteBranch(input),resolve:()=>repo.resolve(input),'stash-push':()=>repo.stashPush(input),'stash-apply':()=>repo.stashApply(input),'stash-drop':()=>repo.stashDrop(input),'stash-restore':()=>repo.stashRestore(input),'stash-branch':()=>repo.stashBranch(input),'cherry-pick':()=>repo.cherryPick(input),revert:()=>repo.revert(input),reset:()=>repo.reset(input),'undo-move':()=>repo.undoMove(input),rebase:()=>repo.rebase(input),'operation-skip':()=>repo.skipOperation(),'branch-rename':()=>repo.renameBranch(input),'checkout-commit':()=>repo.checkoutCommit(input),'push-branch':()=>repo.pushBranch(input)};
+    if(url.pathname==='/api/reset-preview')return send(res,200,await repo.resetPreview(input));
+    const actions={stage:()=>repo.stage(input.paths),unstage:()=>repo.unstage(input.paths),discard:()=>repo.discard(input.paths),'undo-discard':()=>repo.undoDiscard(input.stash),commit:()=>repo.commit(input),switch:()=>repo.switchBranch(input.branch),fetch:()=>repo.fetch(),'auto-fetch':()=>repo.autoFetch({minAge:Math.max(30000,Number(input.minAge)||60000)}),pull:()=>repo.pull(input),push:()=>repo.push({force:input.force===true}),branch:()=>repo.createBranch(input),merge:()=>repo.merge(input),'fast-forward':()=>repo.fastForward(input),'reset-to-remote':()=>repo.resetToRemote(input),'reset-undo':()=>repo.undoReset(input),'merge-abort':()=>repo.abortMerge(),tag:()=>repo.createTag(input),'tag-push':()=>repo.pushTag(input.name),'tag-delete':()=>repo.deleteTag(input),'branch-delete':()=>repo.deleteBranch(input),resolve:()=>repo.resolve(input),'stash-push':()=>repo.stashPush(input),'stash-apply':()=>repo.stashApply(input),'stash-drop':()=>repo.stashDrop(input),'stash-restore':()=>repo.stashRestore(input),'stash-branch':()=>repo.stashBranch(input),'cherry-pick':()=>repo.cherryPick(input),revert:()=>repo.revert(input),reset:()=>repo.reset(input),'undo-move':()=>repo.undoMove(input),rebase:()=>repo.rebase(input),'operation-skip':()=>repo.skipOperation(),'branch-rename':()=>repo.renameBranch(input),'checkout-commit':()=>repo.checkoutCommit(input),'push-branch':()=>repo.pushBranch(input)};
     const name=url.pathname.slice(5);const action=Object.hasOwn(actions,name)?actions[name]:null;if(!action)throw new GitError('Ação não encontrada.',404);
     let output;
     try{output=await action();}
+    catch(e){
+     // Branch protegida no remoto: explica e diz à interface de qual branch abrir o PR/MR.
+     if(name==='push'&&e instanceof GitError&&protectedRejection(e.message)){
+      const context=await protectedContext(repo).catch(()=>null);
+      if(context)throw Object.assign(new GitError('{branch} é protegida em {remote}: o servidor só aceita alterações por pull request (merge request no GitLab).\n\n{output}',409,{branch:context.target,remote:context.remote,output:e.message}),{details:{code:'protected-branch',...context}});
+     }
+     throw e;
+    }
     finally{if(RADAR_ACTIONS.has(name)&&radars.get(repo.root)===radar)radar.schedule();}
     if(['push','push-branch','tag','tag-push'].includes(name)&&output?.pushed&&actionMonitors.get(repo.root)===actionMonitor)void actionMonitor.pushed(output.pushed);
     if(name==='fetch'||(name==='auto-fetch'&&output?.fetched))radar.schedule();
@@ -442,7 +471,7 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
    try{const actual=await realpath(file);if(!actual.startsWith(dist+path.sep))throw new Error();const data=await readFile(actual);const ext=path.extname(file);res.writeHead(200,{'Content-Type':({'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.json':'application/json'})[ext]||'application/octet-stream','X-Content-Type-Options':'nosniff','Cache-Control':'no-store'});res.end(data);}catch{
     try{const html=await readFile(path.join(dist,'index.html'));res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});res.end(html);}catch{send(res,404,{error:tr(msg('Frontend não compilado. Use npm run dev ou npm run build.'),lang)});}
    }
-  }catch(e){if(!res.destroyed)send(res,e?.status||500,{error:e?.message?errorText(e,lang):tr(msg('Falha no servidor local.'),lang)});}
+  }catch(e){if(!res.destroyed)send(res,e?.status||500,{error:e?.message?errorText(e,lang):tr(msg('Falha no servidor local.'),lang),...(e instanceof GitError&&e.details?{details:e.details}:{})});}
  });
  let radarProbe;
  server.on('listening',()=>{

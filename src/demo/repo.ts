@@ -282,6 +282,38 @@ export class DemoRepo{
     }
     return reply(behind===1?t('Agora em {branch}. Ela e {name} divergiram ({n} commit só no remoto): arraste {name} sobre {branch} para fazer o merge.',{branch:local,n:behind,name}):t('Agora em {branch}. Ela e {name} divergiram ({n} commits só no remoto): arraste {name} sobre {branch} para fazer o merge.',{branch:local,n:behind,name}),{branch:local,warning:true});
   }
+  // Voltar a branch local para a origem (mesmas regras de server/git.mjs).
+  resetPreview({to}:{to?:string}={}){
+    const s=this.status(),target=s.branches.find(b=>b.remote&&b.name===to);
+    if(!target)throw new GitError('Branch não encontrada.');
+    const branch=this.localNameOf(target.name),sha=branch?this.heads.get(branch):undefined;
+    if(!sha)return {branch:branch||null,to:target.name,ahead:0,behind:0,commits:[]};
+    const out=[...this.reach(sha)].filter(id=>!this.reach(target.sha).has(id)).map(id=>this.commits.get(id)!).sort((a,b)=>Date.parse(b.date)-Date.parse(a.date));
+    return {branch,to:target.name,sha,toSha:target.sha,ahead:out.length,behind:this.count(sha,target.sha),commits:out.slice(0,10).map(c=>({sha:c.sha,subject:subject(c.message)})),current:this.branch===branch,dirty:s.files.some(f=>!f.untracked),merging:!!this.merging};
+  }
+  resetToRemote({branch,to,expected}:{branch?:string;to?:string;expected?:string}={}){
+    const s=this.status();
+    if(this.merging)throw new GitError('Conclua ou aborte o merge em andamento primeiro.',409);
+    const target=s.branches.find(b=>b.remote&&b.name===to);if(!target)throw new GitError('Branch não encontrada.');
+    if(!branch||this.localNameOf(target.name)!==branch)throw new GitError('Referência remota inválida.');
+    const from=this.heads.get(branch);if(!from)throw new GitError('Branch local não encontrada.');
+    if(expected!==undefined&&from!==expected)throw new GitError('{branch} mudou depois do aviso. Confira de novo antes de voltar para {to}.',409,{branch,to:target.name});
+    if(s.files.some(f=>!f.untracked))throw new GitError('Há alterações não commitadas. Descarte ou guarde no stash antes de voltar {branch} para {to}.',409,{branch,to:target.name});
+    const lost=this.count(target.sha,from);
+    if(this.branch!==branch)this.record(`git switch -- ${branch}`,`Switched to branch '${branch}'`);
+    this.heads.set(branch,target.sha);this.checkout(branch);this.record(`git reset --keep ${target.sha}`,'');
+    const reset={branch,from,to:target.sha};
+    if(!lost)return reply(t('Agora em {branch}, igual a {to}.',{branch,to:target.name}),{reset});
+    return reply(lost===1?t('{branch} voltou para {to}: {n} commit local saiu da branch. Dá para desfazer.',{branch,to:target.name,n:lost}):t('{branch} voltou para {to}: {n} commits locais saíram da branch. Dá para desfazer.',{branch,to:target.name,n:lost}),{reset});
+  }
+  undoReset({branch,from,to}:{branch?:string;from?:string;to?:string}={}){
+    if(!validSha(from)||!validSha(to)||!this.commits.has(from!))throw new GitError('Commit de origem inválido.');
+    const cur=branch?this.heads.get(branch):undefined;if(!cur)throw new GitError('Branch local não encontrada.');
+    if(cur!==to)throw new GitError('{branch} mudou depois do reset, então não dá para desfazer automaticamente. O commit anterior era {sha}.',409,{branch:branch!,sha:from!.slice(0,10)});
+    if(this.branch===branch&&this.status().files.some(f=>!f.untracked))throw new GitError('Há alterações não commitadas. Descarte ou guarde no stash antes de desfazer.',409);
+    this.heads.set(branch!,from!);if(this.branch===branch){this.checkout(branch!);this.record(`git reset --keep ${from}`,'');}else this.record(`git update-ref refs/heads/${branch} ${from} ${to}`,'');
+    return reply(t('{branch} voltou para onde estava.',{branch:branch!}));
+  }
   private validBranchName(name:unknown){
     if(typeof name!=='string')throw new GitError('Nome de branch inválido.');
     const clean=name.trim();

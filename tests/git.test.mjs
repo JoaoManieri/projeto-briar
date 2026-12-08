@@ -169,3 +169,41 @@ test('status traz linhas somadas e removidas de cada arquivo do WIP, preparado o
  assert.equal(f('README.md').additions,3);assert.equal(f('README.md').deletions,0);assert.equal(f('b.txt').additions,1);assert.equal(f('novo.txt').additions,undefined);
  const unborn=await mkdtemp(path.join(os.tmpdir(),'briar-unborn-'));await git(unborn,'init','-b','main');await writeFile(path.join(unborn,'a.txt'),'a\nb\n');await git(unborn,'add','a.txt');
  const u=await (await GitRepository.open(unborn)).status();assert.equal(u.files[0].additions,2);});
+test('voltar a branch local para a origem: aviso, reset, proteção e desfazer',async()=>{
+ const {root,parent,repo}=await fixture();const origin=path.join(parent,'remote.git');await mkdir(origin);await git(origin,'init','--bare','-b','main');await git(root,'remote','add','origin',origin);await git(root,'push','-u','origin','main');
+ const friend=path.join(parent,'friend');await git(parent,'clone',origin,friend);await git(friend,'config','user.name','F');await git(friend,'config','user.email','f@example.invalid');
+ // Sem commits locais a mais: nada a avisar.
+ let p=await repo.resetPreview({to:'origin/main'});assert.equal(p.branch,'main');assert.equal(p.ahead,0);
+ await writeFile(path.join(root,'local1.txt'),'1\n');await git(root,'add','.');await git(root,'commit','-m','local um');
+ await writeFile(path.join(root,'local2.txt'),'2\n');await git(root,'add','.');await git(root,'commit','-m','local dois');
+ await writeFile(path.join(friend,'f.txt'),'f\n');await git(friend,'add','.');await git(friend,'commit','-m','remoto');await git(friend,'push');await repo.fetch();
+ const before=(await repo.status()).head;const remote=await git(root,'rev-parse','origin/main');
+ p=await repo.resetPreview({to:'origin/main'});
+ assert.equal(p.ahead,2);assert.equal(p.behind,1);assert.equal(p.current,true);assert.equal(p.dirty,false);assert.equal(p.sha,before);
+ assert.deepEqual(p.commits.map(c=>c.subject),['local dois','local um']);
+ await assert.rejects(()=>repo.resetPreview({to:'origin/nada'}),/não encontrada/);
+ // WIP rastreado bloqueia; a local mudou depois do aviso também.
+ await writeFile(path.join(root,'README.md'),'sujo\n');assert.equal((await repo.resetPreview({to:'origin/main'})).dirty,true);
+ await assert.rejects(()=>repo.resetToRemote({branch:'main',to:'origin/main',expected:before}),/alterações não commitadas/);
+ await git(root,'checkout','--','README.md');
+ await assert.rejects(()=>repo.resetToRemote({branch:'main',to:'origin/main',expected:'0'.repeat(40)}),/mudou depois do aviso/);
+ await assert.rejects(()=>repo.resetToRemote({branch:'outra',to:'origin/main'}),/inválida/);
+ // Arquivo não rastreado no caminho de um arquivo da origem: o Git recusa em vez de apagar.
+ await writeFile(path.join(root,'f.txt'),'meu\n');
+ await assert.rejects(()=>repo.resetToRemote({branch:'main',to:'origin/main',expected:before}));
+ assert.equal((await repo.status()).head,before);assert.equal(await readFile(path.join(root,'f.txt'),'utf8'),'meu\n');
+ await git(root,'clean','-fq','--','f.txt');
+ await writeFile(path.join(root,'solto.txt'),'fica\n');
+ const r=await repo.resetToRemote({branch:'main',to:'origin/main',expected:before});
+ assert.match(r.message,/2 commits locais/);assert.deepEqual(r.reset,{branch:'main',from:before,to:remote});
+ let s=await repo.status();assert.equal(s.head,remote);assert.equal(s.ahead,0);assert.equal(s.behind,0);
+ assert.equal(await readFile(path.join(root,'solto.txt'),'utf8'),'fica\n');assert.equal(await readFile(path.join(root,'f.txt'),'utf8'),'f\n');
+ // Desfazer devolve os commits locais.
+ await repo.undoReset(r.reset);s=await repo.status();assert.equal(s.head,before);assert.equal(s.ahead,2);
+ await assert.rejects(()=>repo.undoReset(r.reset),/mudou depois do reset/);
+ // Estando em outra branch: troca para a local e reseta; desfazer fora dela só move o ponteiro.
+ await repo.createBranch({name:'outra'});
+ const r2=await repo.resetToRemote({branch:'main',to:'origin/main',expected:before});
+ s=await repo.status();assert.equal(s.branch,'main');assert.equal(s.head,remote);
+ await repo.switchBranch('outra');await repo.undoReset(r2.reset);assert.equal(await git(root,'rev-parse','main'),before);assert.equal((await repo.status()).branch,'outra');
+});
