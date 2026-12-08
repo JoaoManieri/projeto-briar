@@ -569,6 +569,15 @@ export class GitRepository {
   }
   return reply(msg('{branch} agora está sobre {onto} (rebase).'),{branch:s.branch,onto:target.name},{conflicts:[],undo:{branch:s.branch,from:s.head,to:await this.head(),mode:'hard'}});
  });}
+ // Acompanhar (ou parar de acompanhar) uma branch remota, sem mexer em commits.
+ async setUpstream({branch,upstream}={}){return this.mutate(async()=>{
+  const s=await this.status();
+  if(typeof branch!=='string'||branch.startsWith('-')||!s.branches.some(b=>!b.remote&&b.name===branch))throw new GitError('Branch local não encontrada.');
+  if(!upstream){await this.git(['branch','--unset-upstream',branch],{audit:true});return reply(msg('{branch} não acompanha mais um remoto.'),{branch});}
+  if(typeof upstream!=='string'||!s.branches.some(b=>b.remote&&b.name===upstream))throw new GitError('Branch remota não encontrada.');
+  await this.git(['branch','--set-upstream-to=refs/remotes/'+upstream,branch],{audit:true});
+  return reply(msg('{branch} agora acompanha {upstream}.'),{branch,upstream});
+ });}
  async renameBranch({branch,name}={}){return this.mutate(async()=>{
   const s=await this.status();
   if(s.merging)throw new GitError('Conclua ou aborte o {kind} em andamento primeiro.',409,{kind:s.merging.kind});

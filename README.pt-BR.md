@@ -130,7 +130,7 @@ A fixture cria repositórios descartáveis com dois remotos GitHub, vários work
 
   ![Editor de conflitos](docs/images/conflict-editor.png)
 - **Botão direito em branches, tags e commits** (na lateral, no grafo e na lista "+N").
-  - **Branch:** as ações aparecem em relação à branch atual: fast-forward, merge, rebase da atual sobre ela, cherry-pick da ponta dela para a atual, reset da atual até ela, checkout, push (inclusive de uma branch que não é a atual), renomear, criar tag ali, apagar a local, apagar no remoto ou as duas.
+  - **Branch:** as ações aparecem em relação à branch atual: fast-forward, merge, rebase da atual sobre ela, cherry-pick da ponta dela para a atual, reset da atual até ela, checkout, push (inclusive de uma branch que não é a atual), acompanhar ou parar de acompanhar a branch remota, renomear, criar tag ali, apagar a local, apagar no remoto ou as duas.
     - A branch atual não pode ser apagada.
     - Se os commits dela não estão em nenhuma outra branch, o GitBriar recusa até você marcar "Apagar mesmo assim".
   - **Criar tag:** o nome já vem com o próximo número da última tag criada (`v1.0.4` → `v1.0.5`).

@@ -4,7 +4,7 @@ import {
   Archive,ArchiveRestore,CloudDownload,FastForward,ArrowDown,ArrowDownToLine,Download,LoaderCircle,RotateCw,ArrowLeft,ArrowRight,ArrowUp,ArrowUpToLine,Check,ChevronDown,ChevronRight,ChevronsUpDown,CircleAlert,CircleHelp,Cloud,Copy,ExternalLink,
   FileCode2,Folder,FolderGit2,GitBranch,GitBranchPlus,GitCommitHorizontal,GitMerge,GitPullRequestCreate,ShieldAlert,Laptop,LockKeyhole,Maximize2,Minus,Pencil,Plus,
   FlaskConical,Gift,Play,Radar,RefreshCw,Search,Send,Settings,Settings2,Sparkles,Sprout,Tag,Terminal,Trash2,TriangleAlert,Undo2,X,
-  Cherry,RotateCcw,SkipForward,PencilLine,GitPullRequestArrow,LocateFixed,MessageSquareText
+  Cherry,RotateCcw,SkipForward,PencilLine,GitPullRequestArrow,LocateFixed,MessageSquareText,Link2,Unlink
 } from 'lucide-react';
 import {ancestors,laneGeometry,layoutGraph,palette,type History,type Commit} from './history';
 import {api} from './api';
@@ -568,6 +568,8 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
       :{label:t('Fast-forward até {upstream}',{upstream:lb.upstream}),icon:<FastForward size={13}/>,disabled:true,title:t('{branch} e {upstream} divergiram ({ahead} só aqui, {behind} só lá): use merge.',{branch:lb.name,upstream:lb.upstream,ahead:lb.ahead??0,behind:lb.behind})});}
     if(s.remotes.length)sections[0].push({label:prLabel(),icon:<GitPullRequestCreate size={13}/>,disabled:!!busy,run:()=>openPullRequest({source:b.name})});
     if(lb&&remote&&lb.upstream===remote&&lb.ahead)sections[0].push({label:t('Voltar {branch} para {upstream}…',{branch:lb.name,upstream:remote}),icon:<RotateCcw size={13}/>,danger:true,disabled:!!busy,title:t('Descarta os commits locais que não estão em {upstream}',{upstream:remote}),run:()=>openResetFor(remote)});
+    if(lb?.upstream)sections[0].push({label:t('Parar de acompanhar {upstream}',{upstream:lb.upstream}),icon:<Unlink size={13}/>,disabled:!!busy,run:()=>action('branch-upstream',{branch:lb.name},t('Upstream removido.'))});
+    else if(lb&&remote)sections[0].push({label:t('Acompanhar {upstream}',{upstream:remote}),icon:<Link2 size={13}/>,disabled:!!busy,run:()=>action('branch-upstream',{branch:lb.name,upstream:remote},t('Upstream definido.'))});
     // 2. Relação com a branch atual: fast-forward, merge e rebase.
     if(!isCurrent&&s.branch&&cur){
       const busyOp=!!busy||!!s.merging,ahead=b.sha!==s.head&&!reach.has(b.sha);

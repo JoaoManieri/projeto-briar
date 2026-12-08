@@ -113,6 +113,10 @@ test('renomear branch, checkout de commit solto e push de branch que não é a a
  assert.equal(await git(root,'rev-parse','--abbrev-ref','nova@{upstream}'),'origin/nova');
  await git(root,'switch','nova');await commitFile(root,'n.txt','n\n','n');await git(root,'switch','main');
  await repo.pushBranch({branch:'nova'});assert.equal(await git(origin,'rev-parse','nova'),await git(root,'rev-parse','nova'));
+ await repo.setUpstream({branch:'nova'});assert.equal(await git(root,'config','--get','branch.nova.merge').catch(()=>''),'');
+ await assert.rejects(()=>repo.setUpstream({branch:'nova',upstream:'origin/nada'}),/remota não encontrada/);
+ const up=await repo.setUpstream({branch:'nova',upstream:'origin/nova'});assert.match(up.message,/agora acompanha origin\/nova/);
+ assert.equal(await git(root,'rev-parse','--abbrev-ref','nova@{upstream}'),'origin/nova');
  const first=await git(root,'rev-list','--max-parents=0','HEAD');
  await repo.checkoutCommit({sha:first});const s=await repo.status();assert.equal(s.branch,null);assert.equal(s.head,first);
  const tip=await git(root,'rev-parse','nova');await assert.rejects(()=>repo.cherryPick({sha:tip}),/destacado/);

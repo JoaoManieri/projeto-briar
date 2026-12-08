@@ -128,5 +128,12 @@
   "{branch} enviada para {upstream} (push forçado).": ["{branch} pushed to {upstream} (force push).", "{branch} enviada a {upstream} (push forzado)."],
   "A branch precisa acompanhar um remoto para o push forçado. Faça fetch e tente de novo.": ["The branch needs to track a remote for a force push. Fetch and try again.", "La branch necesita seguir un remoto para el push forzado. Haz fetch e inténtalo de nuevo."],
   "O remoto mudou desde o seu último fetch: o push forçado foi recusado para não apagar commits de outra pessoa. Faça fetch, confira o grafo e tente de novo.": ["The remote changed since your last fetch: the force push was rejected so it doesn't erase someone else's commits. Fetch, check the graph and try again.", "El remoto cambió desde tu último fetch: el push forzado se rechazó para no borrar commits de otra persona. Haz fetch, revisa el grafo e inténtalo de nuevo."],
-  "<b>Push forçado (seguro)</b>: {upstream} passa a ser igual a {branch}. O commit que só está lá sai dela.": ["<b>Force push (safe)</b>: {upstream} becomes identical to {branch}. The commit that is only there leaves it.", "<b>Push forzado (seguro)</b>: {upstream} pasa a ser igual a {branch}. El commit que solo está allí sale de ella."]
+  "<b>Push forçado (seguro)</b>: {upstream} passa a ser igual a {branch}. O commit que só está lá sai dela.": ["<b>Force push (safe)</b>: {upstream} becomes identical to {branch}. The commit that is only there leaves it.", "<b>Push forzado (seguro)</b>: {upstream} pasa a ser igual a {branch}. El commit que solo está allí sale de ella."],
+  "Parar de acompanhar {upstream}": ["Stop tracking {upstream}", "Dejar de seguir {upstream}"],
+  "Acompanhar {upstream}": ["Track {upstream}", "Seguir {upstream}"],
+  "Upstream removido.": ["Upstream removed.", "Upstream eliminado."],
+  "Upstream definido.": ["Upstream set.", "Upstream definido."],
+  "{branch} não acompanha mais um remoto.": ["{branch} no longer tracks a remote.", "{branch} ya no sigue un remoto."],
+  "Branch remota não encontrada.": ["Remote branch not found.", "Rama remota no encontrada."],
+  "{branch} agora acompanha {upstream}.": ["{branch} now tracks {upstream}.", "{branch} ahora sigue {upstream}."]
 }
