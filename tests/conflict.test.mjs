@@ -106,6 +106,8 @@ test('montagem por palavra e por linha, sugestões e arquivo final',()=>{
  // Sugestões: só um lado mudou, espaços, um lado contém o outro, os dois só acrescentaram.
  assert.deepEqual(M.suggest({ours:['a'],theirs:['b'],base:['a']}),{how:'theirs',reason:'Só a versão recebida mudou este trecho.',safe:true});
  assert.equal(M.suggest({ours:['  a'],theirs:['a',''],base:null}).how,'ours');
+ // Espaço no meio da linha (pode ser dentro de aspas): sugere, mas não é seguro.
+ assert.deepEqual(M.suggest({ours:['x = a + b'],theirs:['x = a  + b'],base:null}),{how:'ours',reason:'Os dois lados só diferem em espaços ou linhas em branco.',safe:false});
  assert.deepEqual(M.suggest({ours:['x','y'],theirs:['y'],base:null}),{how:'ours',reason:'A sua versão já contém tudo o que a recebida tem aqui.',safe:true});
  // Recebida apagou uma linha da base que a sua manteve: a sugestão não é segura.
  assert.equal(M.suggest({ours:['a','b','c'],theirs:['a','c'],base:['a','b']}).safe,false);

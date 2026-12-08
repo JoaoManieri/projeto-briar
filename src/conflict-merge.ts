@@ -188,6 +188,8 @@ function subsequence(small:string[],big:string[]){let i=0;for(const l of big)if(
 export function suggest(h:Hunk):Suggestion|null{
   const {ours,theirs,base}=h;
   if(norm(ours)===norm(theirs))return {how:'ours',reason:msg('Os dois lados só diferem em espaços ou linhas em branco.'),safe:true};
+  // Espaço no meio da linha pode estar dentro de um texto entre aspas: sugere, mas não aplica sozinho.
+  if(norm(ours).replace(/\s+/g,' ')===norm(theirs).replace(/\s+/g,' '))return {how:'ours',reason:msg('Os dois lados só diferem em espaços ou linhas em branco.'),safe:false};
   if(base){
     if(same(ours,base))return {how:'theirs',reason:msg('Só a versão recebida mudou este trecho.'),safe:true};
     if(same(theirs,base))return {how:'ours',reason:msg('Só a sua versão mudou este trecho.'),safe:true};
