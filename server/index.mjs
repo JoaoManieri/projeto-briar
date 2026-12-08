@@ -22,7 +22,7 @@ import {SmartCommit} from './smart-commit/index.mjs';
 import {pullRequestInfo,openPullRequest,forgeFor,protectionFor,protectedRejection,protectedContext} from './pull-request.mjs';
 import {checkPublish,createGitHubRepo,githubOwners,createGitLabProject,gitlabNamespaces,repoContext,ruleSuggestion,aiSuggestion} from './publish.mjs';
 const project=path.resolve(fileURLToPath(new URL('../',import.meta.url)));
-const RADAR_ACTIONS=new Set(['commit','switch','pull','push','branch','branch-delete','merge','fast-forward','merge-abort','stash-branch','reset-to-remote','reset-undo']);
+const RADAR_ACTIONS=new Set(['commit','switch','pull','push','branch','branch-delete','merge','fast-forward','merge-abort','stash-branch','cherry-pick','revert','reset','undo-move','rebase','operation-skip','branch-rename','checkout-commit','push-branch','reset-to-remote','reset-undo']);
 // Vários repositórios abertos ao mesmo tempo (abas). Cada pedido da interface diz qual aba é
 // pelo cabeçalho X-Briar-Repo; sem ele, vale a aba ativa.
 // settings.json: {tabs:[caminhos abertos, na ordem da barra], active:caminho, recent:[caminhos já usados], tabLabels:{caminho:nome dado pela pessoa}, cloneDir, cloneProtocol, github, setupDone, prefs}.
@@ -461,8 +461,9 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
     if(url.pathname==='/api/stash-files')return send(res,200,await repo.stashFiles(input.sha));
     if(url.pathname==='/api/commit-files')return send(res,200,await repo.commitFiles(input.sha));
     if(url.pathname==='/api/merge-preview')return send(res,200,await repo.mergePreview(input));
+    if(url.pathname==='/api/rebase-preview')return send(res,200,await repo.rebasePreview(input));
     if(url.pathname==='/api/reset-preview')return send(res,200,await repo.resetPreview(input));
-    const actions={stage:()=>repo.stage(input.paths),unstage:()=>repo.unstage(input.paths),discard:()=>repo.discard(input.paths),'undo-discard':()=>repo.undoDiscard(input.stash),commit:()=>repo.commit(input),switch:()=>repo.switchBranch(input.branch),fetch:()=>repo.fetch(),'auto-fetch':()=>repo.autoFetch({minAge:Math.max(30000,Number(input.minAge)||60000)}),pull:()=>repo.pull(input),push:()=>repo.push(),branch:()=>repo.createBranch(input),merge:()=>repo.merge(input),'fast-forward':()=>repo.fastForward(input),'reset-to-remote':()=>repo.resetToRemote(input),'reset-undo':()=>repo.undoReset(input),'merge-abort':()=>repo.abortMerge(),tag:()=>repo.createTag(input),'tag-push':()=>repo.pushTag(input.name),'tag-delete':()=>repo.deleteTag(input),'branch-delete':()=>repo.deleteBranch(input),resolve:()=>repo.resolve(input),'stash-push':()=>repo.stashPush(input),'stash-apply':()=>repo.stashApply(input),'stash-drop':()=>repo.stashDrop(input),'stash-restore':()=>repo.stashRestore(input),'stash-branch':()=>repo.stashBranch(input)};
+    const actions={stage:()=>repo.stage(input.paths),unstage:()=>repo.unstage(input.paths),discard:()=>repo.discard(input.paths),'undo-discard':()=>repo.undoDiscard(input.stash),commit:()=>repo.commit(input),switch:()=>repo.switchBranch(input.branch),fetch:()=>repo.fetch(),'auto-fetch':()=>repo.autoFetch({minAge:Math.max(30000,Number(input.minAge)||60000)}),pull:()=>repo.pull(input),push:()=>repo.push({force:input.force===true}),branch:()=>repo.createBranch(input),merge:()=>repo.merge(input),'fast-forward':()=>repo.fastForward(input),'reset-to-remote':()=>repo.resetToRemote(input),'reset-undo':()=>repo.undoReset(input),'merge-abort':()=>repo.abortMerge(),tag:()=>repo.createTag(input),'tag-push':()=>repo.pushTag(input.name),'tag-delete':()=>repo.deleteTag(input),'branch-delete':()=>repo.deleteBranch(input),resolve:()=>repo.resolve(input),'stash-push':()=>repo.stashPush(input),'stash-apply':()=>repo.stashApply(input),'stash-drop':()=>repo.stashDrop(input),'stash-restore':()=>repo.stashRestore(input),'stash-branch':()=>repo.stashBranch(input),'cherry-pick':()=>repo.cherryPick(input),revert:()=>repo.revert(input),reset:()=>repo.reset(input),'undo-move':()=>repo.undoMove(input),rebase:()=>repo.rebase(input),'operation-skip':()=>repo.skipOperation(),'branch-rename':()=>repo.renameBranch(input),'checkout-commit':()=>repo.checkoutCommit(input),'push-branch':()=>repo.pushBranch(input),'branch-upstream':()=>repo.setUpstream(input)};
     const name=url.pathname.slice(5);const action=Object.hasOwn(actions,name)?actions[name]:null;if(!action)throw new GitError('Ação não encontrada.',404);
     let output;
     try{output=await action();}
@@ -475,7 +476,7 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
      throw e;
     }
     finally{if(RADAR_ACTIONS.has(name)&&radars.get(repo.root)===radar)radar.schedule();}
-    if(['push','tag','tag-push'].includes(name)&&output?.pushed&&actionMonitors.get(repo.root)===actionMonitor)void actionMonitor.pushed(output.pushed);
+    if(['push','push-branch','tag','tag-push'].includes(name)&&output?.pushed&&actionMonitors.get(repo.root)===actionMonitor)void actionMonitor.pushed(output.pushed);
     if(name==='fetch'||(name==='auto-fetch'&&output?.fetched))radar.schedule();
     if(name!=='push'&&output?.pushed){const {pushed,...publicOutput}=output;output=publicOutput;}
     return send(res,200,{ok:true,output:localized(name==='push'?output.output:output,lang)});

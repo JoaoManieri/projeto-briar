@@ -69,7 +69,8 @@ export class GitRepository {
   const fetchDate=await this.fetchDate();
   const [merging,stashes]=await Promise.all([this.mergeState(),this.stashes(lang)]);
   const lastTag=(await this.git(['for-each-ref','--sort=-creatordate','--count=1','--format=%(refname:strip=2)','refs/tags/'])).trim()||null;
-  return {root:this.root,lastTag,branch:branch.trim()||null,head,files,merging,branches:refs.branches,tags:refs.tags,upstream,ahead,behind,remote,remotes:remotes.trim().split('\n').filter(Boolean),lastFetch:fetchDate,autoFetchError:tr(this.auto.error,lang),stashes,indexFingerprint,conflicted:files.some(f=>f.conflicted),audit:this.audit};
+  // No meio de um rebase o HEAD fica destacado; a branch que está sendo reescrita continua sendo "a atual".
+  return {root:this.root,lastTag,branch:branch.trim()||(merging?.kind==='rebase'?merging.branch:null)||null,head,files,merging,branches:refs.branches,tags:refs.tags,upstream,ahead,behind,remote,remotes:remotes.trim().split('\n').filter(Boolean),lastFetch:fetchDate,autoFetchError:tr(this.auto.error,lang),stashes,indexFingerprint,conflicted:files.some(f=>f.conflicted),audit:this.audit};
  }
  // lang: idioma dos textos que o Briar põe no lugar de autor ou mensagem vazios.
  async history(lang){
@@ -188,8 +189,24 @@ export class GitRepository {
   if(typeof message!=='string'||!message.trim()||message.length>10000||message.includes('\0'))throw new GitError('Escreva uma mensagem de commit (até 10.000 caracteres).');
   const s=await this.status();if(s.head!==expectedHead||s.indexFingerprint!==expectedIndex)throw new GitError('O HEAD ou os arquivos preparados mudaram. Revise o commit novamente.',409);
   if(!s.branch)throw new GitError('Crie ou selecione uma branch antes de commitar em HEAD destacado.');if(s.conflicted)throw new GitError('Existem conflitos não resolvidos.');if(!s.merging&&!s.files.some(f=>f.staged))throw new GitError('Prepare pelo menos um arquivo antes de commitar.');
+  if(s.merging?.kind==='rebase')return this.continueRebase(message.trim(),s);
+  // Num cherry-pick ou revert parado, o git commit conclui a operação (e o cherry-pick mantém o autor original).
   return this.git(['commit','-m',message.trim()],{audit:true,timeout:60000});
  });}
+ // Rebase parado: com a mensagem mudada, o commit é feito aqui com o autor e a data originais; depois o
+ // rebase segue para o próximo commit (e pode parar de novo em outro conflito).
+ async continueRebase(message,s){
+  if(s.files.some(f=>f.staged)&&message&&message!==s.merging.message.trim()){
+   const [name,email,date]=(await this.git(['log','-1','--format=%an%x00%ae%x00%aI','REBASE_HEAD'],{allow:[0,128]})).trim().split('\0');
+   await this.git(['commit','-m',message,...(name&&email?[`--author=${name} <${email}>`,`--date=${date}`]:[])],{audit:true,timeout:60000});
+  }
+  return this.rebaseStep(['rebase','--continue'],s.merging.branch);
+ }
+ async rebaseStep(args,branch){
+  try{await this.git(args,{audit:true,timeout:120000,env:{GIT_EDITOR:'true'}});}
+  catch(e){const conflicts=await this.stoppedWith(e);return reply(conflicts.length===1?msg('O rebase parou com conflito em {n} arquivo.'):msg('O rebase parou com conflito em {n} arquivos.'),{n:conflicts.length},{conflicts});}
+  return reply(msg('Rebase de {branch} concluído.'),{branch:branch||'HEAD'},{conflicts:[]});
+ }
  async switchBranch(name){return this.mutate(()=>this.switchUnlocked(name));}
  // Checkout "inteligente": branch remota com local de mesmo nome troca para a local
  // (e adianta até o remoto quando dá), em vez de recusar.
@@ -300,15 +317,38 @@ export class GitRepository {
   try{const result=await this.git(['pull','--ff-only'],{audit:true,timeout:120000});this.lastFetch=new Date().toISOString();return {output:result,conflicts:[]};}
   catch(e){if(/fast-forward|diverg/i.test(e.message))throw new GitError('As branches divergiram: há commits locais e remotos. Use "Pull com merge" para integrar.',409);throw e;}
  });}
+ // Pasta do Git desta árvore de trabalho (MERGE_HEAD, CHERRY_PICK_HEAD e rebase-merge ficam nela).
+ async gitDir(){return this._gitDir??=(await this.git(['rev-parse','--absolute-git-dir'])).trim();}
+ // Operação parada no meio (quase sempre por conflito): merge, cherry-pick, revert ou rebase.
+ // kind diz qual. source é o lado que chega (rótulo "RECEBIDA" no editor de conflitos); ours, quando
+ // existe, o rótulo da "SUA VERSÃO" (no rebase, a base onde os commits estão sendo reaplicados).
  async mergeState(){
-  const head=(await this.git(['rev-parse','--git-path','MERGE_HEAD'])).trim();
-  try{await stat(path.resolve(this.root,head));}catch{return null;}
-  let message='';
-  try{message=await readFile(path.resolve(this.root,(await this.git(['rev-parse','--git-path','MERGE_MSG'])).trim()),'utf8');}catch{}
-  message=message.split('\n').filter(l=>!l.startsWith('#')).join('\n').trim();
+  const dir=await this.gitDir();
+  const exists=async name=>{try{await stat(path.join(dir,name));return true;}catch{return false;}};
+  const text=async name=>{try{return await readFile(path.join(dir,name),'utf8');}catch{return '';}};
+  const clean=t=>t.split('\n').filter(l=>!l.startsWith('#')).join('\n').trim();
+  const label=async sha=>sha?`${sha.slice(0,7)} ${(await this.git(['log','-1','--format=%s',sha],{allow:[0,128]})).trim()}`.trim():null;
+  for(const kind of ['rebase-merge','rebase-apply']){
+   if(!await exists(kind))continue;
+   const merge=kind==='rebase-merge',read=async f=>(await text(path.join(kind,f))).trim();
+   const onto=await read('onto');
+   const stopped=(await this.git(['rev-parse','--verify','--quiet','REBASE_HEAD'],{allow:[0,1]})).trim()||await read(merge?'stopped-sha':'original-commit');
+   const ontoName=onto?(await this.git(['for-each-ref','--points-at',onto,'--format=%(refname:short)','refs/heads/','refs/remotes/'],{allow:[0,128]})).split('\n').find(Boolean)||onto.slice(0,7):null;
+   const message=clean(await read('message'))||(stopped?clean(await this.git(['log','-1','--format=%B',stopped],{allow:[0,128]})):'');
+   return {kind:'rebase',message:message||'Rebase',source:await label(stopped),ours:ontoName,branch:(await read('head-name')).replace(/^refs\/heads\//,'')||null,step:Number(await read(merge?'msgnum':'next'))||0,total:Number(await read(merge?'end':'last'))||0};
+  }
+  for(const [kind,ref] of [['cherry-pick','CHERRY_PICK_HEAD'],['revert','REVERT_HEAD']]){
+   if(!await exists(ref))continue;
+   const sha=(await this.git(['rev-parse','--verify','--quiet',ref],{allow:[0,1]})).trim()||null;
+   return {kind,message:clean(await text('MERGE_MSG'))||(kind==='revert'?'Revert':'Cherry-pick'),source:await label(sha),sha};
+  }
+  if(!await exists('MERGE_HEAD'))return null;
+  const message=clean(await text('MERGE_MSG'));
   const m=/^Merge (?:remote-tracking )?branch(?:es)? '([^']+)'/.exec(message);
-  return {message:message||'Merge',source:m?m[1]:null};
+  return {kind:'merge',message:message||'Merge',source:m?m[1]:null};
  }
+ // Lista dos arquivos em conflito depois de um comando que falhou; sem conflito, o erro original segue.
+ async stoppedWith(error){const list=(await this.files()).filter(f=>f.conflicted).map(f=>f.path);if(!list.length)throw error;return list;}
  async validBranchName(name){
   if(typeof name!=='string')throw new GitError('Nome de branch inválido.');
   const clean=name.trim();
@@ -404,9 +444,177 @@ export class GitRepository {
   }
   return advanced(await this.moveBranch(local,target.sha,to));
  });}
+ // Aborta o que estiver parado no meio (merge, cherry-pick, revert ou rebase) e volta ao estado de antes.
  async abortMerge(){return this.mutate(async()=>{
-  if(!await this.mergeState())throw new GitError('Não há merge em andamento.');
-  return this.git(['merge','--abort'],{audit:true});
+  const op=await this.mergeState();
+  if(!op)throw new GitError('Não há merge em andamento.');
+  await this.git([op.kind,'--abort'],{audit:true,timeout:60000});
+  return {message:{merge:msg('Merge abortado. Branch restaurada.'),'cherry-pick':msg('Cherry-pick abortado. Branch restaurada.'),revert:msg('Revert abortado. Branch restaurada.'),rebase:msg('Rebase abortado. Branch restaurada.')}[op.kind]};
+ });}
+ // Pula o commit que parou (cherry-pick, revert ou rebase): ele fica de fora e a operação segue.
+ async skipOperation(){return this.mutate(async()=>{
+  const op=await this.mergeState();
+  if(!op||op.kind==='merge')throw new GitError('Não há cherry-pick, revert ou rebase parado para pular.');
+  if(op.kind==='rebase')return this.rebaseStep(['rebase','--skip'],op.branch);
+  await this.git([op.kind,'--skip'],{audit:true,timeout:60000,env:{GIT_EDITOR:'true'}});
+  return {message:op.kind==='revert'?msg('Revert pulado: nada mudou.'):msg('Cherry-pick pulado: nada mudou.'),conflicts:[]};
+ });}
+ // ---- Ferramentas avançadas (menu do botão direito em branch e commit) ----
+ async commitInfo(sha){
+  if(typeof sha!=='string'||!/^[a-f0-9]{40,64}$/.test(sha))throw new GitError('Commit inválido.');
+  const raw=(await this.git(['log','-1','--format=%P%x00%s',sha,'--'],{allow:[0,128]})).replace(/\n$/,'');
+  if(!raw)throw new GitError('Commit não encontrado.');
+  const [parents,subject]=raw.split('\0');
+  return {sha,short:sha.slice(0,7),parents:parents.split(' ').filter(Boolean),subject};
+ }
+ // Cherry-pick, revert e rebase pedem uma branch e o WIP limpo (arquivos novos não contam).
+ async readyFor(){
+  const s=await this.status();
+  if(s.merging)throw new GitError('Conclua ou aborte o {kind} em andamento primeiro.',409,{kind:s.merging.kind});
+  if(!s.branch)throw new GitError('Faça checkout de uma branch antes: o HEAD está destacado.');
+  if(s.files.some(f=>!f.untracked))throw new GitError('Faça commit ou stash das alterações locais antes.',409);
+  return s;
+ }
+ // Copia um commit (de outra branch) para a atual. Em commit de merge, usa o primeiro pai como base (-m 1).
+ async cherryPick({sha}={}){return this.mutate(async()=>{
+  const c=await this.commitInfo(sha);const s=await this.readyFor();
+  if(await this.isAncestor(c.sha,'HEAD'))throw new GitError('{sha} já está em {branch}.',409,{sha:c.short,branch:s.branch});
+  try{await this.git(['cherry-pick',...(c.parents.length>1?['-m','1']:[]),c.sha],{audit:true,timeout:60000});}
+  catch(e){
+   if(!(await this.files()).some(f=>f.conflicted)&&(await this.mergeState())?.kind==='cherry-pick'){
+    await this.git(['cherry-pick','--abort'],{audit:true}).catch(()=>{});
+    throw new GitError('As alterações de {sha} já estão em {branch}: o cherry-pick ficaria vazio.',409,{sha:c.short,branch:s.branch});
+   }
+   const conflicts=await this.stoppedWith(e);
+   return reply(conflicts.length===1?msg('O cherry-pick de {sha} parou com conflito em {n} arquivo.'):msg('O cherry-pick de {sha} parou com conflito em {n} arquivos.'),{sha:c.short,n:conflicts.length},{conflicts});
+  }
+  return reply(msg('{sha} copiado para {branch} (cherry-pick).'),{sha:c.short,branch:s.branch},{conflicts:[],undo:{branch:s.branch,from:s.head,to:await this.head(),mode:'hard'}});
+ });}
+ // Cria um commit que desfaz o commit escolhido (que precisa estar na branch atual).
+ async revert({sha}={}){return this.mutate(async()=>{
+  const c=await this.commitInfo(sha);const s=await this.readyFor();
+  if(!await this.isAncestor(c.sha,'HEAD'))throw new GitError('{sha} não está em {branch}: só dá para reverter commits da branch atual.',409,{sha:c.short,branch:s.branch});
+  try{await this.git(['revert','--no-edit',...(c.parents.length>1?['-m','1']:[]),c.sha],{audit:true,timeout:60000});}
+  catch(e){
+   if(!(await this.files()).some(f=>f.conflicted)&&(await this.mergeState())?.kind==='revert'){
+    await this.git(['revert','--abort'],{audit:true}).catch(()=>{});
+    throw new GitError('Reverter {sha} não muda nada em {branch}: as alterações dele já foram desfeitas.',409,{sha:c.short,branch:s.branch});
+   }
+   const conflicts=await this.stoppedWith(e);
+   return reply(conflicts.length===1?msg('O revert de {sha} parou com conflito em {n} arquivo.'):msg('O revert de {sha} parou com conflito em {n} arquivos.'),{sha:c.short,n:conflicts.length},{conflicts});
+  }
+  return reply(msg('{sha} revertido em {branch}: um commit novo desfaz as alterações dele.'),{sha:c.short,branch:s.branch},{conflicts:[],undo:{branch:s.branch,from:s.head,to:await this.head(),mode:'hard'}});
+ });}
+ // Move a branch atual para outro commit. soft: o que sai fica no próximo commit; mixed: fica no WIP;
+ // hard: os arquivos ficam como no commit (o WIP de antes vai para um stash, para dar para desfazer).
+ async reset({sha,mode='mixed'}={}){return this.mutate(async()=>{
+  if(!['soft','mixed','hard'].includes(mode))throw new GitError('Modo de reset inválido.');
+  const c=await this.commitInfo(sha);const s=await this.status();
+  if(s.merging)throw new GitError('Conclua ou aborte o {kind} em andamento primeiro.',409,{kind:s.merging.kind});
+  if(!s.branch)throw new GitError('Faça checkout de uma branch antes: o HEAD está destacado.');
+  if(c.sha===s.head)throw new GitError('{branch} já está em {sha}.',400,{branch:s.branch,sha:c.short});
+  let stash=null;
+  if(mode==='hard'&&s.files.some(f=>!f.untracked)){
+   const before=await this.stashTop();
+   await this.git(['stash','push','-m',`GitBriar: antes do reset de ${s.branch} para ${c.short}`],{audit:true,literal:false});
+   stash=await this.stashTop();if(stash===before)stash=null;
+  }
+  await this.git(['reset',`--${mode}`,c.sha,'--'],{audit:true});
+  const text={soft:msg('{branch} agora aponta para {sha}. O que saiu ficou no próximo commit.'),mixed:msg('{branch} agora aponta para {sha}. O que saiu ficou no WIP.'),hard:stash?msg('{branch} agora aponta para {sha}. As alterações que estavam no WIP foram guardadas num stash.'):msg('{branch} agora aponta para {sha}, com os arquivos como nesse commit.')}[mode];
+  return reply(text,{branch:s.branch,sha:c.short},{undo:{branch:s.branch,from:s.head,to:c.sha,mode,stash}});
+ });}
+ // Desfaz reset, cherry-pick, revert ou rebase recém-feitos: a branch volta para onde estava, se nada mudou desde então.
+ async undoMove({branch,from,to,mode,stash}={}){return this.mutate(async()=>{
+  const hex=v=>typeof v==='string'&&/^[a-f0-9]{40,64}$/.test(v);
+  if(typeof branch!=='string'||!hex(from)||!hex(to)||!['soft','mixed','hard'].includes(mode)||(stash!=null&&!hex(stash)))throw new GitError('Nada para desfazer.');
+  const s=await this.status();
+  if(s.merging)throw new GitError('Conclua ou aborte o {kind} em andamento primeiro.',409,{kind:s.merging.kind});
+  if(s.branch!==branch||s.head!==to)throw new GitError('{branch} mudou depois disso: não dá mais para desfazer automaticamente.',409,{branch});
+  if(mode==='hard'&&s.files.some(f=>!f.untracked))throw new GitError('Há alterações novas no WIP. Faça commit ou stash delas antes de desfazer.',409);
+  await this.git(['cat-file','-e',from+'^{commit}']).catch(()=>{throw new GitError('O commit de antes não existe mais neste clone.',409);});
+  await this.git(['reset',`--${mode}`,from,'--'],{audit:true});
+  if(stash){
+   const n=(await this.stashes()).findIndex(x=>x.sha===stash);
+   if(n>=0){
+    try{await this.git(['stash','apply','--index',`stash@{${n}}`],{audit:true});}
+    catch{throw new GitError('{branch} voltou para {sha}, mas as alterações guardadas não voltaram sozinhas. Elas continuam no stash.',409,{branch,sha:from.slice(0,7)});}
+    await this.git(['stash','drop',`stash@{${n}}`],{audit:true});
+   }
+  }
+  return reply(msg('Desfeito: {branch} voltou para {sha}.'),{branch,sha:from.slice(0,7)});
+ });}
+ // Rebase da branch atual sobre outra: quantos commits serão reaplicados, quantos já estão publicados
+ // (reescrevê-los exige push forçado depois) e os arquivos com conflito provável.
+ async rebasePreview({onto}={}){
+  const {s,target}=await this.resolveRef(onto);
+  if(!s.branch)throw new GitError('Faça checkout de uma branch antes: o HEAD está destacado.');
+  if(!target.remote&&target.name===s.branch)throw new GitError('Não dá para fazer rebase de uma branch sobre ela mesma.');
+  const count=async(...args)=>Number((await this.git(['rev-list','--count',...args])).trim());
+  const replay=await count('--no-merges',`${target.sha}..HEAD`);
+  const incoming=await count(`HEAD..${target.sha}`);
+  const local=replay?await count('--no-merges',`${target.sha}..HEAD`,'--not','--remotes'):0;
+  let conflicts=[];
+  if(replay&&incoming){const analysis=await simulateMerge(this,s.head,target.sha);if(analysis.state==='unrelated')throw new GitError('As branches não têm ancestral comum neste clone.',409);conflicts=analysis.files.map(f=>f.path);}
+  return {branch:s.branch,onto:target.name,replay,incoming,published:replay-local,conflicts};
+ }
+ async rebase({onto}={}){return this.mutate(async()=>{
+  const {target,ref}=await this.resolveRef(onto);const s=await this.readyFor();
+  if(!target.remote&&target.name===s.branch)throw new GitError('Não dá para fazer rebase de uma branch sobre ela mesma.');
+  if(await this.isAncestor(target.sha,'HEAD'))throw new GitError('{branch} já contém {onto}: não há nada para reaplicar.',409,{branch:s.branch,onto:target.name});
+  try{await this.git(['rebase',ref],{audit:true,timeout:120000,env:{GIT_EDITOR:'true'}});}
+  catch(e){
+   if(!(await this.files()).some(f=>f.conflicted)&&(await this.mergeState())?.kind==='rebase')await this.git(['rebase','--abort'],{audit:true}).catch(()=>{});
+   const conflicts=await this.stoppedWith(e);
+   return reply(conflicts.length===1?msg('O rebase parou com conflito em {n} arquivo.'):msg('O rebase parou com conflito em {n} arquivos.'),{n:conflicts.length},{conflicts});
+  }
+  return reply(msg('{branch} agora está sobre {onto} (rebase).'),{branch:s.branch,onto:target.name},{conflicts:[],undo:{branch:s.branch,from:s.head,to:await this.head(),mode:'hard'}});
+ });}
+ // Acompanhar (ou parar de acompanhar) uma branch remota, sem mexer em commits.
+ async setUpstream({branch,upstream}={}){return this.mutate(async()=>{
+  const s=await this.status();
+  if(typeof branch!=='string'||branch.startsWith('-')||!s.branches.some(b=>!b.remote&&b.name===branch))throw new GitError('Branch local não encontrada.');
+  if(!upstream){await this.git(['branch','--unset-upstream',branch],{audit:true});return reply(msg('{branch} não acompanha mais um remoto.'),{branch});}
+  if(typeof upstream!=='string'||!s.branches.some(b=>b.remote&&b.name===upstream))throw new GitError('Branch remota não encontrada.');
+  await this.git(['branch','--set-upstream-to=refs/remotes/'+upstream,branch],{audit:true});
+  return reply(msg('{branch} agora acompanha {upstream}.'),{branch,upstream});
+ });}
+ async renameBranch({branch,name}={}){return this.mutate(async()=>{
+  const s=await this.status();
+  if(s.merging)throw new GitError('Conclua ou aborte o {kind} em andamento primeiro.',409,{kind:s.merging.kind});
+  const b=s.branches.find(x=>!x.remote&&x.name===branch);if(!b)throw new GitError('Branch local não encontrada.');
+  const clean=await this.validBranchName(name);
+  if(clean===branch)throw new GitError('Escolha um nome diferente do atual.');
+  if(s.branches.some(x=>!x.remote&&x.name===clean))throw new GitError('A branch {name} já existe.',400,{name:clean});
+  await this.git(['branch','-m','--',branch,clean],{audit:true});
+  return b.upstream?reply(msg('{old} agora se chama {name}. No remoto continua {upstream}.'),{old:branch,name:clean,upstream:b.upstream}):reply(msg('{old} agora se chama {name}.'),{old:branch,name:clean});
+ });}
+ // Checkout de um commit solto (HEAD destacado), para olhar ou testar uma versão antiga.
+ async checkoutCommit({sha}={}){return this.mutate(async()=>{
+  const c=await this.commitInfo(sha);const s=await this.status();
+  if(s.merging)throw new GitError('Conclua ou aborte o {kind} em andamento primeiro.',409,{kind:s.merging.kind});
+  if(s.files.some(f=>!f.untracked))throw new GitError('Há alterações locais. Faça commit ou organize os arquivos antes de trocar de branch.',409);
+  await this.git(['switch','--detach',c.sha],{audit:true});
+  return reply(msg('HEAD destacado em {sha}. Para fazer commits aqui, crie uma branch.'),{sha:c.short});
+ });}
+ // Push de uma branch local que não é a atual (a atual usa push()). Nunca força.
+ async pushBranch({branch,force=false}={}){return this.mutate(async()=>{
+  force=force===true;
+  const s=await this.status();
+  const b=s.branches.find(x=>!x.remote&&x.name===branch);
+  if(!b||branch.startsWith('-'))throw new GitError('Branch local não encontrada.');
+  const configured=(await this.git(['config','--get',`branch.${branch}.remote`],{allow:[0,1]})).trim();
+  const url=async r=>(await this.git(['remote','get-url','--push',r]).catch(()=>'')).trim();
+  if(b.upstream&&configured&&configured!=='.'&&!configured.startsWith('-')){
+   if(b.behind&&!force)throw new GitError('{upstream} tem commits que {branch} ainda não tem. Atualize {branch} antes do push.',409,{upstream:b.upstream,branch});
+   const merge=(await this.git(['config','--get',`branch.${branch}.merge`],{allow:[0,1]})).trim()||`refs/heads/${branch}`;
+   if(force)await this.forcePush(branch,configured,merge);
+   else await this.git(['push','--',configured,`refs/heads/${branch}:${merge}`],{audit:true,timeout:120000});
+   return {...reply(force?msg('{branch} enviada para {upstream} (push forçado).'):msg('{branch} enviada para {upstream}.'),{branch,upstream:b.upstream}),pushed:{remote:configured,url:await url(configured),ref:merge,sha:b.sha}};
+  }
+  const remote=s.remotes.includes('origin')?'origin':s.remotes[0];
+  if(!remote||remote.startsWith('-'))throw new GitError('Este clone não tem remoto configurado.');
+  await this.git(['push','--set-upstream','--',remote,`refs/heads/${branch}:refs/heads/${branch}`],{audit:true,timeout:120000});
+  return {...reply(msg('{branch} enviada para {upstream}.'),{branch,upstream:`${remote}/${branch}`}),pushed:{remote,url:await url(remote),ref:`refs/heads/${branch}`,sha:b.sha}};
  });}
  async resolve({path:filename,side,content}={}){return this.mutate(async()=>{
   if(!['ours','theirs','mark','content'].includes(side))throw new GitError('Escolha como resolver o conflito.');
@@ -514,15 +722,25 @@ export class GitRepository {
   if((await this.git(['remote'])).split('\n').includes(name))throw new GitError('Já existe um remoto {name}.',409,{name});
   await this.git(['remote','add',name,url],{audit:true});
  });}
- async push(){return this.mutate(async()=>{
+ // Push forçado "seguro" (--force-with-lease): só sobrescreve o remoto se ele ainda estiver onde o último
+ // fetch viu. Se alguém enviou algo depois, o Git recusa e nada se perde. Serve para depois de um rebase
+ // ou reset de commits que já estavam publicados.
+ async forcePush(branch,remote,merge){
+  const upstream=(await this.git(['for-each-ref','--format=%(upstream)',`refs/heads/${branch}`])).trim();
+  const expected=upstream?(await this.git(['rev-parse','--verify','--quiet',upstream],{allow:[0,1,128]})).trim():'';
+  if(!expected)throw new GitError('A branch precisa acompanhar um remoto para o push forçado. Faça fetch e tente de novo.',409);
+  try{return await this.git(['push',`--force-with-lease=${merge}:${expected}`,'--',remote,`refs/heads/${branch}:${merge}`],{audit:true,timeout:120000});}
+  catch(e){if(/stale info|fetch first|rejected/i.test(e.message))throw new GitError('O remoto mudou desde o seu último fetch: o push forçado foi recusado para não apagar commits de outra pessoa. Faça fetch, confira o grafo e tente de novo.',409);throw e;}
+ }
+ async push({force=false}={}){return this.mutate(async()=>{
   const s=await this.status();
   if(!s.branch)throw new GitError('Selecione uma branch antes do push.');
   if(s.merging)throw new GitError('Conclua o merge antes do push.',409);
   if(s.branch.startsWith('-'))throw new GitError('Nome de branch inválido.');
   if(s.upstream&&s.remote&&s.remote!=='.'){
-   if(s.behind)throw new GitError('O remoto tem commits que você ainda não tem. Faça pull antes do push.',409);
+   if(s.behind&&!force)throw new GitError('O remoto tem commits que você ainda não tem. Faça pull antes do push.',409);
    const merge=(await this.git(['config','--get',`branch.${s.branch}.merge`],{allow:[0,1]})).trim()||`refs/heads/${s.branch}`;
-   const out=await this.git(['push','--',s.remote,`refs/heads/${s.branch}:${merge}`],{audit:true,timeout:120000});
+   const out=force?await this.forcePush(s.branch,s.remote,merge):await this.git(['push','--',s.remote,`refs/heads/${s.branch}:${merge}`],{audit:true,timeout:120000});
    return {output:out,pushed:{remote:s.remote,url:(await this.git(['remote','get-url','--push',s.remote]).catch(()=>'')).trim(),ref:merge,sha:s.head}};
   }
   const remote=s.remotes.includes('origin')?'origin':s.remotes[0];

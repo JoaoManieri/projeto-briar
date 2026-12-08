@@ -32,7 +32,7 @@ The nicest Git GUIs tend to put the essentials behind a sign-in screen and a mon
 - **No GitBriar account.** GitBriar uses the Git and SSH credentials you already have, or signs in to GitHub through your browser. It never asks for your password.
 - **Local-first.** Your code never leaves your machine. The interface talks to Git through a server bound to `127.0.0.1` only.
 - **Real Git under the hood.** Every action runs the `git` you already have installed, and dialogs show you the exact command before it runs. No hidden magic, no proprietary repo format.
-- **Safe by default.** No force push, no `reset --hard`, no rebase. Discarded changes go to the stash first and can be undone with one click.
+- **Safe by default.** Discarded changes go to the stash first and can be undone with one click. Reset, cherry-pick, revert and rebase offer an undo right after, a hard reset stashes your work first, and force push only happens when you ask for it, with `--force-with-lease`.
 
 ## Features
 
@@ -112,8 +112,8 @@ Details, architecture and known limitations: [docs/smart-commit.md](docs/smart-c
 - **Discard with a safety net**: changes are stashed first and an undo button shows up right away.
 - **Tags** that suggest the next version for you (`v1.0.4` → `v1.0.5`), annotated tags, push and delete — locally or on the remote.
 - **Branches**: create from any commit, delete local and/or remote, with protection against losing commits that exist nowhere else.
-- **Pull** (fast-forward or merge), **Push** (sets the upstream on the first push, never forces) and **Fetch**, plus a quiet background auto-fetch.
-- **Right-click menus** on branches, tags and commits.
+- **Pull** (fast-forward or merge), **Push** (sets the upstream on the first push; when the branch has diverged after a rebase, an opt-in safe force push with `--force-with-lease`) and **Fetch**, plus a quiet background auto-fetch.
+- **Right-click menus** on branches, tags and commits, relative to the branch you're on: merge, rebase and fast-forward onto it, cherry-pick a commit into it, revert, reset (soft, mixed or hard), checkout a commit, rename a branch, track or untrack its remote branch and push a branch that isn't the current one. Cherry-pick, revert and rebase that stop on a conflict use the same conflict editor as merge, with continue, skip and abort.
 - **Operation log** with every Git command GitBriar ran during the session.
 - **Automatic updates** on Windows and Linux.
 - **Settings** (gear icon, <kbd>Ctrl</kbd>+<kbd>,</kbd>): the interface language (English, Spanish or Brazilian Portuguese), the graph columns, author photos (from GitHub or Gravatar, linked to their profile in the commit panel) or initials, absolute or relative dates, your commit name and email globally or just for one repository, the auto-fetch interval, your GitHub account, the local AI for Smart Commit, the most common Git options in plain words, and an editor for every key in `~/.gitconfig` or the repository's `.git/config`.

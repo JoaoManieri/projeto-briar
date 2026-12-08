@@ -130,7 +130,7 @@ A fixture cria repositórios descartáveis com dois remotos GitHub, vários work
 
   ![Editor de conflitos](docs/images/conflict-editor.png)
 - **Botão direito em branches, tags e commits** (na lateral, no grafo e na lista "+N").
-  - **Branch:** checkout, merge na atual, criar tag ali, apagar a local, apagar no remoto ou as duas.
+  - **Branch:** as ações aparecem em relação à branch atual: fast-forward, merge, rebase da atual sobre ela, cherry-pick da ponta dela para a atual, reset da atual até ela, checkout, push (inclusive de uma branch que não é a atual), acompanhar ou parar de acompanhar a branch remota, renomear, criar tag ali, apagar a local, apagar no remoto ou as duas.
     - A branch atual não pode ser apagada.
     - Se os commits dela não estão em nenhuma outra branch, o GitBriar recusa até você marcar "Apagar mesmo assim".
   - **Criar tag:** o nome já vem com o próximo número da última tag criada (`v1.0.4` → `v1.0.5`).
@@ -138,13 +138,15 @@ A fixture cria repositórios descartáveis com dois remotos GitHub, vários work
     - Com mensagem, vira tag anotada.
     - A caixa "Enviar a tag (push)" vem marcada.
   - **Tag:** push para o remoto, localizar no grafo, apagar local, apagar no remoto ou nos dois.
-  - **Commit:** criar tag ou branch ali, copiar o hash.
+  - **Commit:** criar branch ou tag ali, checkout do commit (HEAD destacado), cherry-pick para a branch atual, revert, reset da atual até ele (soft, mixed ou hard), copiar o hash ou a mensagem.
+    - Cherry-pick, revert e rebase que param em conflito usam o mesmo editor de conflitos do merge, com continuar, pular e abortar.
+    - Logo depois de cherry-pick, revert, reset ou rebase, o aviso oferece **Desfazer**. O reset hard guarda o WIP num stash antes.
 - **Grafo** colorido, uma faixa por linha de desenvolvimento, em linhas retas com cantos arredondados e as iniciais do autor em cada commit. A branch atual fica sempre na primeira coluna, e os commits que não estão nela aparecem esmaecidos.
   - As colunas têm largura ajustável: arraste a divisa entre os títulos (duplo clique volta ao padrão). Com a janela estreita, a coluna do hash sai para a mensagem caber.
   - As raias do grafo não se espremem: as que não cabem na coluna se recolhem numa faixa fina na borda direita, e voltam ao alargar a coluna.
   - Quando um commit tem várias branches, aparece **+N**. Ao passar o mouse abre a lista delas: clique numa para fazer checkout, ou arraste para fazer merge.
 - **WIP:** a linha no topo do grafo mostra os arquivos ainda não commitados. No painel **Alterações** eles aparecem agrupados por pasta, com as linhas somadas e removidas. Marque a bolinha de um arquivo para incluí-lo no commit (stage) e clique no nome para ver o diff. Só a lista de arquivos rola: o resumo, a descrição e o botão de commit ficam sempre visíveis, e <kbd>Ctrl</kbd>+<kbd>Enter</kbd> faz o commit.
-- **Pull** (fast-forward ou com merge), **Push** (cria o upstream na primeira vez, nunca faz force push), **Fetch** e **Branch**.
+- **Pull** (fast-forward ou com merge), **Push** (cria o upstream na primeira vez; quando a branch divergiu depois de um rebase, oferece o push forçado seguro, com `--force-with-lease`, só se você marcar), **Fetch** e **Branch**.
 - Histórico das operações Git da sessão (ícone de terminal).
 - **Configurações** (engrenagem no canto superior direito ou <kbd>Ctrl</kbd>+<kbd>,</kbd>):
   - **Grafo:** quais colunas aparecem (Branch/Tag, Autor, Data, SHA), foto ou iniciais do autor, data completa ou relativa (há 3 h) e se os commits fora da branch atual ficam esmaecidos. A foto vem da conta do GitHub ligada ao e-mail do commit ou do Gravatar; com ela desligada (o padrão), nada é consultado fora do computador. No painel do commit, a foto e o nome do autor levam ao perfil da pessoa no GitHub ou no Gravatar.
@@ -154,7 +156,7 @@ A fixture cria repositórios descartáveis com dois remotos GitHub, vários work
   - **IA local:** hardware detectado, runtime llama.cpp, modelos (baixar, usar, remover, importar, benchmark), onde rodar (CPU/GPU), idioma e formato das mensagens, agrupamento e preferências por repositório.
   - **Idioma:** português, inglês ou espanhol, ou automático (segue o idioma do sistema). Troca na hora, sem reiniciar.
 
-Não há rebase, reset hard nem force push. A troca de branch é bloqueada quando há alterações em arquivos rastreados (arquivos novos não atrapalham). Push, pull e fetch usam a configuração de Git/SSH já existente: o GitBriar nunca pede senha. O token do GitHub é opcional e serve para listar e clonar repositórios, acompanhar o Actions e abrir pull requests.
+O push forçado só acontece quando você pede, e com `--force-with-lease`: se alguém enviou commits depois do seu último fetch, ele é recusado. A troca de branch é bloqueada quando há alterações em arquivos rastreados (arquivos novos não atrapalham). Push, pull e fetch usam a configuração de Git/SSH já existente: o GitBriar nunca pede senha. O token do GitHub é opcional e serve para listar e clonar repositórios, acompanhar o Actions e abrir pull requests.
 
 Cada pessoa usa o GitBriar no próprio computador, com o próprio clone. O time continua se comunicando pelo remoto Git (push/pull).
 

@@ -169,6 +169,8 @@ function handle(route:string,body:any,repoKey:string|undefined,signal?:AbortSign
     case 'merge-preview':return repo.mergePreview(body);
     case 'reset-preview':return repo.resetPreview(body);
   }
+  // Ferramentas avançadas (cherry-pick, revert, reset, rebase…) só existem no app de verdade.
+  if(['rebase-preview','cherry-pick','revert','reset','undo-move','rebase','operation-skip','branch-rename','checkout-commit','push-branch','branch-upstream'].includes(path))throw unavailable();
   const actions:Record<string,()=>unknown>={stage:()=>repo.stage(body.paths),unstage:()=>repo.unstage(body.paths),discard:()=>repo.discard(body.paths),'undo-discard':()=>repo.undoDiscard(body.stash),commit:()=>repo.commit(body),
     switch:()=>repo.switchBranch(body.branch),fetch:()=>repo.fetch().output,'auto-fetch':()=>repo.autoFetch({minAge:Math.max(30000,Number(body.minAge)||60000)}),pull:()=>repo.pull(body),push:()=>repo.push(),
     branch:()=>repo.createBranch(body),merge:()=>repo.merge(body),'fast-forward':()=>repo.fastForward(body),'reset-to-remote':()=>repo.resetToRemote(body),'reset-undo':()=>repo.undoReset(body),'merge-abort':()=>repo.abortMerge(),tag:()=>repo.createTag(body),'tag-push':()=>repo.pushTag(body.name),
