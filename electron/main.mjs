@@ -45,6 +45,8 @@ async function start(){
       else if(await shell.openPath(target))throw new Error('File manager failed to open the folder.');
       return select;
     },
+    // Resolver um conflito no editor do sistema: abre o arquivo no aplicativo padrão do tipo dele.
+    fileOpener:async target=>{const error=await shell.openPath(target);if(error)throw new Error(error);},
   });
   await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',resolve);});
   app.on('before-quit',()=>server.close());

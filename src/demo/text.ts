@@ -67,7 +67,8 @@ export function fileDiff(path:string,before:string|undefined,after:string|undefi
  * Merge de três vias de um arquivo. Trechos alterados só de um lado entram; alterações iguais dos dois
  * lados entram uma vez; alterações diferentes no mesmo lugar viram bloco de conflito com marcadores.
  */
-export function merge3(base:string,ours:string,theirs:string,labels:{ours:string;theirs:string}):{text:string;conflict:boolean}{
+// withBase: o bloco também traz a base (||||||| base), como o git merge-file --diff3.
+export function merge3(base:string,ours:string,theirs:string,labels:{ours:string;theirs:string},withBase=false):{text:string;conflict:boolean}{
   if(ours===theirs)return {text:ours,conflict:false};
   if(base===ours)return {text:theirs,conflict:false};
   if(base===theirs)return {text:ours,conflict:false};
@@ -97,7 +98,7 @@ export function merge3(base:string,ours:string,theirs:string,labels:{ours:string
     if(!fromT)out.push(...o);
     else if(!fromO)out.push(...th);
     else if(o.join('\n')===th.join('\n'))out.push(...o);
-    else{conflict=true;out.push(`<<<<<<< ${labels.ours}`,...o,'=======',...th,`>>>>>>> ${labels.theirs}`);}
+    else{conflict=true;out.push(`<<<<<<< ${labels.ours}`,...o,...(withBase?['||||||| base',...B.slice(c.lo,c.hi)]:[]),'=======',...th,`>>>>>>> ${labels.theirs}`);}
     pos=c.hi;
   }
   out.push(...B.slice(pos));

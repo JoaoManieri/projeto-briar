@@ -90,3 +90,15 @@ export async function locateInExplorer(root,input,open=systemFileManager){
     throw new GitError('Não foi possível abrir o explorador de arquivos.',409);
   }
 }
+
+// Abre um arquivo no aplicativo padrão do sistema (resolução de conflito em editor externo). O Electron
+// usa shell.openPath; o servidor de desenvolvimento no navegador usa o comando do sistema.
+export async function systemOpenFile(target){
+  if(process.platform==='win32'){
+    const child=spawn(path.join(process.env.SystemRoot||'C:\\Windows','explorer.exe'),[target],{detached:true,stdio:'ignore'});
+    await once(child,'spawn');child.unref();return;
+  }
+  if(process.platform==='darwin'){await exec('/usr/bin/open',[target],{timeout:5000});return;}
+  const child=spawn('xdg-open',[target],{detached:true,stdio:'ignore'});
+  await once(child,'spawn');child.unref();
+}

@@ -11,11 +11,12 @@ import {findGit,installPlan,gitIdentity,setGitIdentity,GitInstaller} from './set
 import {listConfig,setConfig,unsetConfig,setScopedIdentity} from './config.mjs';
 import {cleanPrefs,cleanLabel,PREFS_DEFAULT} from './prefs.mjs';
 import {cleanRadarSettings,ConflictRadar,RadarQueue} from './conflict-radar.mjs';
+import {conflictView,writeConflict,suggestResolution,openInEditor,runMergeTool} from './conflict.mjs';
 import {GitHubActions,cleanActionsSettings} from './actions.mjs';
 import {GITLAB_HOST,cleanHost,glabToken,glabProtocol,gitlabUser,gitlabRepos,validGitLabToken} from './gitlab.mjs';
 import {vercelUser,validVercelToken} from './vercel.mjs';
 import {Avatars} from './avatars.mjs';
-import {locateInExplorer} from './explorer.mjs';
+import {locateInExplorer,systemOpenFile} from './explorer.mjs';
 import {langOf,errorText,msg,tr} from './i18n.mjs';
 import {LocalAI} from './smart-commit/ai/manager.mjs';
 import {SmartCommit} from './smart-commit/index.mjs';
@@ -36,7 +37,7 @@ const RADAR_ACTIONS=new Set(['commit','switch','pull','push','branch','branch-de
 // aiOptions (testes): {fetchImpl, hardware} repassados ao LocalAI.
 // publishOptions (testes): {api, fetcher} da API do GitHub usada para criar repositórios (as do GitLab vêm de gitlabOptions).
 // gitlabOptions / vercelOptions (testes): {api, fetcher} das APIs do GitLab e da Vercel usadas pelas contas.
-export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,persist=true,configPath,distPath,secrets,oauth,fileManager,actionsOptions,aiDir,aiOptions,publishOptions,gitlabOptions={},vercelOptions={}}={}){
+export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,persist=true,configPath,distPath,secrets,oauth,fileManager,fileOpener=systemOpenFile,actionsOptions,aiDir,aiOptions,publishOptions,gitlabOptions={},vercelOptions={}}={}){
  const config=configPath||path.join(project,'.pindorama','settings.json');
  // initialError: {path, error} do primeiro repositório salvo que não abriu (sai traduzido em startError).
  const open=new Map();let active=null,recent=[],initialError=null;
@@ -456,6 +457,17 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
      res.once('close',abort);
      try{return send(res,200,await radar.inspect(input,controller.signal));}
      finally{res.off('close',abort);}
+    }
+    // Tela de conflitos: os lados do conflito, IA local por trecho e ferramentas externas.
+    if(url.pathname==='/api/conflict')return send(res,200,await conflictView(repo,input.path,{ai:localAI}));
+    if(url.pathname==='/api/conflict/write')return send(res,200,await writeConflict(repo,input));
+    if(url.pathname==='/api/conflict/editor')return send(res,200,await openInEditor(repo,input,fileOpener));
+    if(url.pathname==='/api/conflict/ai'||url.pathname==='/api/conflict/mergetool'){
+     const controller=new AbortController();
+     const abort=()=>controller.abort();
+     res.once('close',abort);
+     try{return send(res,200,url.pathname==='/api/conflict/ai'?await suggestResolution(localAI,input,{signal:controller.signal,lang}):await runMergeTool(repo,input,{signal:controller.signal}));}
+     finally{res.off('close',abort);if(url.pathname==='/api/conflict/mergetool'&&radars.get(repo.root)===radar)radar.schedule();}
     }
     if(url.pathname==='/api/diff')return send(res,200,{diff:await repo.diff(input,lang)});
     if(url.pathname==='/api/stash-files')return send(res,200,await repo.stashFiles(input.sha));

@@ -8,6 +8,7 @@ import {CHANGELOG} from '../changelog';
 import {PREFS_DEFAULT,type Prefs} from '../prefs';
 import {t} from '../i18n';
 import {DemoRepo,GitError} from './repo';
+import {merge3} from './text';
 import {DEMO_USER,seedRepos} from './seed';
 import {DemoActions,DemoRadar,DemoSmartCommit} from './features';
 
@@ -163,6 +164,15 @@ function handle(route:string,body:any,repoKey:string|undefined,signal?:AbortSign
     case 'conflict-radar/settings':return e.radar.configure(body);
     case 'conflict-radar/refresh':return e.radar.view();
     case 'conflict-radar/inspect':return e.radar.inspect(body);
+    case 'conflict':{
+      // Tela de conflitos: o arquivo com marcadores e o mesmo merge com a base (como o diff3 do Git).
+      const c=typeof body.path==='string'?repo.conflicts.get(body.path):undefined;
+      if(!c)throw new GitError('Esse arquivo não está mais em conflito. Atualize a tela.',409);
+      const text=repo.work.get(body.path)??null;
+      const diff3=c.ours!==undefined&&c.theirs!==undefined?merge3(c.base??'',c.ours,c.theirs,{ours:'ours',theirs:'theirs'},true).text:null;
+      return {path:body.path,text,diff3,binary:false,tooLarge:false,missing:text===null,deleted:c.ours===undefined?'ours':c.theirs===undefined?'theirs':null,ai:false,tools:{configured:null,available:[]}};
+    }
+    case 'conflict/ai':case 'conflict/write':case 'conflict/editor':case 'conflict/mergetool':throw unavailable();
     case 'diff':return {diff:repo.diff(body)};
     case 'stash-files':return repo.stashFiles(body.sha);
     case 'commit-files':return repo.commitFiles(body.sha);

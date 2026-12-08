@@ -16,6 +16,7 @@ import integrations from '../locales/integrations.json';
 import advanced from '../locales/advanced.json';
 import pullRequest from '../locales/pull-request.json';
 import drop from '../locales/drop.json';
+import conflicts from '../locales/conflicts.json';
 
 export type Lang='pt'|'en'|'es';
 export const LANGS:{id:Lang;name:string;locale:string}[]=[
@@ -23,7 +24,7 @@ export const LANGS:{id:Lang;name:string;locale:string}[]=[
   {id:'en',name:'English',locale:'en-US'},
   {id:'es',name:'Español',locale:'es-ES'},
 ];
-const dict=Object.assign({},changelog,server,screens,app,common,radar,actions,smartCommit,publish,integrations,advanced,pullRequest,drop) as Record<string,string[]>;
+const dict=Object.assign({},changelog,server,screens,app,common,radar,actions,smartCommit,publish,integrations,advanced,pullRequest,drop,conflicts) as Record<string,string[]>;
 
 let lang:Lang='pt';
 export const getLang=()=>lang;

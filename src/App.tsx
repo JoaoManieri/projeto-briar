@@ -22,6 +22,7 @@ import {RadarIndicator,RadarToast,radarName,radarRef,useConflictRadar} from './C
 import {useSmartCommit,type ExecResult} from './smart-commit';
 import {ActionsIndicator,ActionsToast,ciTitle,useGitHubActions} from './GitHubActions';
 import {DiffCode} from './DiffCode';
+import {ConflictResolver} from './ConflictResolver';
 import {Publish,type PublishInput} from './Publish';
 import {PullRequest,type PrForge,type PrRequest} from './PullRequest';
 import {DEMO,DEMO_BUILD,enterDemo,exitDemo} from './demo/flag';
@@ -58,62 +59,12 @@ type Workspace={tabs:Tab[];active:string|null;recent:{root:string;name:string;la
 type Choice={path:string;staged:boolean;sha?:string;conflicted?:boolean;stash?:boolean};
 type Label={key:string;text:string;local?:string;remote?:string;tag?:boolean;current:boolean;sha:string};
 type Preview={branch:string;current:string|null;into:string;needsCheckout:boolean;intoRemote:boolean;incoming:number;fastForward:boolean;inPlace?:boolean;hasConflicts?:boolean;conflicts:string[]};
-type Segment={type:'text';lines:string[]}|{type:'conflict';ours:string[];theirs:string[]};
-type Pick='ours'|'theirs'|'both'|'both-rev';
 type Update={current:string;kind:string;auto:boolean;betaAvailable?:boolean;status:'disabled'|'idle'|'checking'|'none'|'available'|'downloading'|'ready'|'installing'|'error';version?:string;percent?:number;error?:string;detail?:string;checkedAt?:number};
 // Erro do atualizador para mostrar: o texto vem do Electron em português (t() traduz pelo dicionário
 // comum; o que vem de fora, como erros de rede, fica como veio) e detail ("HTTP 403") não se traduz.
 const updateError=(u:{error?:string;detail?:string})=>t(u.error||'')+(u.detail?` (${u.detail})`:'');
 declare global{interface Window{briar?:{desktop:boolean;pickFolder:(options?:{title?:string;defaultPath?:string})=>Promise<string|null>;pickFile?:(options:{kind:'gguf'|'runtime';title?:string})=>Promise<string|null>;openExternal?:(url:string)=>Promise<void>;update?:{state:()=>Promise<Update>;check:()=>Promise<Update>;install:()=>Promise<void>;onChange:(cb:(u:Update)=>void)=>()=>void}}}}
 const DRAG='text/x-briar-branch';
-
-// Divide o arquivo em trechos comuns e blocos <<<<<<< ======= >>>>>>> (diff3 incluso).
-function parseConflict(text:string):Segment[]{
-  const out:Segment[]=[];let common:string[]=[];let block:{ours:string[];base:string[];theirs:string[]}|null=null;let part:'ours'|'base'|'theirs'='ours';
-  for(const line of text.split('\n')){
-    const l=line.replace(/\r$/,'');
-    if(!block&&/^<{7}( |$)/.test(l)){if(common.length)out.push({type:'text',lines:common});common=[];block={ours:[],base:[],theirs:[]};part='ours';}
-    else if(block&&part==='ours'&&/^\|{7}( |$)/.test(l))part='base';
-    else if(block&&part!=='theirs'&&l==='=======')part='theirs';
-    else if(block&&part==='theirs'&&/^>{7}( |$)/.test(l)){out.push({type:'conflict',ours:block.ours,theirs:block.theirs});block=null;}
-    else if(block)block[part].push(line);
-    else common.push(line);
-  }
-  if(block)return [{type:'text',lines:text.split('\n')}];
-  if(common.length)out.push({type:'text',lines:common});
-  return out;
-}
-const pickLines=(seg:{ours:string[];theirs:string[]},p:Pick)=>p==='ours'?seg.ours:p==='theirs'?seg.theirs:p==='both'?[...seg.ours,...seg.theirs]:[...seg.theirs,...seg.ours];
-
-function ConflictEditor({text,ours,theirs,busy,onSave}:{text:string;ours:string;theirs:string;busy:boolean;onSave:(content:string)=>void}){
-  const segments=useMemo(()=>parseConflict(text),[text]);
-  const total=segments.filter(x=>x.type==='conflict').length;
-  const [picks,setPicks]=useState<Record<number,Pick>>({});
-  const done=Object.keys(picks).length;
-  function compose(){let i=0;const lines:string[]=[];for(const seg of segments){if(seg.type==='text')lines.push(...seg.lines);else lines.push(...pickLines(seg,picks[i++]));}return lines.join('\n');}
-  let index=0;
-  return <div className="cedit">
-    {segments.map((seg,k)=>{
-      if(seg.type==='text'){const many=seg.lines.length>10;const shown=many?[...seg.lines.slice(0,4),null,...seg.lines.slice(-4)]:seg.lines;return <pre key={k} className="cctx">{shown.map((l,j)=>l===null?<span key={j} className="cfold">{t('… {n} linhas iguais nos dois lados …',{n:seg.lines.length-8})}{'\n'}</span>:<span key={j}>{l}{'\n'}</span>)}</pre>;}
-      const i=index++;const pick=picks[i];
-      return <div key={k} className={`cblock ${pick?'done':''}`}>
-        <div className="cblock-title"><TriangleAlert size={13}/>{t('Conflito {n} de {total}',{n:i+1,total})}{pick&&<span className="cblock-ok"><Check size={12}/>{t('resolvido')}</span>}</div>
-        <div className="csides">
-          <div className={`cside ours ${pick&&pick!=='theirs'?'chosen':''} ${pick==='theirs'?'dropped':''}`}><div className="cside-label">{t('SUA VERSÃO')} · {ours}</div><pre>{seg.ours.join('\n')||t('(vazio)')}</pre></div>
-          <div className={`cside theirs ${pick&&pick!=='ours'?'chosen':''} ${pick==='ours'?'dropped':''}`}><div className="cside-label">{t('RECEBIDA')} · {theirs}</div><pre>{seg.theirs.join('\n')||t('(vazio)')}</pre></div>
-        </div>
-        <div className="cacts">
-          {([['ours',t('Usar a minha'),'ours'],['theirs',t('Usar a recebida'),'theirs'],['both',t('As duas (minha primeiro)'),'ghost'],['both-rev',t('As duas (recebida primeiro)'),'ghost']] as [Pick,string,string][]).map(([v,label,cls])=><button key={v} className={`btn sm ${cls} ${pick===v?'picked':''}`} onClick={()=>setPicks(p=>({...p,[i]:v}))}>{label}</button>)}
-        </div>
-        {(pick==='both'||pick==='both-rev')&&<div className="cresult"><div className="cside-label">{t('RESULTADO')}</div><pre>{pickLines(seg,pick).join('\n')}</pre></div>}
-      </div>;
-    })}
-    <div className="cfoot"><span className="grow muted">{total===1?t('{done} de {total} conflito resolvido neste arquivo',{done,total}):t('{done} de {total} conflitos resolvidos neste arquivo',{done,total})}</span>
-      <button className="btn sm ours" onClick={()=>setPicks(Object.fromEntries(Array.from({length:total},(_,i)=>[i,'ours'])))}>{t('Tudo meu')}</button>
-      <button className="btn sm theirs" onClick={()=>setPicks(Object.fromEntries(Array.from({length:total},(_,i)=>[i,'theirs'])))}>{t('Tudo recebido')}</button>
-      <button className="btn primary" disabled={busy||done<total} onClick={()=>onSave(compose())}><Check size={13}/>{t('Salvar e marcar resolvido')}</button></div>
-  </div>;
-}
 
 const tz=Intl.DateTimeFormat().resolvedOptions().timeZone;
 const fmt=(d:string,full=false)=>dateFormat({day:'2-digit',month:'short',...(full?{year:'numeric',hour:'2-digit',minute:'2-digit'}:{}),timeZone:tz}).format(new Date(d));
@@ -252,7 +203,6 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   const [drag,setDrag]=useState<string|null>(null);
   const [dropOn,setDropOn]=useState<string|null>(null);
   const [dragRow,setDragRow]=useState<string|null>(null);
-  const [rawConflict,setRawConflict]=useState(false);
   const [cw,setCw]=useState<Partial<Record<ColKey,number>>>(loadCols);
   const [colDrag,setColDrag]=useState<ColKey|null>(null);
   // Largura do painel central, para as colunas do grafo caberem sem rolagem horizontal.
@@ -423,7 +373,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   useEffect(()=>{if(!shownCommit)return;setCommitFiles(null);const c=new AbortController();call('commit-files',{sha:shownCommit.sha},c.signal).then(setCommitFiles).catch(e=>{if(e.name!=='AbortError')setCommitFiles(null);});return()=>c.abort();},[shownCommit?.sha,s?.root]);
   const stashShown=stashSel?s?.stashes.find(x=>x.sha===stashSel)||null:null;
   useEffect(()=>{if(!stashShown){setStashFiles(null);return;}setStashFiles(null);const c=new AbortController();call('stash-files',{sha:stashShown.sha},c.signal).then(r=>setStashFiles(r.files)).catch(e=>{if(e.name!=='AbortError')setStashFiles([]);});return()=>c.abort();},[stashShown?.sha]);
-  useEffect(()=>{if(!choice){setDiff('');return;}setDiff(t('Carregando diferenças…'));const c=new AbortController();call('diff',{path:choice.path,staged:choice.staged,sha:choice.sha,stash:choice.stash},c.signal).then(r=>setDiff(r.diff)).catch(e=>{if(e.name!=='AbortError')setDiff(e.message);});return()=>c.abort();},[choice,s?.indexFingerprint]);
+  useEffect(()=>{if(!choice||choice.conflicted){setDiff('');return;}setDiff(t('Carregando diferenças…'));const c=new AbortController();call('diff',{path:choice.path,staged:choice.staged,sha:choice.sha,stash:choice.stash},c.signal).then(r=>setDiff(r.diff)).catch(e=>{if(e.name!=='AbortError')setDiff(e.message);});return()=>c.abort();},[choice,s?.indexFingerprint]);
   useEffect(()=>{if(choice&&!choice.sha&&s&&!s.files.some(f=>f.path===choice.path))setChoice(null);},[s?.files]);
   // Operação parada: a mensagem já vem preenchida (no cherry-pick, revert e rebase, com a descrição do commit original).
   useEffect(()=>{if(s?.merging&&!message){setMessage(subject(s.merging.message));if(s.merging.kind&&s.merging.kind!=='merge'&&!description)setDescription(s.merging.message.split('\n').slice(1).join('\n').trim());}},[s?.merging?.message]);
@@ -431,7 +381,6 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   useEffect(()=>{if(dialog!=='merge'||!target){setPreview(null);setPreviewError('');return;}setPreview(null);setPreviewError('');const c=new AbortController();call('merge-preview',{branch:target,into:into||undefined},c.signal).then(setPreview).catch(e=>{if(e.name!=='AbortError')setPreviewError(e.message);});return()=>c.abort();},[dialog,target,into,s?.head,s?.branches.find(b=>b.name===target)?.sha,s?.branches.find(b=>b.name===into)?.sha]);
   // Merge com conflito: abre o primeiro arquivo em conflito ao entrar (inclusive ao reabrir o app).
   useEffect(()=>{const list=s?.files.filter(f=>f.conflicted)||[];if(!s?.merging){autoOpened.current=false;return;}if(list.length&&!autoOpened.current){autoOpened.current=true;setSelected(WIP);setChoice({path:list[0].path,staged:false,conflicted:true});}},[s?.merging,s?.files]);
-  useEffect(()=>{setRawConflict(false);},[choice?.path]);
 
   function select(id:string,ensure=false){setSelected(id);setStashSel(null);setChoice(null);if(ensure)requestAnimationFrame(()=>scroll.current?.querySelector(`[data-sha="${id}"]`)?.scrollIntoView({block:'nearest',behavior:'smooth'}));}
   function reset(){setHighlight('all');setQuery('');setAuthor('all');}
@@ -741,16 +690,16 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
       <button className="btn ghost sm" onClick={()=>setChoice(null)}><ArrowLeft size={14}/>{t('Grafo')}</button>
       <FileCode2 size={14} className="muted"/><span className="diff-path" title={choice.path}>{choice.path}</span>
       <span className={`diff-kind ${choice.conflicted?'conflict':''}`}>{choice.conflicted?t('Em conflito'):choice.stash?'Stash':choice.sha?`Commit ${short(choice.sha)}`:choice.staged?t('No próximo commit'):t('Fora do próximo commit')}</span>
-      {choice.conflicted&&<span className="diff-actions">
-        <button className="btn ours sm" disabled={!!busy} onClick={()=>resolve(choice.path,'ours')}>{t('Usar a minha ({branch})',{branch:oursLabel})}</button>
-        <button className="btn theirs sm" disabled={!!busy} onClick={()=>resolve(choice.path,'theirs')}>{t('Usar a recebida')}</button>
-        <button className="btn primary sm" disabled={!!busy} onClick={()=>resolve(choice.path,'mark')}><Check size={13}/>{t('Marcar resolvido')}</button>
+      {choice.conflicted&&<span className="diff-actions"><span className="muted small">{t('Arquivo inteiro:')}</span>
+        <button className="btn ours sm" disabled={!!busy} onClick={()=>resolve(choice.path,'ours')} title={t('Fica a sua versão do arquivo inteiro, sem olhar trecho por trecho')}>{t('Usar a minha ({branch})',{branch:oursLabel})}</button>
+        <button className="btn theirs sm" disabled={!!busy} onClick={()=>resolve(choice.path,'theirs')} title={t('Fica a versão recebida do arquivo inteiro, sem olhar trecho por trecho')}>{t('Usar a recebida')}</button>
       </span>}
     </div>
-    {choice.conflicted&&diff.includes('<<<<<<<')&&!rawConflict&&<><div className="conflict-help"><TriangleAlert size={14}/><span>{tx('Escolha, em cada trecho, a <ours>sua versão</ours> ({branch}), a <theirs>recebida</theirs> ({source}) ou as duas. Depois clique em <b>Salvar e marcar resolvido</b>.',{branch:oursLabel,source:s.merging?.source||t('outra branch')},{ours:c=><b className="ours-t">{c}</b>,theirs:c=><b className="theirs-t">{c}</b>})} <button className="linkish" onClick={()=>setRawConflict(true)}>{t('Ver arquivo bruto')}</button></span></div>
-      <ConflictEditor key={choice.path+diff.length} text={diff} ours={oursLabel} theirs={s.merging?.source||t('recebida')} busy={!!busy} onSave={content=>resolve(choice.path,'content',content)}/></>}
-    {choice.conflicted&&(!diff.includes('<<<<<<<')||rawConflict)&&<div className="conflict-help"><TriangleAlert size={14}/><span>{rawConflict&&<><button className="linkish" onClick={()=>setRawConflict(false)}>{t('Voltar à resolução por trechos')}</button>. </>}{tx('Trechos entre {start} e {middle} são a <ours>sua versão</ours>; entre {middle} e {end}, a <theirs>versão recebida</theirs>. Escolha um lado inteiro acima, ou edite o arquivo no seu editor, apague os marcadores, salve e clique em <b>Marcar resolvido</b>.',{start:<code>&lt;&lt;&lt;&lt;&lt;&lt;&lt;</code>,middle:<code>=======</code>,end:<code>&gt;&gt;&gt;&gt;&gt;&gt;&gt;</code>},{ours:c=><b className="ours-t">{c}</b>,theirs:c=><b className="theirs-t">{c}</b>})}</span></div>}
-    {!(choice.conflicted&&diff.includes('<<<<<<<')&&!rawConflict)&&<DiffCode text={diff} conflicted={choice.conflicted}/>}
+    {choice.conflicted?<ConflictResolver key={choice.path} path={choice.path} ours={oursLabel} theirs={s.merging?.source||t('recebida')} busy={!!busy} call={call}
+      onResolve={(side,content)=>void resolve(choice.path,side,content)} onSettings={()=>onSettings('ai')} onToast={setToast} onError={setError}
+      onRefresh={async()=>{await refresh();const next=conflicts.find(f=>f.path!==choice.path);setChoice(next?{path:next.path,staged:false,conflicted:true}:{path:choice.path,staged:true});}}
+      openMenu={openMenu}/>
+    :<DiffCode text={diff} conflicted={false}/>}
   </div>;
 
   // Painel de alterações: uma lista só, agrupada por pasta. A bolinha de cada arquivo diz se ele
