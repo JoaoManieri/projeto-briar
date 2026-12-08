@@ -9,7 +9,7 @@ import {CloneJobs} from './clone.mjs';
 import {ghCliToken,ghCliProtocol,githubUser,githubRepos,githubEmails,validToken,DeviceLogin} from './github.mjs';
 import {findGit,installPlan,gitIdentity,setGitIdentity,GitInstaller} from './setup.mjs';
 import {listConfig,setConfig,unsetConfig,setScopedIdentity} from './config.mjs';
-import {cleanPrefs,PREFS_DEFAULT} from './prefs.mjs';
+import {cleanPrefs,cleanLabel,PREFS_DEFAULT} from './prefs.mjs';
 import {cleanRadarSettings,ConflictRadar,RadarQueue} from './conflict-radar.mjs';
 import {GitHubActions,cleanActionsSettings} from './actions.mjs';
 import {GITLAB_HOST,cleanHost,glabToken,glabProtocol,gitlabUser,gitlabRepos,validGitLabToken} from './gitlab.mjs';
@@ -25,7 +25,7 @@ const project=path.resolve(fileURLToPath(new URL('../',import.meta.url)));
 const RADAR_ACTIONS=new Set(['commit','switch','pull','push','branch','branch-delete','merge','fast-forward','merge-abort','stash-branch','cherry-pick','revert','reset','undo-move','rebase','operation-skip','branch-rename','checkout-commit','push-branch','reset-to-remote','reset-undo']);
 // Vários repositórios abertos ao mesmo tempo (abas). Cada pedido da interface diz qual aba é
 // pelo cabeçalho X-Briar-Repo; sem ele, vale a aba ativa.
-// settings.json: {tabs:[caminhos abertos], active:caminho, recent:[caminhos já usados], cloneDir, cloneProtocol, github, setupDone, prefs}.
+// settings.json: {tabs:[caminhos abertos, na ordem da barra], active:caminho, recent:[caminhos já usados], tabLabels:{caminho:nome dado pela pessoa}, cloneDir, cloneProtocol, github, setupDone, prefs}.
 // Idioma: a interface manda o dela em X-Briar-Lang (pt, en, es) e as mensagens saem nele: erros, mensagens
 // das ações, fases da instalação do Git e do clone, login do GitHub. Os módulos guardam o texto em português
 // (a chave) e a tradução acontece aqui, na hora de responder.
@@ -66,6 +66,8 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
  for(const p of wanted){try{addRepo(await openRepo(p));}catch(e){initialError={path:p,error:e};}}
  active=open.has(saved.active)?saved.active:[...open.keys()][0]||null;
  const remember=root=>{recent=[root,...recent.filter(p=>p!==root)].slice(0,30);};
+ // Nome que a pessoa deu à aba (no lugar do nome da pasta). Fica guardado enquanto o caminho estiver na lista.
+ let tabLabels=Object.fromEntries(Object.entries(saved.tabLabels&&typeof saved.tabLabels==='object'?saved.tabLabels:{}).map(([k,v])=>[k,cleanLabel(v)]).filter(([,v])=>v));
  for(const root of open.keys())remember(root);
  // Clone e GitHub
  const clones=new CloneJobs();
@@ -91,7 +93,7 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
   if(!persist)return Promise.resolve();
   const result=saveTail.then(async()=>{
    await mkdir(path.dirname(config),{recursive:true});
-   await writeFile(config,JSON.stringify({tabs:[...open.keys()],active,recent,cloneDir,cloneProtocol,github:github?.source==='gh'?{source:'gh'}:github?.token?{source:github.source,token:github.token}:undefined,gitlab:gitlab?.source==='glab'?{source:'glab',host:gitlab.host}:gitlab?.token?{source:'token',host:gitlab.host,token:gitlab.token}:undefined,vercel:vercel?.token?{source:'token',token:vercel.token}:undefined,setupDone:setupDone||undefined,prefs,githubActions:actionsPrefs.size?Object.fromEntries(actionsPrefs):undefined,conflictRadar:radarPrefs.size?Object.fromEntries(radarPrefs):undefined,smartCommit:smartCommit.state()},null,2),{mode:0o600});
+   await writeFile(config,JSON.stringify({tabs:[...open.keys()],active,recent,tabLabels:Object.keys(tabLabels).length?tabLabels:undefined,cloneDir,cloneProtocol,github:github?.source==='gh'?{source:'gh'}:github?.token?{source:github.source,token:github.token}:undefined,gitlab:gitlab?.source==='glab'?{source:'glab',host:gitlab.host}:gitlab?.token?{source:'token',host:gitlab.host,token:gitlab.token}:undefined,vercel:vercel?.token?{source:'token',token:vercel.token}:undefined,setupDone:setupDone||undefined,prefs,githubActions:actionsPrefs.size?Object.fromEntries(actionsPrefs):undefined,conflictRadar:radarPrefs.size?Object.fromEntries(radarPrefs):undefined,smartCommit:smartCommit.state()},null,2),{mode:0o600});
   });
   saveTail=result.catch(()=>{});
   return result;
@@ -99,7 +101,7 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
  // Pull request (GitHub) e merge request (GitLab): tokens e opções de teste de cada serviço.
  const prContext=()=>({token:kind=>kind==='gitlab'?gitlabToken():githubToken(),gitlabHost:gitlabHost(),options:kind=>kind==='gitlab'?{host:gitlabHost(),...gitlabOptions}:{...publishOptions}});
  const startError=lang=>initialError?`${initialError.path}: ${errorText(initialError.error,lang)}`:'';
- const workspace=lang=>({tabs:[...open.values()].map(r=>({root:r.root,name:path.basename(r.root)})),active,recent:recent.map(root=>({root,name:path.basename(root),open:open.has(root)})),cloneDir:defaultCloneDir(),initialError:startError(lang)});
+ const workspace=lang=>({tabs:[...open.values()].map(r=>({root:r.root,name:path.basename(r.root),label:tabLabels[r.root]||''})),active,recent:recent.map(root=>({root,name:path.basename(root),label:tabLabels[root]||'',open:open.has(root)})),cloneDir:defaultCloneDir(),initialError:startError(lang)});
  async function githubToken(){
   if(github?.source==='gh')return ghCliToken();
   if(github?.source==='token'||github?.source==='oauth'){if(sessionToken)return sessionToken;if(github.token&&canStore()){try{return sessionToken=secrets.decrypt(github.token);}catch{return null;}}}
@@ -270,7 +272,22 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
      if(i>=0){radars.get(input.root)?.dispose();radars.delete(input.root);actionMonitors.get(input.root)?.dispose();actionMonitors.delete(input.root);smartCommit.forget(input.root);open.delete(input.root);if(active===input.root){const rest=[...open.keys()];active=rest[Math.min(i,rest.length-1)]||null;}await save();}
      return send(res,200,{ok:true,workspace:workspace(lang)});
     }
-    if(url.pathname==='/api/workspace/forget'){recent=recent.filter(p=>p!==input.root);await save();return send(res,200,{ok:true,workspace:workspace(lang)});}
+    // Nova ordem das abas (arrastadas na barra ou nas Configurações): a lista tem de ter as mesmas abas abertas.
+    if(url.pathname==='/api/workspace/reorder'){
+     const roots=Array.isArray(input.roots)?input.roots:[];
+     if(roots.length!==open.size||new Set(roots).size!==roots.length||!roots.every(r=>open.has(r)))throw new GitError('A lista de abas mudou. Tente de novo.',409);
+     const entries=roots.map(r=>[r,open.get(r)]);open.clear();for(const [r,repo] of entries)open.set(r,repo);
+     await save();return send(res,200,{ok:true,workspace:workspace(lang)});
+    }
+    // Nome da aba: vazio volta para o nome da pasta.
+    if(url.pathname==='/api/workspace/rename'){
+     if(typeof input.root!=='string'||!open.has(input.root)&&!recent.includes(input.root))throw new GitError('Essa aba não está aberta.',404);
+     if(input.label!=null&&typeof input.label!=='string')throw new GitError('Nome de aba inválido.');
+     const label=cleanLabel(input.label);
+     if(label&&label!==path.basename(input.root))tabLabels={...tabLabels,[input.root]:label};else{const {[input.root]:_,...rest}=tabLabels;tabLabels=rest;}
+     await save();return send(res,200,{ok:true,workspace:workspace(lang)});
+    }
+    if(url.pathname==='/api/workspace/forget'){recent=recent.filter(p=>p!==input.root);if(!open.has(input.root)){const {[input.root]:_,...rest}=tabLabels;tabLabels=rest;}await save();return send(res,200,{ok:true,workspace:workspace(lang)});}
     // Clonar: começa em segundo plano; a interface acompanha por GET /api/clone?id=…. Quando termina, o
     // clone abre numa aba nova.
     if(url.pathname==='/api/clone/start'){

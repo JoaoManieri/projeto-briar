@@ -57,7 +57,7 @@ kbd{font-size:10.5px;padding:1px 6px;border-radius:5px;background:rgba(255,255,2
 .shell::after{right:-260px;bottom:-340px;width:1100px;height:860px;background:radial-gradient(closest-side,rgba(142,140,255,.13),transparent)}
 .topbar{height:56px;flex-shrink:0;display:flex;align-items:center;gap:14px;padding:0 16px;min-width:0}
 .topbar-logo{width:26px;height:26px;border-radius:7px;flex-shrink:0}
-.tabs-pill{display:flex;align-items:center;gap:2px;padding:3px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.07);min-width:0;overflow-x:auto;scrollbar-width:none}
+.tabs-pill{position:relative;display:flex;align-items:center;gap:2px;padding:3px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.07);min-width:0;overflow-x:auto;scrollbar-width:none}
 .tab{display:flex;align-items:center;height:30px;min-width:0;max-width:300px;flex-shrink:1;border-radius:999px;color:var(--muted)}
 .tab:hover{background:var(--hover)}
 .tab.on{background:rgba(255,255,255,.13);color:var(--text);box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
@@ -71,6 +71,24 @@ kbd{font-size:10.5px;padding:1px 6px;border-radius:5px;background:rgba(255,255,2
 .tab-close{display:grid;place-items:center;width:20px;height:20px;margin:0 6px 0 4px;border-radius:50%;color:var(--muted);flex-shrink:0;opacity:0}
 .tab:hover .tab-close,.tab.on .tab-close,.tab-close:focus-visible{opacity:1}
 .tab-close:hover{background:rgba(255,255,255,.12);color:var(--text)}
+.tab.close-always .tab-close{opacity:1}
+/* Arrastar abas para os lados (src/TabBar.tsx) */
+.tab{user-select:none;-webkit-user-select:none;touch-action:pan-y}
+.tabs-pill.reordering{cursor:grabbing}
+.tabs-pill.reordering .tab:not(.dragging){pointer-events:none}
+.tab.dragging{position:relative;z-index:2;background:rgba(255,255,255,.16);color:var(--text);box-shadow:0 6px 18px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.1);cursor:grabbing}
+.tab-rename{height:24px;margin:0 2px 0 6px;padding:0 8px;border-radius:999px;border:1px solid var(--accent);background:rgba(0,0,0,.25);color:var(--text);font:inherit;font-size:13px;outline:none;min-width:0}
+/* Configurações › Barra de projetos: ordem e nomes */
+.set-note.block{display:block}
+.tab-order-row{gap:12px;padding:8px 12px 8px 10px;min-height:52px;cursor:grab}
+.tab-order-row.dragging{opacity:.5}
+.tab-order-grip{color:var(--muted-2);flex-shrink:0}
+.tab-order-name{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.tab-order-name input{height:28px;padding:0 8px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--text);font:inherit;font-size:13px;font-weight:500;cursor:text}
+.tab-order-name input:hover{border-color:var(--line)}
+.tab-order-name input:focus{border-color:var(--accent);background:rgba(0,0,0,.2);outline:none}
+.tab-order-name span{padding:0 9px;font-size:11.5px;color:var(--muted-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tab-order-actions{display:flex;gap:2px;flex-shrink:0}
 .tab-add{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;color:var(--muted);flex-shrink:0}
 .tab-add:hover{background:var(--hover);color:var(--text)}.tab-add.on{background:rgba(255,255,255,.13);color:var(--text)}
 .topbar-actions{display:flex;align-items:center;gap:4px}

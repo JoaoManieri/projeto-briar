@@ -247,6 +247,8 @@
   "A instalação foi cancelada ou falhou. Tente de novo.": ["The installation was canceled or failed. Try again.", "La instalación se canceló o falló. Inténtalo de nuevo."],
   "O GitHub respondeu com erro.": ["GitHub responded with an error.", "GitHub respondió con un error."],
   "A Microsoft Store respondeu com erro.": ["The Microsoft Store responded with an error.", "Microsoft Store respondió con un error."],
+  "A lista de abas mudou. Tente de novo.": ["The tab list changed. Try again.", "La lista de pestañas cambió. Inténtalo de nuevo."],
+  "Nome de aba inválido.": ["Invalid tab name.", "Nombre de pestaña no válido."],
   "Há alterações não commitadas. Descarte ou guarde no stash antes de voltar {branch} para {to}.": ["There are uncommitted changes. Discard them or stash them before resetting {branch} to {to}.", "Hay cambios sin commit. Descártalos o guárdalos en el stash antes de volver {branch} a {to}."],
   "{branch} mudou depois do aviso. Confira de novo antes de voltar para {to}.": ["{branch} changed after the warning. Check again before resetting to {to}.", "{branch} cambió después del aviso. Revisa de nuevo antes de volver a {to}."],
   "Agora em {branch}, igual a {to}.": ["Now on {branch}, same as {to}.", "Ahora en {branch}, igual a {to}."],
