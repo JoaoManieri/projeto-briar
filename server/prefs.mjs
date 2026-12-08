@@ -10,7 +10,9 @@
 // changelogSeen: última versão das Novidades que a pessoa viu ('' = nenhuma); as mais novas destacam o botão de Novidades.
 // betaUpdates: no AppImage e no .deb, o atualizador também segue as pré-releases da branch beta.
 // storeUpdateSeen: na versão da Microsoft Store, a última versão nova cujo aviso a pessoa já viu ('' = nenhuma).
-export const PREFS_DEFAULT=Object.freeze({columns:Object.freeze({refs:true,author:true,date:true,sha:true,actions:true}),avatars:'initials',dates:'absolute',dimOffBranch:true,actionsBar:true,autoFetch:3,lang:'auto',settingsSeen:false,changelogSeen:'',storeUpdateSeen:'',betaUpdates:false});
+// tabBar: o que cada aba da barra superior mostra além do nome: branch atual, ponto de alterações não commitadas,
+//   ícone de operação em andamento ou conflito, e o botão de fechar ('hover' = só ao passar o mouse e na aba aberta).
+export const PREFS_DEFAULT=Object.freeze({columns:Object.freeze({refs:true,author:true,date:true,sha:true,actions:true}),avatars:'initials',dates:'absolute',dimOffBranch:true,actionsBar:true,autoFetch:3,lang:'auto',settingsSeen:false,changelogSeen:'',storeUpdateSeen:'',betaUpdates:false,tabBar:Object.freeze({branch:true,changes:true,status:true,close:'hover'})});
 export const AUTO_FETCH_CHOICES=[0,3,10,30];
 
 const version=v=>v===''||typeof v==='string'&&/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(v);
@@ -20,6 +22,11 @@ export function cleanPrefs(input,base=PREFS_DEFAULT){
  const p=input&&typeof input==='object'?input:{};
  const columns={...PREFS_DEFAULT.columns,...base.columns};
  if(p.columns&&typeof p.columns==='object')for(const k of Object.keys(PREFS_DEFAULT.columns))if(typeof p.columns[k]==='boolean')columns[k]=p.columns[k];
+ const tabBar={...PREFS_DEFAULT.tabBar,...base.tabBar};
+ if(p.tabBar&&typeof p.tabBar==='object'){
+  for(const k of ['branch','changes','status'])if(typeof p.tabBar[k]==='boolean')tabBar[k]=p.tabBar[k];
+  if(['hover','always'].includes(p.tabBar.close))tabBar.close=p.tabBar.close;
+ }
  return {
   columns,
   avatars:['initials','photo'].includes(p.avatars)?p.avatars:base.avatars,
@@ -32,5 +39,12 @@ export function cleanPrefs(input,base=PREFS_DEFAULT){
  changelogSeen:version(p.changelogSeen)?p.changelogSeen:base.changelogSeen??PREFS_DEFAULT.changelogSeen,
  betaUpdates:typeof p.betaUpdates==='boolean'?p.betaUpdates:base.betaUpdates??PREFS_DEFAULT.betaUpdates,
  storeUpdateSeen:version(p.storeUpdateSeen)?p.storeUpdateSeen:base.storeUpdateSeen??PREFS_DEFAULT.storeUpdateSeen,
+ tabBar,
  };
+}
+
+// Nome que a pessoa dá a uma aba: uma linha, sem caracteres de controle, até 60 caracteres. '' = nome da pasta.
+export function cleanLabel(v){
+ if(typeof v!=='string')return '';
+ return v.replace(/[\u0000-\u001f\u007f]+/g,' ').replace(/\s+/g,' ').trim().slice(0,60).trim();
 }
