@@ -57,6 +57,13 @@ The nicest Git GUIs tend to put the essentials behind a sign-in screen and a mon
 - Target branch simply behind on the same line? GitBriar fast-forwards it — even when it isn't the branch you're on, without a checkout.
 - Double-click any branch to check it out. Double-click a remote branch and GitBriar switches to your local copy and catches it up.
 
+### Pull requests and merge requests
+
+- Open a **pull request** (GitHub) or **merge request** (GitLab) for a whole feature branch: the button next to **Merge**, or right-click any branch → **Open pull request…**.
+- GitBriar lists every commit the target doesn't have yet, suggests a title and a description built from them (Conventional Commits are grouped into features, fixes and so on), pushes the branch first when needed (never force push) and creates the request with your connected account. Draft and, on GitLab, "delete source branch" are one checkbox away. If one is already open for that branch, you get its link instead of a duplicate.
+- No account connected? GitBriar still pushes the branch and opens the creation page in your browser, already filled in.
+- **Protected branches:** when a push is rejected because the target only accepts changes through a PR/MR (GitHub `GH006` or rulesets, GitLab protected branches), GitBriar explains it and offers to open the request from the feature branch that went into the merge. If no branch holds those commits, it creates one from the current commit. The merge dialog warns ahead of time when the target is protected on GitHub or GitLab.
+
 ### Conflict Radar
 
 Open **Conflict Radar** in the repository sidebar. By default, GitBriar checks what would happen if local and remote-tracking branches were merged into the branch you have checked out, prioritizing local branches. In **Settings**, you can instead compare the current branch, all local branches, or selected remote-tracking branches against a fixed target, or set up custom source → target pairs. GitBriar suggests a fixed target from the locally known remote default or common branch names. Automatic monitoring and notifications are configurable per repository.
