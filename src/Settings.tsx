@@ -1,5 +1,5 @@
 import {lazy,Suspense,useEffect,useState,type ReactNode} from 'react';
-import {Check,ChevronDown,ChevronUp,CircleAlert,Cpu,FileCog,GitGraph,GripVertical,Languages,LoaderCircle,Lock,LogOut,PanelTop,Pencil,Plus,RotateCcw,Search,Settings,Sparkles,Trash2,UserRound,X} from 'lucide-react';
+import {Check,ChevronDown,ChevronUp,CircleAlert,Cpu,FileCog,GitGraph,GripVertical,LoaderCircle,Lock,LogOut,PanelTop,Pencil,Plus,RotateCcw,Search,Settings,SlidersHorizontal,Sparkles,Trash2,UserRound,X} from 'lucide-react';
 const LocalAISection=lazy(()=>import('./LocalAISettings').then(m=>({default:m.LocalAISection})));
 import {api} from './api';
 import {GitHubConnect,GitHubMark,sourceLabel,type GitHubStatus} from './GitHub';
@@ -11,20 +11,37 @@ import type {Tab} from './TabBar';
 
 type Entry={key:string;value:string;multi:boolean};
 type Scope='global'|'local';
-type Section='graph'|'tabs'|'identity'|'remote'|'git'|'ai'|'language'|'news';
+type Section='general'|'graph'|'tabs'|'identity'|'remote'|'git'|'ai'|'news';
 type Identity={name:string;email:string};
 type Suggest={name:string|null;emails:{email:string;noreply?:boolean;primary?:boolean}[]};
 
-const SECTIONS:[Section,string,ReactNode][]=[
-  ['graph',msg('Grafo'),<GitGraph size={15}/>],
-  ['tabs',msg('Barra de projetos'),<PanelTop size={15}/>],
-  ['identity',msg('Nome e e-mail'),<UserRound size={15}/>],
-  ['remote',msg('Contas e remoto'),<GitHubMark size={14}/>],
-  ['git','Git',<FileCog size={15}/>],
-  ['ai',msg('IA local'),<Cpu size={15}/>],
-  ['language',msg('Idioma'),<Languages size={15}/>],
-  ['news',msg('Novidades'),<Sparkles size={15}/>],
+// Seções em grupos: o que é do GitBriar, o que é do Git e as conexões com serviços. Novidades fica à parte,
+// embaixo. `find` são textos que já aparecem na seção (títulos das linhas), para a busca do menu achar a seção
+// pelo nome de uma opção; são traduzidos com t() na hora da busca.
+type SectionInfo={id:Section;label:string;icon:ReactNode;find:string[]};
+const GROUPS:{label:string|null;sections:SectionInfo[]}[]=[
+  {label:'GitBriar',sections:[
+    {id:'general',label:msg('Geral'),icon:<SlidersHorizontal size={15}/>,find:[msg('Idioma'),msg('Buscar novidades no remoto'),msg('Receber versões beta'),'fetch']},
+    {id:'tabs',label:msg('Barra de projetos'),icon:<PanelTop size={15}/>,find:[msg('Branch atual'),msg('Alterações não commitadas'),msg('Botão de fechar'),msg('Ordem e nomes'),msg('Nome da aba')]},
+    {id:'graph',label:msg('Grafo'),icon:<GitGraph size={15}/>,find:[msg('Colunas'),msg('Autor dos commits'),msg('Data'),msg('Esmaecer commits fora da branch atual'),msg('Barra de CI/CD'),'SHA']},
+  ]},
+  {label:'Git',sections:[
+    {id:'identity',label:msg('Nome e e-mail'),icon:<UserRound size={15}/>,find:[msg('Neste repositório'),'user.name','user.email']},
+    {id:'git',label:msg('Opções do Git'),icon:<FileCog size={15}/>,find:['init.defaultBranch','core.autocrlf','pull.rebase','fetch.prune','rerere',msg('Fim de linha'),msg('Avançado')]},
+  ]},
+  {label:msg('Conexões'),sections:[
+    {id:'remote',label:msg('Contas'),icon:<GitHubMark size={14}/>,find:['GitHub','GitLab','Vercel','token']},
+    {id:'ai',label:msg('IA local'),icon:<Cpu size={15}/>,find:[msg('Modelos'),msg('Mensagens e agrupamento'),'llama.cpp','commit']},
+  ]},
+  {label:null,sections:[
+    {id:'news',label:msg('Novidades'),icon:<Sparkles size={15}/>,find:[msg('Receber versões beta')]},
+  ]},
 ];
+const SECTIONS=GROUPS.flatMap(g=>g.sections);
+// Seções antigas que outras telas ainda podem pedir.
+const ALIASES:Record<string,Section>={language:'general'};
+// Busca sem acento e sem diferença de maiúsculas.
+const fold=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const COLUMNS:[keyof Prefs['columns']|null,string][]=[['refs',msg('Branch / Tag')],[null,msg('Grafo')],[null,msg('Mensagem')],['actions',msg('CI/CD')],['author',msg('Autor')],['date',msg('Data')],['sha','SHA']];
 const value=(list:Entry[]|null,key:string)=>list?.find(e=>e.key===key.toLowerCase())?.value??'';
 const isTrue=(v:string)=>/^(true|yes|on|1)$/i.test(v);
@@ -141,7 +158,8 @@ function TabOrderRow({tab,first,last,dragged,onMove,onRename,onDragStart,onDragE
 // onSection: avisa a seção aberta (o botão de Novidades da barra superior fica marcado quando é 'news').
 // betaAvailable: AppImage ou .deb, os pacotes que recebem as versões beta (o atualizador avisa).
 export function SettingsScreen({prefs,onPrefs,repo,tabs=[],onMoveTab,onRenameTab,version,betaAvailable,initial,onClose,onSection}:{prefs:Prefs;onPrefs:(patch:Partial<Prefs>)=>void|Promise<void>;repo:{root:string;name:string}|null;tabs?:Tab[];onMoveTab?:(root:string,step:number)=>void;onRenameTab?:(root:string,label:string)=>void;version?:string;betaAvailable?:boolean;initial?:string;onClose:()=>void;onSection?:(section:string)=>void}){
-  const [section,setSection]=useState<Section>(SECTIONS.some(([id])=>id===initial)?initial as Section:'graph');
+  const [section,setSection]=useState<Section>(()=>{const wanted=initial&&(ALIASES[initial]??initial);return SECTIONS.find(x=>x.id===wanted)?.id??'general';});
+  const [query,setQuery]=useState('');
   useEffect(()=>{onSection?.(section);},[section,onSection]);
   const [global,setGlobal]=useState<Entry[]|null>(null);
   const [local,setLocal]=useState<Entry[]|null>(null);
@@ -264,13 +282,8 @@ export function SettingsScreen({prefs,onPrefs,repo,tabs=[],onMoveTab,onRenameTab
   </>;
 
   const remote=<>
-    <h2>{t('Contas e remoto')}</h2>
+    <h2>{t('Contas')}</h2>
     <p className="set-lead">{prefs.avatars==='photo'?t('Contas usadas para clonar, fazer fetch, pull e push por HTTPS, acompanhar o CI/CD e achar as fotos dos autores (GitHub).'):t('Contas usadas para clonar, fazer fetch, pull e push por HTTPS e acompanhar o CI/CD.')}</p>
-    <div className="set-group">
-      <Row title={t('Buscar novidades no remoto')} desc={t('Fetch em segundo plano na aba aberta, para mostrar o que chegou no remoto. Desligado, só busca quando você clica em Fetch ou Pull.')}>
-        <Seg label={t('Intervalo da busca automática')} value={prefs.autoFetch} options={[[0,t('Desligado')],[3,'3 min'],[10,'10 min'],[30,'30 min']]} onChange={v=>onPrefs({autoFetch:v})}/>
-      </Row>
-    </div>
     <h3>{t('Conta do GitHub')}</h3>
     <div className="set-group pad">
       {!gh?<p className="set-note"><LoaderCircle size={12} className="spinning"/> {t('Verificando…')}</p>
@@ -296,7 +309,7 @@ export function SettingsScreen({prefs,onPrefs,repo,tabs=[],onMoveTab,onRenameTab
   </>;
 
   const git=<>
-    <h2>Git</h2>
+    <h2>{t('Opções do Git')}</h2>
     <p className="set-lead">{t('Configurações do Git para todos os repositórios deste computador (arquivo global, ~/.gitconfig). Valem no GitBriar e no terminal.')}</p>
     <div className="set-group">
       {CURATED.map(c=>{const v=value(global,c.key);return <Row key={c.key} title={t(c.title)} desc={<>{t(c.desc)} <code className="set-key">{c.key}</code></>}>
@@ -317,15 +330,29 @@ export function SettingsScreen({prefs,onPrefs,repo,tabs=[],onMoveTab,onRenameTab
   </>;
 
   const system=LANGS.find(x=>x.id===detectLang())!;
-  const language=<>
-    <h2>{t('Idioma')}</h2>
-    <p className="set-lead">{t('Idioma das telas e das mensagens do GitBriar. O que vem direto do Git, como a saída dos comandos, aparece como o Git escreve.')}</p>
+  const general=<>
+    <h2>{t('Geral')}</h2>
+    <p className="set-lead">{t('Idioma, busca no remoto e atualizações do GitBriar.')}{version&&<> {t('Você está usando o GitBriar {version}.',{version})}</>}</p>
+    <h3>{t('Idioma')}</h3>
+    <p className="set-note">{t('Idioma das telas e das mensagens do GitBriar. O que vem direto do Git, como a saída dos comandos, aparece como o Git escreve.')}</p>
     <div className="lang-list" role="radiogroup" aria-label={t('Idioma')}>
       {([['auto',t('Automático'),t('Segue o idioma do sistema (agora: {name}).',{name:system.name})],...LANGS.map(x=>[x.id,x.name,null])] as [Prefs['lang'],string,string|null][]).map(([id,name,note])=>
         <button key={id} type="button" role="radio" aria-checked={prefs.lang===id} className={`lang-option ${prefs.lang===id?'on':''}`} onClick={()=>{if(prefs.lang!==id)onPrefs({lang:id});}}>
           <span className="lang-radio">{prefs.lang===id&&<Check size={12}/>}</span><span className="set-text"><b>{name}</b>{note&&<span>{note}</span>}</span>
         </button>)}
     </div>
+    <h3>{t('Sincronização')}</h3>
+    <div className="set-group">
+      <Row title={t('Buscar novidades no remoto')} desc={t('Fetch em segundo plano na aba aberta, para mostrar o que chegou no remoto. Desligado, só busca quando você clica em Fetch ou Pull.')}>
+        <Seg label={t('Intervalo da busca automática')} value={prefs.autoFetch} options={[[0,t('Desligado')],[3,'3 min'],[10,'10 min'],[30,'30 min']]} onChange={v=>onPrefs({autoFetch:v})}/>
+      </Row>
+    </div>
+    {betaAvailable&&<><h3>{t('Atualizações')}</h3>
+    <div className="set-group">
+      <Row title={t('Receber versões beta')} desc={t('Builds de teste da branch beta, com correções e melhorias antes da versão estável. Só para Linux (AppImage e .deb). Quando sai uma estável mais nova, ela chega normalmente.')}>
+        <Switch label={t('Receber versões beta')} on={prefs.betaUpdates} onChange={v=>void Promise.resolve(onPrefs({betaUpdates:v})).then(()=>{if(v)void window.briar?.update?.check();})}/>
+      </Row>
+    </div></>}
   </>;
 
   // Data da versão (AAAA-MM-DD) como dia local, sem passar por UTC, que voltaria um dia no Brasil.
@@ -333,24 +360,35 @@ export function SettingsScreen({prefs,onPrefs,repo,tabs=[],onMoveTab,onRenameTab
   const news=<>
     <h2>{t('Novidades')}</h2>
     <p className="set-lead">{t('O que mudou em cada versão do GitBriar, da mais nova para a mais antiga.')}{version&&<> {t('Você está usando o GitBriar {version}.',{version})}</>}</p>
-    {betaAvailable&&<Row title={t('Receber versões beta')} desc={t('Builds de teste da branch beta, com correções e melhorias antes da versão estável. Só para Linux (AppImage e .deb). Quando sai uma estável mais nova, ela chega normalmente.')}>
-      <Switch label={t('Receber versões beta')} on={prefs.betaUpdates} onChange={v=>void Promise.resolve(onPrefs({betaUpdates:v})).then(()=>{if(v)void window.briar?.update?.check();})}/>
-    </Row>}
+    {betaAvailable&&<p className="set-note">{t('Versões beta:')} <button type="button" className="linkish" onClick={()=>setSection('general')}>{prefs.betaUpdates?t('recebendo (mudar em Geral)'):t('desligadas (mudar em Geral)')}</button></p>}
     <div className="changelog">{CHANGELOG.map(r=><section key={r.version} className={`cl-release ${r.version===version?'current':''}`} aria-labelledby={`cl-${r.version}`}>
       <div className="cl-head"><h3 id={`cl-${r.version}`}>{r.version}</h3>{r.version===version&&<span className="cl-badge">{t('esta versão')}</span>}<time dateTime={r.date}>{day(r.date)}</time></div>
       <ul>{r.items.map(item=><li key={item}>{tx(item)}</li>)}</ul>
     </section>)}</div>
   </>;
 
+  const q=fold(query.trim());
+  const found=q?SECTIONS.filter(x=>[x.label,...x.find].some(text=>fold(t(text)).includes(q)||fold(text).includes(q))):SECTIONS;
+  // Uma seção só na busca: ela já abre.
+  const only=q&&found.length===1?found[0].id:null;
+  useEffect(()=>{if(only)setSection(only);},[only]);
+
   return <div className="settings-wrap">
     <section className="settings-card" aria-labelledby="settings-title">
       <nav className="settings-nav" aria-label={t('Seções das configurações')}>
         <h1 id="settings-title"><Settings size={18}/>{t('Configurações')}</h1>
-        {SECTIONS.map(([id,label,icon])=><button key={id} className={section===id?'on':''} aria-current={section===id?'page':undefined} onClick={()=>setSection(id)}>{icon}{t(label)}</button>)}
+        <div className="settings-search"><Search size={13}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('Buscar nas configurações')} aria-label={t('Buscar nas configurações')} spellCheck={false}
+          onKeyDown={e=>{if(e.key==='Enter'&&found[0]){setSection(found[0].id);}else if(e.key==='Escape'&&query){e.preventDefault();e.stopPropagation();setQuery('');}}}/>
+          {query&&<button type="button" aria-label={t('Limpar busca')} onClick={()=>setQuery('')}><X size={12}/></button>}</div>
+        {GROUPS.map((g,i)=>{const list=g.sections.filter(x=>found.includes(x));if(!list.length)return null;return <div key={i} className={`settings-group ${g.label?'':'bottom'}`} role="group" aria-label={g.label?t(g.label):undefined}>
+          {g.label&&<div className="settings-group-label">{t(g.label)}</div>}
+          {list.map(x=><button key={x.id} className={section===x.id?'on':''} aria-current={section===x.id?'page':undefined} onClick={()=>setSection(x.id)}>{x.icon}{t(x.label)}</button>)}
+        </div>;})}
+        {!found.length&&<p className="settings-empty">{t('Nada encontrado.')}</p>}
       </nav>
       <div className="settings-main">
         <button className="icon-btn settings-close" aria-label={t('Fechar configurações')} title={t('Fechar (Esc)')} onClick={onClose}><X size={16}/></button>
-        {section==='graph'?graph:section==='tabs'?tabBar:section==='identity'?identity:section==='remote'?remote:section==='git'?git:section==='ai'?<Suspense fallback={<p className="set-note"><LoaderCircle size={12} className="spinning"/> {t('Carregando…')}</p>}><LocalAISection repo={repo}/></Suspense>:section==='news'?news:language}
+        {section==='general'?general:section==='graph'?graph:section==='tabs'?tabBar:section==='identity'?identity:section==='remote'?remote:section==='git'?git:section==='ai'?<Suspense fallback={<p className="set-note"><LoaderCircle size={12} className="spinning"/> {t('Carregando…')}</p>}><LocalAISection repo={repo}/></Suspense>:news}
       </div>
     </section>
     {error&&<div className="error-toast" role="alert"><CircleAlert size={15}/><span>{error}</span><button aria-label={t('Dispensar erro')} onClick={()=>setError('')}><X size={14}/></button></div>}
