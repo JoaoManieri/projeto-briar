@@ -196,5 +196,17 @@
   "Ordem e nomes": ["Order and names", "Orden y nombres"],
   "Arraste as abas para os lados na própria barra, ou mude a ordem aqui. O nome vale só no GitBriar: a pasta continua com o nome dela. <kbd>Ctrl+Shift+PageUp</kbd> e <kbd>Ctrl+Shift+PageDown</kbd> movem a aba aberta.": ["Drag the tabs sideways in the bar itself, or change the order here. The name only applies in GitBriar: the folder keeps its own name. <kbd>Ctrl+Shift+PageUp</kbd> and <kbd>Ctrl+Shift+PageDown</kbd> move the open tab.", "Arrastra las pestañas hacia los lados en la propia barra, o cambia el orden aquí. El nombre solo vale en GitBriar: la carpeta conserva su nombre. <kbd>Ctrl+Shift+PageUp</kbd> y <kbd>Ctrl+Shift+PageDown</kbd> mueven la pestaña abierta."],
   "Ordem das abas": ["Tab order", "Orden de las pestañas"],
-  "Nenhum repositório aberto.": ["No open repositories.", "Ningún repositorio abierto."]
+  "Nenhum repositório aberto.": ["No open repositories.", "Ningún repositorio abierto."],
+  "Geral": ["General", "General"],
+  "Opções do Git": ["Git options", "Opciones de Git"],
+  "Conexões": ["Connections", "Conexiones"],
+  "Contas": ["Accounts", "Cuentas"],
+  "Idioma, busca no remoto e atualizações do GitBriar.": ["GitBriar's language, remote fetching and updates.", "Idioma, búsqueda en el remoto y actualizaciones de GitBriar."],
+  "Sincronização": ["Sync", "Sincronización"],
+  "Atualizações": ["Updates", "Actualizaciones"],
+  "Versões beta:": ["Beta versions:", "Versiones beta:"],
+  "recebendo (mudar em Geral)": ["on (change in General)", "activadas (cambiar en General)"],
+  "desligadas (mudar em Geral)": ["off (change in General)", "desactivadas (cambiar en General)"],
+  "Buscar nas configurações": ["Search settings", "Buscar en la configuración"],
+  "Nada encontrado.": ["Nothing found.", "No se encontró nada."]
 }

@@ -127,10 +127,6 @@
     "GitBriar only reads projects and deployments; it never creates, promotes or cancels anything.",
     "GitBriar solo lee los proyectos y los deploys; nunca crea, promueve ni cancela nada."
   ],
-  "Contas e remoto": [
-    "Accounts and remote",
-    "Cuentas y remoto"
-  ],
   "CI/CD": [
     "CI/CD",
     "CI/CD"
