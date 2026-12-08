@@ -1,0 +1,9 @@
+{
+  "{into} já contém {branch}.": ["{into} already contains {branch}.", "{into} ya contiene {branch}."],
+  "{into} avança até {branch}, sem commit de merge.": ["{into} moves forward to {branch}, with no merge commit.", "{into} avanza hasta {branch}, sin commit de merge."],
+  "Faz checkout de {branch} e reaplica os commits dela em cima de {onto}.": ["Checks out {branch} and replays its commits on top of {onto}.", "Hace checkout de {branch} y reaplica sus commits encima de {onto}."],
+  "{branch} ainda não existe no remoto: faça push dela antes.": ["{branch} doesn't exist on the remote yet: push it first.", "{branch} todavía no existe en el remoto: haz push de ella antes."],
+  "Soltar {branch} em {into}": ["Drop {branch} on {into}", "Soltar {branch} en {into}"],
+  "soltar {branch} aqui: merge, rebase, PR…": ["drop {branch} here: merge, rebase, PR…", "soltar {branch} aquí: merge, rebase, PR…"],
+  "Trocar de branch · solte uma branch aqui para ver merge, rebase e PR com a atual": ["Switch branch · drop a branch here for merge, rebase and PR with the current one", "Cambiar de rama · suelta una rama aquí para ver merge, rebase y PR con la actual"]
+}
