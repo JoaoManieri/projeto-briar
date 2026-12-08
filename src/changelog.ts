@@ -25,6 +25,16 @@ export function unseenReleases(seen:string,list:Release[]=CHANGELOG){
 }
 
 export const CHANGELOG:Release[]=[
+  {version:'1.1.0',date:'2026-12-08',items:[
+    msg("Botão direito em branches e commits com ferramentas avançadas: <b>rebase</b>, <b>cherry-pick</b>, <b>revert</b>, <b>reset</b> (soft, mixed ou hard), checkout de um commit, renomear branch, acompanhar ou parar de acompanhar a branch remota e push de uma branch que não é a atual."),
+    msg("Logo depois de cherry-pick, revert, reset ou rebase, o aviso oferece <b>Desfazer</b>. Quando param em conflito, eles usam o mesmo editor de conflitos do merge, com continuar, pular e abortar. O reset hard guarda suas alterações num stash antes."),
+    msg("<b>Push forçado seguro</b> quando a branch divergiu depois de um rebase: só acontece se você marcar, e é recusado se alguém enviou commits depois do seu último fetch."),
+    msg("Soltar uma branch sobre outra abre um menu com <b>fast-forward</b> (quando dá), <b>merge</b>, <b>rebase</b> e <b>abrir pull request / merge request</b>."),
+    msg("<b>Abrir pull request</b> (GitHub) ou <b>merge request</b> (GitLab) pelo menu da branch. Quando o push é recusado porque a branch é protegida, o GitBriar oferece abrir um."),
+    msg("Dar checkout numa branch remota quando a local tem commits que não estão lá agora mostra quais commits sairiam e oferece <b>Voltar para a origem</b>, com Desfazer logo depois."),
+    msg("Barra de projetos configurável em Configurações → <b>Barra de projetos</b>: o que cada aba mostra, botão de fechar sempre visível, ordem e nomes. As abas também mudam de ordem arrastando, ganham <b>Renomear aba</b> no botão direito e se movem com <kbd>Ctrl+Shift+PageUp</kbd> e <kbd>Ctrl+Shift+PageDown</kbd>."),
+    msg("Configurações reorganizadas em grupos (GitBriar, Git e Conexões), com a seção <b>Geral</b> nova e uma busca no menu. <b>Receber versões beta</b> agora fica em Configurações → Geral."),
+  ]},
   {version:'1.0.18',date:'2026-12-07',items:[
     msg("No Linux (AppImage e .deb), dá para testar as novidades antes: ligue <b>Receber versões beta</b> em Configurações → Novidades. As versões estáveis continuam chegando normalmente."),
     msg("Botões <b>Criar token no GitLab</b> e <b>Criar token na Vercel</b> nas Configurações, com <b>Copiar link</b> para quando o navegador não abre."),
