@@ -617,6 +617,29 @@ select.set-input{appearance:auto;cursor:pointer}
 .publish-owner{display:flex;align-items:center;gap:8px;height:36px;padding:0 12px;border-radius:10px;background:var(--fill);color:var(--text)}
 .publish .cmd{word-break:break-all}
 .publish-service{margin:0 0 14px}
+.pr-form .field textarea.pr-body{width:100%;min-height:120px;max-height:40vh;resize:vertical;padding:9px 12px;background:var(--fill);border:1px solid transparent;border-radius:10px;outline:none;font:12.5px/1.5 var(--mono);color:var(--text)}
+.pr-form .field textarea.pr-body:focus{border-color:rgba(91,214,176,.6)}
+.pr-repo{display:flex;align-items:center;gap:6px;margin:-4px 0 10px}
+.pr-flow{flex-wrap:wrap}
+.pr-flow .pr-name{margin:0;flex:1 1 220px}
+.pr-target select{height:32px;max-width:260px;background:var(--fill);border:1px solid transparent;border-radius:10px;padding:0 10px;color:var(--text);appearance:auto}
+.pr-protected{display:flex;gap:10px;align-items:flex-start;margin:0 0 12px;padding:10px 12px;border-radius:12px;background:rgba(239,221,174,.08);box-shadow:inset 0 0 0 1px rgba(239,221,174,.3);color:#EFDDAE;font-size:12.5px}
+.pr-protected>svg{flex:none;margin-top:1px}
+.pr-protected>div{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.pr-protected span{color:var(--muted);line-height:1.45}
+.modal .pr-protected:has(+ .modal-actions){margin-top:12px}
+.pr-existing{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:9px 12px;border-radius:12px;background:rgba(91,214,176,.08);color:#8FE8B8;font-size:12.5px}
+.pr-existing button{margin-left:auto}
+.pr-commits{margin:0 0 12px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;font-size:12.5px}
+.pr-commits summary{cursor:pointer}
+.pr-commits ul{list-style:none;margin:8px 0 0;padding:0;max-height:160px;overflow:auto}
+.pr-commits li{display:flex;gap:8px;padding:2px 0}
+.pr-commits li code{color:var(--muted);flex:none}
+.pr-connect{margin:4px 0 10px}
+.pr-foot{margin:10px 0 0}
+.pr-done .ok-line{display:flex;align-items:center;gap:8px;color:#8FE8B8;margin:0 0 10px}
+.pr-link{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:10px;background:var(--fill);margin:0 0 10px}
+.pr-link code{flex:1;word-break:break-all;font-size:12px}
 .clone-dest .cmd{margin:10px 0 12px;word-break:break-all}
 .clone-hint{align-self:center}
 .clone-progress{display:flex;flex-direction:column;gap:8px}

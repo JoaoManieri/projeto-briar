@@ -85,6 +85,9 @@ function handle(route:string,body:any,repoKey:string|undefined,signal?:AbortSign
       case 'gitlab/repos':throw new GitError('Conecte o GitLab primeiro.',401);
       case 'vercel':return vercelStatus();
       case 'publish/github':case 'publish/gitlab':throw unavailable();
+      case 'pull-request/forge':needRepo();return {kind:null,remote:null};
+      case 'pull-request/protected':needRepo();return {protected:null,kind:null,remote:null,target:null};
+      case 'pull-request':throw unavailable();
       case 'setup':return setupState();
       case 'prefs':return d.prefs;
       case 'git-config':{const scope=q.get('scope');if(scope==='local')return {scope,entries:entries(localConfig(needRepo().repo))};return {scope,entries:entries(d.global)};}
@@ -121,7 +124,7 @@ function handle(route:string,body:any,repoKey:string|undefined,signal?:AbortSign
       if(label&&label!==target.repo.name)d.labels={...d.labels,[body.root]:label};else{const {[body.root]:_,...rest}=d.labels;d.labels=rest;}
       return {ok:true,workspace:workspace()};
     }
-    case 'clone/start':case 'publish/github':case 'publish/gitlab':case 'publish/suggest':case 'github/connect':case 'gitlab/connect':case 'vercel/connect':case 'github/device/start':case 'setup/install-git':case 'explorer':throw unavailable();
+    case 'clone/start':case 'pull-request':case 'publish/github':case 'publish/gitlab':case 'publish/suggest':case 'github/connect':case 'gitlab/connect':case 'vercel/connect':case 'github/device/start':case 'setup/install-git':case 'explorer':throw unavailable();
     case 'clone/cancel':return {state:'idle'};
     case 'github/device/cancel':return {state:'idle'};
     case 'github/disconnect':return githubStatus();
