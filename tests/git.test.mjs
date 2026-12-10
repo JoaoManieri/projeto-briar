@@ -147,11 +147,12 @@ test('fast-forward: avança branch atrasada sem checkout, com WIP, e recusa quan
  await git(root,'branch','atrasada');await git(root,'switch','-q','-c','feature');
  for(const n of ['1','2']){await writeFile(path.join(root,`f${n}.txt`),n+'\n');await git(root,'add','.');await git(root,'commit','-qm','c'+n);}
  await writeFile(path.join(root,'README.md'),'wip\n'); // WIP não impede: nada muda nos arquivos
- let p=await repo.mergePreview({branch:'feature',into:'atrasada'});assert.equal(p.inPlace,true);assert.equal(p.needsCheckout,false);assert.equal(p.incoming,2);
- let r=await repo.merge({branch:'feature',into:'atrasada'});assert.equal(r.fastForward,true);assert.match(r.message,/avançou 2 commits/);
+ let p=await repo.mergePreview({branch:'feature',into:'atrasada'});assert.equal(p.inPlace,true);assert.equal(p.fastForward,true);assert.equal(p.needsCheckout,true);assert.equal(p.incoming,2);
+ await assert.rejects(()=>repo.merge({branch:'feature',into:'atrasada'}),/alterações locais/); // merge de verdade precisa de checkout e WIP limpo
+ let r=await repo.merge({branch:'feature',into:'atrasada',mode:'ff'});assert.equal(r.fastForward,true);assert.match(r.message,/avançou 2 commits/);
  let s=await repo.status();assert.equal(s.branch,'feature');assert.equal(s.branches.find(b=>b.name==='atrasada').sha,s.head);assert.ok(s.files.some(f=>f.path==='README.md'));
  // branch atual atrás de outra na mesma linha: --ff-only mesmo com WIP
- await git(root,'switch','-q','main');await repo.merge({branch:'feature'});s=await repo.status();assert.equal(s.head,s.branches.find(b=>b.name==='feature').sha);assert.ok(s.files.some(f=>f.path==='README.md'));
+ await git(root,'switch','-q','main');await repo.merge({branch:'feature',mode:'ff'});s=await repo.status();assert.equal(s.head,s.branches.find(b=>b.name==='feature').sha);assert.ok(s.files.some(f=>f.path==='README.md'));
  // menu: local atrás do upstream
  const origin=path.join(parent,'remote.git');await mkdir(origin);await git(origin,'init','-q','--bare','-b','main');await git(root,'remote','add','origin',origin);await git(root,'push','-q','-u','origin','main');
  await git(root,'push','-q','-u','origin','feature');await git(root,'switch','-q','feature');await git(root,'stash','-q');
@@ -164,7 +165,20 @@ test('fast-forward: avança branch atrasada sem checkout, com WIP, e recusa quan
  // divergiu: recusa
  await writeFile(path.join(root,'m.txt'),'m\n');await git(root,'add','m.txt');await git(root,'commit','-qm','só main');
  await assert.rejects(()=>repo.fastForward({branch:'main',to:'feature'}),/divergiram/);
- p=await repo.mergePreview({branch:'main',into:'feature'});assert.ok(!p.inPlace);
+ p=await repo.mergePreview({branch:'main',into:'feature'});assert.ok(!p.inPlace);assert.equal(p.fastForward,false);
+ await assert.rejects(()=>repo.merge({branch:'main',into:'feature',mode:'ff'}),/divergiram/);
+});
+test('merge sempre cria commit de merge; fast-forward só quando escolhido',async()=>{
+ const {root,repo}=await fixture();
+ await git(root,'switch','-q','-c','feature');await writeFile(path.join(root,'f.txt'),'f\n');await git(root,'add','.');await git(root,'commit','-qm','f');
+ await git(root,'switch','-q','main');const before=await git(root,'rev-parse','HEAD'),tip=await git(root,'rev-parse','feature');
+ const p=await repo.mergePreview({branch:'feature'});assert.equal(p.fastForward,true);assert.equal(p.incoming,1);
+ // merge: commit novo com dois pais, mesmo dando para só avançar
+ const r=await repo.merge({branch:'feature'});assert.ok(!r.fastForward);
+ const head=await git(root,'rev-parse','HEAD');assert.notEqual(head,tip);assert.equal(await git(root,'rev-parse','HEAD^1'),before);assert.equal(await git(root,'rev-parse','HEAD^2'),tip);
+ // fast-forward: main volta e só avança até feature
+ await git(root,'reset','-q','--hard',before);
+ const f=await repo.merge({branch:'feature',mode:'ff'});assert.equal(f.fastForward,true);assert.equal(await git(root,'rev-parse','HEAD'),tip);
 });
 test('clonar: valida a URL, mostra o andamento e abre o clone numa aba nova',async()=>{
  const {parseCloneUrl,repoName}=await import('../server/clone.mjs');

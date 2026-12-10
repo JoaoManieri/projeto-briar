@@ -380,27 +380,28 @@ export class DemoRepo{
     if(!dest.name)throw new GitError('Selecione uma branch (não HEAD destacado) como destino.');
     if(!target.remote&&target.name===dest.name)throw new GitError('{name} já é o destino. Para levar {name} ao remoto, use Push.',400,{name:target.name});
     const ff=this.ffInPlace(s,dest,target.sha);
-    if(ff)return {branch:target.name,current:s.branch,into:dest.name,needsCheckout:false,intoRemote:dest.remote,incoming:this.count(ff.sha,target.sha),fastForward:true,inPlace:true,conflicts:[]};
+    if(ff)return {branch:target.name,current:s.branch,into:dest.name,needsCheckout:dest.needsCheckout,intoRemote:dest.remote,incoming:this.count(ff.sha,target.sha),fastForward:true,inPlace:true,conflicts:[]};
     const incoming=this.count(dest.sha,target.sha);
-    const fastForward=incoming>0&&this.isAncestor(dest.sha!,target.sha);
-    const sim=!incoming||fastForward?null:this.simulate(dest.sha!,target.sha);
+    const linear=incoming>0&&this.isAncestor(dest.sha!,target.sha);
+    const fastForward=linear&&!dest.needsCheckout&&dest.name===s.branch;
+    const sim=!incoming||linear?null:this.simulate(dest.sha!,target.sha);
     if(sim&&!sim.bases.length)throw new GitError('As branches não têm ancestral comum neste clone.',409);
     const conflicts=sim?[...sim.conflicts.keys()]:[];
     return {branch:target.name,current:s.branch,into:dest.name,needsCheckout:dest.needsCheckout,intoRemote:dest.remote,incoming,fastForward,hasConflicts:conflicts.length>0,conflicts};
   }
-  /** git merge <sha> na branch atual: fast-forward, commit de merge ou merge parado com conflitos. */
-  private mergeHere(sha:string,source:string,message:string){
-    const head=this.head!;
-    if(this.isAncestor(sha,head)){this.record(`git merge --no-edit ${source}`,'Already up to date.');return {output:'Already up to date.\n',conflicts:[] as string[]};}
-    if(this.isAncestor(head,sha)){
+  /** git merge <sha> na branch atual: fast-forward, commit de merge ou merge parado com conflitos. Com noFF, sempre commit de merge. */
+  private mergeHere(sha:string,source:string,message:string,noFF=false){
+    const head=this.head!,cmd=`git merge ${noFF?'--no-ff ':''}--no-edit ${source}`;
+    if(this.isAncestor(sha,head)){this.record(cmd,'Already up to date.');return {output:'Already up to date.\n',conflicts:[] as string[]};}
+    if(!noFF&&this.isAncestor(head,sha)){
       this.heads.set(this.branch!,sha);this.checkout(this.branch!);
-      const out=`Updating ${short(head)}..${short(sha)}\nFast-forward\n`;this.record(`git merge --no-edit ${source}`,out);return {output:out,conflicts:[]};
+      const out=`Updating ${short(head)}..${short(sha)}\nFast-forward\n`;this.record(cmd,out);return {output:out,conflicts:[]};
     }
     const sim=this.simulate(head,sha,{ours:'HEAD',theirs:source});
     if(!sim.conflicts.size){
       const c=this.addCommit({parents:[head,sha],author:this.me.name,email:this.me.email,date:new Date().toISOString(),message,tree:sim.tree});
       this.heads.set(this.branch!,c.sha);this.checkout(this.branch!);
-      const out=`Merge made by the 'ort' strategy.\n`;this.record(`git merge --no-edit ${source}`,out);return {output:out,conflicts:[]};
+      const out=`Merge made by the 'ort' strategy.\n`;this.record(cmd,out);return {output:out,conflicts:[]};
     }
     // Parado no meio: o que entrou sem conflito fica preparado; os conflitos ficam na working tree.
     const keep=new Map([...this.work].filter(([p])=>!this.headTree().has(p)&&!this.index.has(p)));
@@ -410,15 +411,22 @@ export class DemoRepo{
     this.conflicts=sim.conflicts;this.merging={message,source,theirs:sha};
     const list=[...sim.conflicts.keys()];
     const out=list.map(p=>`CONFLICT (content): Merge conflict in ${p}`).join('\n')+'\nAutomatic merge failed; fix conflicts and then commit the result.\n';
-    this.record(`git merge --no-edit ${source}`,out,false);
+    this.record(cmd,out,false);
     return {output:out,conflicts:list};
   }
-  merge({branch,into}:{branch?:string;into?:string}={}){
+  /** mode 'merge' (padrão): sempre commit de merge (--no-ff). mode 'ff': só fast-forward, ou recusa. */
+  merge({branch,into,mode='merge'}:{branch?:string;into?:string;mode?:'merge'|'ff'}={}){
     let {s,target}=this.resolveRef(branch);
     if(this.merging)throw new GitError('Já existe um merge em andamento. Conclua ou aborte primeiro.',409);
     const dest=this.destination(s,into);
     if(!dest.name)throw new GitError('Selecione uma branch (não HEAD destacado) antes do merge.');
     if(!target.remote&&target.name===dest.name)throw new GitError('Não é possível fazer merge de uma branch nela mesma.');
+    if(mode!=='ff'){
+      if(s.files.some(f=>!f.untracked))throw new GitError('Faça commit das alterações locais antes do merge.',409);
+      if(dest.needsCheckout||dest.remote){this.switchBranch(into!);({s,target}=this.resolveRef(branch));}
+      const message=target.remote?`Merge remote-tracking branch '${target.name}'`:`Merge branch '${target.name}'`+(dest.name!=='main'&&dest.name!=='master'?` into ${dest.name}`:'');
+      return {...this.mergeHere(target.sha,target.name,message,true),into:dest.name};
+    }
     const ff=this.ffInPlace(s,dest,target.sha);
     if(ff){
       const n=this.count(ff.sha,target.sha);this.heads.set(ff.name,target.sha);
@@ -433,10 +441,7 @@ export class DemoRepo{
       const out=`Updating ${short(head)}..${short(target.sha)}\nFast-forward\n`;this.record(`git merge --ff-only ${target.name}`,out);
       return {output:out,conflicts:[],into:dest.name,fastForward:true};
     }
-    if(s.files.some(f=>!f.untracked))throw new GitError('Faça commit das alterações locais antes do merge.',409);
-    if(dest.needsCheckout||dest.remote){this.switchBranch(into!);({s,target}=this.resolveRef(branch));}
-    const message=target.remote?`Merge remote-tracking branch '${target.name}'`:`Merge branch '${target.name}'`+(dest.name!=='main'&&dest.name!=='master'?` into ${dest.name}`:'');
-    return {...this.mergeHere(target.sha,target.name,message),into:dest.name};
+    throw new GitError('{branch} e {to} divergiram: não dá fast-forward. Faça merge.',409,{branch:dest.name,to:target.name});
   }
   fastForward({branch,to}:{branch?:string;to?:string}={}){
     const s=this.status();

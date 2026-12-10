@@ -407,28 +407,37 @@ export class GitRepository {
   const dest=await this.mergeDestination(s,into);
   if(!dest.name)throw new GitError('Selecione uma branch (não HEAD destacado) como destino.');
   if(!target.remote&&target.name===dest.name)throw new GitError('{name} já é o destino. Para levar {name} ao remoto, use Push.',400,{name:target.name});
+  // fastForward diz se o fast-forward é possível (o destino só está atrás, na mesma linha); quem escolhe é o usuário.
+  // inPlace: o fast-forward seria só mover o ponteiro de outra branch, sem checkout. needsCheckout vale para o merge.
   const ff=await this.ffInPlace(s,dest,target.sha);
-  if(ff){const n=Number((await this.git(['rev-list','--count',`${ff.sha}..${target.sha}`])).trim());return {branch:target.name,current:s.branch,into:dest.name,needsCheckout:false,intoRemote:dest.remote,incoming:n,fastForward:true,inPlace:true,conflicts:[]};}
+  if(ff){const n=Number((await this.git(['rev-list','--count',`${ff.sha}..${target.sha}`])).trim());return {branch:target.name,current:s.branch,into:dest.name,needsCheckout:dest.needsCheckout,intoRemote:dest.remote,incoming:n,fastForward:true,inPlace:true,conflicts:[]};}
   const destination=(await this.git(['rev-parse','--verify',dest.ref])).trim();
   const analysis=await simulateMerge(this,target.sha,destination);
   if(analysis.state==='unrelated')throw new GitError('As branches não têm ancestral comum neste clone.',409);
-  return {branch:target.name,current:s.branch,into:dest.name,needsCheckout:dest.needsCheckout,intoRemote:dest.remote,incoming:analysis.incoming,fastForward:analysis.state==='fast-forward',hasConflicts:analysis.state==='conflict',conflicts:analysis.files.map(f=>f.path)};
+  const fastForward=analysis.state==='fast-forward'&&!dest.needsCheckout&&dest.name===s.branch;
+  return {branch:target.name,current:s.branch,into:dest.name,needsCheckout:dest.needsCheckout,intoRemote:dest.remote,incoming:analysis.incoming,fastForward,hasConflicts:analysis.state==='conflict',conflicts:analysis.files.map(f=>f.path)};
  }
- async merge({branch,into}={}){return this.mutate(async()=>{
+ // mode 'merge' (padrão): sempre um merge de verdade, com commit de merge (--no-ff), mesmo quando daria para só avançar.
+ // mode 'ff': só fast-forward; se as branches divergiram, recusa em vez de cair num merge.
+ async merge({branch,into,mode='merge'}={}){return this.mutate(async()=>{
   let {s,target,ref}=await this.resolveRef(branch);
   if(s.merging)throw new GitError('Já existe um merge em andamento. Conclua ou aborte primeiro.',409);
   const dest=await this.mergeDestination(s,into);
   if(!dest.name)throw new GitError('Selecione uma branch (não HEAD destacado) antes do merge.');
   if(!target.remote&&target.name===dest.name)throw new GitError('Não é possível fazer merge de uma branch nela mesma.');
+  if(mode==='ff')return this.fastForwardMerge(s,dest,target,ref);
+  if(s.files.some(f=>!f.untracked))throw new GitError('Faça commit das alterações locais antes do merge.',409);
+  if(dest.needsCheckout||dest.remote){await this.switchUnlocked(into);({s,target,ref}=await this.resolveRef(branch));}
+  try{const output=await this.git(['merge','--no-ff','--no-edit',ref],{audit:true,timeout:60000});return {output,conflicts:[],into:dest.name};}
+  catch(e){const conflicts=(await this.files()).filter(f=>f.conflicted).map(f=>f.path);if(conflicts.length)return {output:e.message,conflicts,into:dest.name};throw e;}
+ });}
+ async fastForwardMerge(s,dest,target,ref){
   const ff=await this.ffInPlace(s,dest,target.sha);
   if(ff){const n=await this.moveBranch(ff,target.sha,target.name);return reply(n===1?msg('{branch} avançou {n} commit até {to} (fast-forward). Você continua em {current}.'):msg('{branch} avançou {n} commits até {to} (fast-forward). Você continua em {current}.'),{branch:ff.name,n,to:target.name,current:s.branch||'HEAD'},{output:'',conflicts:[],into:dest.name,fastForward:true});}
   // Branch atual atrás, na mesma linha: --ff-only funciona com WIP (o Git só recusa se for sobrescrever algum arquivo).
   if(dest.name===s.branch&&await this.isAncestor('HEAD',target.sha)){const output=await this.git(['merge','--ff-only',ref],{audit:true,timeout:60000});return {output,conflicts:[],into:dest.name,fastForward:true};}
-  if(s.files.some(f=>!f.untracked))throw new GitError('Faça commit das alterações locais antes do merge.',409);
-  if(dest.needsCheckout||dest.remote){await this.switchUnlocked(into);({s,target,ref}=await this.resolveRef(branch));}
-  try{const output=await this.git(['merge','--no-edit',ref],{audit:true,timeout:60000});return {output,conflicts:[],into:dest.name};}
-  catch(e){const conflicts=(await this.files()).filter(f=>f.conflicted).map(f=>f.path);if(conflicts.length)return {output:e.message,conflicts,into:dest.name};throw e;}
- });}
+  throw new GitError('{branch} e {to} divergiram: não dá fast-forward. Faça merge.',409,{branch:dest.name,to:target.name});
+ }
  async fastForward({branch,to}={}){return this.mutate(async()=>{
   const s=await this.status();
   const advanced=n=>reply(n===1?msg('{branch} avançou {n} commit até {to} (fast-forward).'):msg('{branch} avançou {n} commits até {to} (fast-forward).'),{branch,n,to});
