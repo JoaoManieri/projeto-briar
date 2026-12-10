@@ -25,6 +25,9 @@ export function unseenReleases(seen:string,list:Release[]=CHANGELOG){
 }
 
 export const CHANGELOG:Release[]=[
+  {version:'1.1.2',date:'2026-12-10',items:[
+    msg("<b>Merge</b> agora sempre cria um commit de merge, mesmo quando a branch de destino só está atrás. Quando dá para só avançar, o diálogo de merge oferece <b>Fast-forward</b> como opção à parte."),
+  ]},
   {version:'1.1.1',date:'2026-12-08',items:[
     msg("Editor de conflitos novo: cada trecho em conflito vira um cartão com a sua versão, a recebida e a <b>base</b>, com as diferenças destacadas por palavra. Escolha um lado, os dois, ou <b>monte</b> o resultado clicando nas palavras ou linhas que devem ficar de cada lado, e ajuste o resultado à mão se quiser."),
     msg("<b>Sugerir com IA</b>: a IA local propõe uma resolução que combina os dois lados, com uma explicação curta, para você revisar antes de salvar. Trechos simples (só um lado mudou, ou só espaços diferem) se resolvem com um clique."),
