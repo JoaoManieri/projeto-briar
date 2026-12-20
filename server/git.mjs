@@ -62,7 +62,7 @@ export class GitRepository {
  async indexFingerprint(){return createHash('sha256').update(await this.git(['ls-files','--stage','-z'])).digest('hex');}
  // lang: idioma dos textos do Briar no meio dos dados (stash sem mensagem, erro do fetch automático).
  async status(lang){
-  const [files,branch,head,refs,indexFingerprint,remotes]=await Promise.all([this.files(),this.git(['branch','--show-current']),this.head(),this.refs(),this.indexFingerprint(),this.git(['remote'])]);
+  const [files,branch,head,refs,indexFingerprint,remotes,worktrees]=await Promise.all([this.files(),this.git(['branch','--show-current']),this.head(),this.refs(),this.indexFingerprint(),this.git(['remote']),this.worktrees()]);
   let upstream=null,ahead=0,behind=0,remote=null;
   if(head){try{upstream=(await this.git(['rev-parse','--abbrev-ref','--symbolic-full-name','@{upstream}'])).trim();const values=(await this.git(['rev-list','--left-right','--count',`HEAD...${upstream}`])).trim().split(/\s+/);ahead=Number(values[0]);behind=Number(values[1]);remote=(await this.git(['config','--get',`branch.${branch.trim()}.remote`],{allow:[0,1]})).trim()||null;}catch{upstream=null;}}
   const stats=await this.lineStats(files);for(const f of files){const n=stats.get(f.path);if(n)Object.assign(f,n);}
@@ -70,7 +70,7 @@ export class GitRepository {
   const [merging,stashes]=await Promise.all([this.mergeState(),this.stashes(lang)]);
   const lastTag=(await this.git(['for-each-ref','--sort=-creatordate','--count=1','--format=%(refname:strip=2)','refs/tags/'])).trim()||null;
   // No meio de um rebase o HEAD fica destacado; a branch que está sendo reescrita continua sendo "a atual".
-  return {root:this.root,lastTag,branch:branch.trim()||(merging?.kind==='rebase'?merging.branch:null)||null,head,files,merging,branches:refs.branches,tags:refs.tags,upstream,ahead,behind,remote,remotes:remotes.trim().split('\n').filter(Boolean),lastFetch:fetchDate,autoFetchError:tr(this.auto.error,lang),stashes,indexFingerprint,conflicted:files.some(f=>f.conflicted),audit:this.audit};
+  return {root:this.root,lastTag,branch:branch.trim()||(merging?.kind==='rebase'?merging.branch:null)||null,head,files,merging,branches:refs.branches,tags:refs.tags,upstream,ahead,behind,remote,remotes:remotes.trim().split('\n').filter(Boolean),lastFetch:fetchDate,autoFetchError:tr(this.auto.error,lang),stashes,worktrees,indexFingerprint,conflicted:files.some(f=>f.conflicted),audit:this.audit};
  }
  // lang: idioma dos textos que o Briar põe no lugar de autor ou mensagem vazios.
  async history(lang){
@@ -647,6 +647,79 @@ export class GitRepository {
     if(/does not have/i.test(e.message))return this.git(['rm','--',filename],{audit:true});throw e;});
   }
   return this.git(['add','-A','--',filename],{audit:true});
+ });}
+ // ---- Worktrees ----
+ // As worktrees do repositório, de `git worktree list --porcelain` (a principal vem primeiro; a bare fica de fora).
+ // branch: nome curto, ou null com o HEAD destacado; current: é a pasta aberta nesta aba; main: a principal;
+ // prunable: a pasta não existe mais.
+ async worktrees(){
+  const raw=await this.git(['worktree','list','--porcelain'],{allow:[0,128,129]}).catch(()=>'');
+  const list=[];
+  for(const block of raw.split(/\n\s*\n/)){
+   const lines=block.split('\n').filter(Boolean);if(!lines[0]?.startsWith('worktree '))continue;
+   const w={path:lines[0].slice(9),head:null,branch:null,detached:false,bare:false,locked:false,prunable:false,main:list.length===0,current:false};
+   for(const l of lines.slice(1)){
+    if(l.startsWith('HEAD '))w.head=/^0+$/.test(l.slice(5))?null:l.slice(5);
+    else if(l.startsWith('branch '))w.branch=l.slice(7).replace(/^refs\/heads\//,'');
+    else if(l==='detached')w.detached=true;else if(l==='bare')w.bare=true;
+    else if(l==='locked'||l.startsWith('locked '))w.locked=true;else if(l==='prunable'||l.startsWith('prunable '))w.prunable=true;
+   }
+   list.push(w);
+  }
+  const real=async p=>{try{return await realpath(p);}catch{return path.resolve(p);}};
+  for(const w of list)w.current=!w.prunable&&(await real(w.path))===this.root;
+  return list.filter(w=>!w.bare);
+ }
+ async findWorktree(p){
+  if(typeof p!=='string'||!p||p.includes('\0'))throw new GitError('Worktree não encontrada.');
+  const w=(await this.worktrees()).find(x=>x.path===p);if(!w)throw new GitError('Worktree não encontrada.',404);return w;
+ }
+ // Argumentos para rodar um comando dentro de outra worktree: com dois -C, vale o segundo (caminho absoluto).
+ at(w){return ['-C',w.path];}
+ // Arquivos não commitados de outra worktree (no -z, renomeado/copiado traz o caminho antigo na entrada seguinte).
+ async worktreeFiles(w){if(w.prunable)return 0;const parts=(await this.git([...this.at(w),'status','--porcelain','-z','--untracked-files=all'])).split('\0');let n=0;for(let i=0;i<parts.length;i++){const v=parts[i];if(!v)continue;n++;if(/[RC]/.test(v.slice(0,2)))i++;}return n;}
+ // O que a conversão vai fazer: branch atual da worktree (ou nome sugerido, se destacada) e alterações não commitadas.
+ async worktreePreview({path:p}={}){
+  const w=await this.findWorktree(p);
+  const files=await this.worktreeFiles(w).catch(()=>0);
+  const taken=new Set((await this.refs()).branches.filter(b=>!b.remote).map(b=>b.name));
+  let suggested=null;
+  if(!w.branch){const base=path.basename(w.path).replace(/[^\w./-]+/g,'-').replace(/^[-.]+|[-.]+$/g,'')||'worktree';suggested=base;for(let i=2;taken.has(suggested)&&i<100;i++)suggested=`${base}-${i}`;}
+  return {...w,files,suggested};
+ }
+ // Converte uma worktree em branch comum: com o HEAD destacado, cria a branch na ponta dela (e a worktree
+ // passa a estar nela); se a worktree já está numa branch, a branch fica como está. Com remove, guarda as
+ // alterações não commitadas num stash (compartilhado entre as worktrees) e apaga a pasta da worktree,
+ // liberando a branch para checkout aqui. Nunca força: worktree trancada ou com submódulos é recusada pelo Git.
+ async convertWorktree({path:p,name,remove=true}={}){return this.mutate(async()=>{
+  remove=remove!==false;
+  const w=await this.findWorktree(p);
+  if(w.main)throw new GitError('A worktree principal é o próprio repositório: não dá para convertê-la.');
+  if(w.current)throw new GitError('Esta é a worktree aberta nesta aba. Abra o repositório principal para convertê-la.');
+  if(!w.head)throw new GitError('A worktree ainda não tem commits.');
+  if(remove&&w.locked)throw new GitError('A worktree está trancada (git worktree lock). Destranque antes de apagar.',409);
+  let branch=w.branch,created=false,stashed=false;
+  if(!branch){
+   const clean=await this.validBranchName(name);
+   if((await this.refs()).branches.some(b=>!b.remote&&b.name===clean))throw new GitError('A branch {name} já existe.',400,{name:clean});
+   // Pasta que não existe mais: só a branch, no último commit conhecido da worktree.
+   if(w.prunable)await this.git(['branch','--',clean,w.head],{audit:true});
+   else await this.git([...this.at(w),'switch','-c',clean],{audit:true});
+   branch=clean;created=true;
+  }else if(!remove)throw new GitError('A worktree já está na branch {branch}. Marque "Apagar a worktree" para liberar a branch.',400,{branch});
+  if(remove){
+   try{
+    if(await this.worktreeFiles(w)){await this.git([...this.at(w),'stash','push','--include-untracked','-m',`Briar: worktree ${path.basename(w.path)}`],{audit:true,literal:false});stashed=true;} // com --literal-pathspecs o -u não limpa os arquivos novos
+    await this.git(['worktree','remove','--',w.path],{audit:true});
+   }catch(e){
+    if(created)throw new GitError('{branch} foi criada, mas a worktree não pôde ser apagada:\n\n{output}',409,{branch,output:e.message});
+    throw e;
+   }
+  }
+  const vars={branch,path:w.path};
+  if(!remove)return reply(msg('{branch} criada. A worktree continua em {path}, agora nessa branch.'),vars,{branch});
+  if(created)return stashed?reply(msg('{branch} criada e worktree apagada. As alterações não commitadas foram guardadas num stash.'),vars,{branch,stashed}):reply(msg('{branch} criada e worktree apagada.'),vars,{branch});
+  return stashed?reply(msg('Worktree apagada: {branch} está livre para checkout aqui. As alterações não commitadas foram guardadas num stash.'),vars,{branch,stashed}):reply(msg('Worktree apagada: {branch} está livre para checkout aqui.'),vars,{branch});
  });}
  // ---- Tags e exclusão de branches (menu do botão direito) ----
  defaultRemote(s){const r=s.remote&&s.remote!=='.'?s.remote:s.remotes.includes('origin')?'origin':s.remotes[0];if(!r||r.startsWith('-'))throw new GitError('Este clone não tem remoto configurado.');return r;}
