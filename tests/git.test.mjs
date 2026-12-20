@@ -255,3 +255,30 @@ test('voltar a branch local para a origem: aviso, reset, proteção e desfazer',
  s=await repo.status();assert.equal(s.branch,'main');assert.equal(s.head,remote);
  await repo.switchBranch('outra');await repo.undoReset(r2.reset);assert.equal(await git(root,'rev-parse','main'),before);assert.equal((await repo.status()).branch,'outra');
 });
+test('worktrees: aparecem no status e convertem em branch, com ou sem apagar a pasta',async()=>{const {root,parent,repo}=await fixture();
+ const feat=path.join(parent,'wt-feat'),det=path.join(parent,'wt-det'),solta=path.join(parent,'wt-solta');
+ await git(root,'worktree','add','-b','feat',feat);await git(root,'worktree','add','--detach',det,'HEAD');await git(root,'worktree','add','--detach',solta,'HEAD');
+ await writeFile(path.join(det,'novo.txt'),'novo\n');await git(det,'add','novo.txt');await git(det,'-c','user.name=T','-c','user.email=t@example.invalid','commit','-m','trabalho na worktree');
+ const tip=await git(det,'rev-parse','HEAD');await writeFile(path.join(det,'rascunho.txt'),'sem commit\n');
+ const s=await repo.status();const byPath=new Map(s.worktrees.map(w=>[w.path,w]));
+ assert.equal(s.worktrees.length,4);assert.ok(s.worktrees[0].main&&s.worktrees[0].current);
+ const rf=await realpath(feat),rd=await realpath(det),rs=await realpath(solta);
+ assert.equal([...byPath.values()].find(w=>w.branch==='feat')?.head,s.head);
+ const wd=s.worktrees.find(w=>w.head===tip);assert.ok(wd&&wd.detached&&!wd.branch&&!wd.main&&!wd.current);
+ // O commit feito só na worktree destacada já entra no grafo (git log --all olha o HEAD de todas as worktrees).
+ assert.ok((await repo.history()).commits.some(c=>c.sha===tip));
+ const p=await repo.worktreePreview({path:wd.path});assert.equal(p.files,1);assert.equal(p.suggested,'wt-det');
+ await assert.rejects(()=>repo.convertWorktree({path:s.worktrees[0].path,name:'x'}),/principal/);
+ await assert.rejects(()=>repo.convertWorktree({path:'/nao/existe',name:'x'}),/não encontrada/);
+ await assert.rejects(()=>repo.convertWorktree({path:wd.path,name:'feat'}),/já existe/);
+ const wf=s.worktrees.find(w=>w.branch==='feat');await assert.rejects(()=>repo.convertWorktree({path:wf.path,remove:false}),/já está na branch/);
+ // Destacada + apagar: cria a branch na ponta, guarda o que não foi commitado num stash e apaga a pasta.
+ const r=await repo.convertWorktree({path:wd.path,name:'da-worktree'});assert.match(r.message,/da-worktree criada e worktree apagada/);assert.equal(r.stashed,true);
+ assert.equal(await git(root,'rev-parse','da-worktree'),tip);assert.match(await git(root,'stash','list'),/Briar: worktree wt-det/);
+ await assert.rejects(()=>readFile(path.join(rd,'novo.txt')));
+ // Destacada sem apagar: a worktree continua, agora na branch nova.
+ const ws=(await repo.worktrees()).find(w=>w.path.endsWith('wt-solta'));await repo.convertWorktree({path:ws.path,name:'solta',remove:false});
+ assert.equal(await git(rs,'branch','--show-current'),'solta');
+ // Já numa branch: apagar a worktree libera a branch para checkout no repositório principal.
+ await repo.convertWorktree({path:wf.path});assert.ok(!(await repo.worktrees()).some(w=>w.path===wf.path));await repo.switchBranch('feat');assert.equal(await git(root,'branch','--show-current'),'feat');
+ assert.ok(rf);});
