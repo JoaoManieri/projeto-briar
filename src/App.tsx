@@ -306,8 +306,10 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
     for(const b of localBranches){
       const twin=remoteBranches.find(r=>r.sha===b.sha&&r.name.slice(remoteOf(r.name).length+1)===b.name);
       if(twin)used.add(twin.name);
-      push({key:'l:'+b.name,text:b.name,local:b.name,remote:twin?.name,current:b.name===s?.branch,sha:b.sha});
+      push({key:'l:'+b.name,text:b.name,local:b.name,remote:twin?.name,worktree:worktreeOf(b.name),current:b.name===s?.branch,sha:b.sha});
     }
+    // HEAD destacado de outra worktree: rótulo próprio, com o nome da pasta.
+    for(const w of otherWorktrees)if(!w.branch&&w.head)push({key:'w:'+w.path,text:worktreeName(w),worktree:w,current:false,sha:w.head});
     for(const r of remoteBranches)if(!used.has(r.name))push({key:'r:'+r.name,text:r.name,remote:r.name,current:false,sha:r.sha});
     for(const t of s?.tags||[])push({key:'t:'+t.name,text:t.name,tag:true,current:false,sha:t.sha});
     for(const list of map.values())list.sort((a,b)=>Number(b.current)-Number(a.current)||Number(!!a.tag)-Number(!!b.tag)||Number(!a.local)-Number(!b.local));
@@ -682,6 +684,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   const branchItem=(b:BranchRef)=>{const cur=!b.remote&&b.name===s.branch;const text=b.remote?b.name.slice(remoteOf(b.name).length+1):b.name;return <div key={b.name} {...dnd(b.name)} onContextMenu={e=>branchMenu(e,b.name)} className={`side-branch ${cur?'current':''} ${highlight===b.name?'highlighted':''} ${dropOn===b.name?'drop':''} ${drag===b.name?'dragging':''}`} style={{'--lane':laneColor(b.sha)} as CSSProperties}>
     <button className="side-branch-main" title={`${b.name}\n${t('Clique: localizar no grafo · Duplo clique: checkout · Arraste sobre outra branch: merge')}`} onClick={()=>{if(layout.cols.has(b.sha)){setRadarOpen(false);setSmartOpen(false);select(b.sha,true);}}} onDoubleClick={()=>openSwitch(b.name)}>
       <span className="lane-dot"/><span className="side-branch-name">{text}</span>
+      {!b.remote&&worktreeOf(b.name)&&<FolderGit2 size={12} className="wt-mark" aria-label={worktreeTitle(worktreeOf(b.name)!)}/>}
       {dropOn===b.name&&drag&&<span className="drop-hint">{t('soltar {branch} aqui: merge, rebase, PR…',{branch:drag})}</span>}
       {cur&&s.merging&&conflicts.length>0&&<span className="conflict-badge">{t('CONFLITO')}</span>}
       {cur?s.upstream&&(s.ahead>0||s.behind>0)&&<span className="sync-mini">{s.behind>0&&<><ArrowDown size={10}/>{s.behind}</>}{s.ahead>0&&<><ArrowUp size={10}/>{s.ahead}</>}</span>
@@ -698,10 +701,11 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
     </span>
   </div>;};
 
-  const pill=(l:Label,row:number)=>{const lane=layout.cols.get(l.sha)??0;const ref=l.local||l.remote;return <span key={l.key} {...(ref?dnd(ref):{})} className={`ref-pill ${l.current?'current':''} ${l.tag?'tag':''} ${ref&&dropOn===ref?'drop':''}`} style={{'--lane':color(lane)} as CSSProperties} title={[l.local&&`Local: ${l.local}`,l.remote&&t('Remota: {name}',{name:l.remote}),l.tag&&`Tag: ${l.text}`,l.current&&t('(branch atual · HEAD)')].filter(Boolean).join('\n')}
-    onDoubleClick={e=>{e.stopPropagation();if(l.local||l.remote)openSwitch(l.local||l.remote!);}} onContextMenu={e=>l.tag?tagMenu(e,l.text,l.sha):branchMenu(e,l.local||l.remote!)} data-row={row}>
+  const pill=(l:Label,row:number)=>{const lane=layout.cols.get(l.sha)??0;const ref=l.local||l.remote;return <span key={l.key} {...(ref?dnd(ref):{})} className={`ref-pill ${l.current?'current':''} ${l.tag?'tag':''} ${l.worktree?'worktree':''} ${ref&&dropOn===ref?'drop':''}`} style={{'--lane':color(lane)} as CSSProperties} title={[l.local&&`Local: ${l.local}`,l.remote&&t('Remota: {name}',{name:l.remote}),l.tag&&`Tag: ${l.text}`,l.current&&t('(branch atual · HEAD)'),l.worktree&&worktreeTitle(l.worktree)].filter(Boolean).join('\n')}
+    onDoubleClick={e=>{e.stopPropagation();if(l.local||l.remote)openSwitch(l.local||l.remote!);else if(l.worktree&&!l.worktree.prunable)onOpen(l.worktree.path);}} onContextMenu={e=>l.tag?tagMenu(e,l.text,l.sha):ref?branchMenu(e,ref):l.worktree&&worktreeMenu(e,l.worktree)} data-row={row}>
     {l.current&&<Check size={11} strokeWidth={3} className="pill-check"/>}
     {l.tag?<Tag size={11}/>:null}
+    {l.worktree&&<FolderGit2 size={11} className="pill-wt"/>}
     <span className="pill-text">{l.text}</span>
     {l.local&&<Laptop size={11} className="pill-icon"/>}
     {l.remote&&<Cloud size={12} className="pill-icon"/>}
