@@ -31,6 +31,7 @@ export class GitRepository {
   let root;try{root=await realpath(path.resolve(input==='~'?homedir():input.startsWith('~/')?path.join(homedir(),input.slice(2)):input));}catch{throw new GitError('A pasta não existe ou não pode ser lida.');}
   const repo=new GitRepository(root);
   try{const top=(await repo.git(['rev-parse','--show-toplevel'])).trim();repo.root=await realpath(top);}catch{throw new GitError('Essa pasta não pertence a um repositório Git de trabalho.');}
+  repo.mainRoot=await repo.mainWorktree();
   return repo;
  }
  async git(args,{allow=[0],timeout=30000,audit=false,env={},literal=true,signal,result=false,maxBuffer=16*1024*1024}={}){
@@ -720,6 +721,22 @@ export class GitRepository {
   if(!remove)return reply(msg('{branch} criada. A worktree continua em {path}, agora nessa branch.'),vars,{branch});
   if(created)return stashed?reply(msg('{branch} criada e worktree apagada. As alterações não commitadas foram guardadas num stash.'),vars,{branch,stashed}):reply(msg('{branch} criada e worktree apagada.'),vars,{branch});
   return stashed?reply(msg('Worktree apagada: {branch} está livre para checkout aqui. As alterações não commitadas foram guardadas num stash.'),vars,{branch,stashed}):reply(msg('Worktree apagada: {branch} está livre para checkout aqui.'),vars,{branch});
+ });}
+ // Tira o registro de worktrees cuja pasta não existe mais: a do caminho dado, ou todas (git worktree prune).
+ // Só mexe nos metadados em .git/worktrees; a branch e os commits ficam, e a branch volta a poder ter checkout.
+ async pruneWorktrees({path:p}={}){return this.mutate(async()=>{
+  if(p!==undefined){
+   const w=await this.findWorktree(p);
+   if(!w.prunable)throw new GitError('A pasta da worktree ainda existe: use "Converter worktree em branch" para apagá-la.');
+   if(w.locked)throw new GitError('A worktree está trancada (git worktree lock). Destranque antes de apagar.',409);
+   await this.git(['worktree','remove','--',w.path],{audit:true});
+   return w.branch?reply(msg('Registro da worktree removido: {branch} está livre para checkout aqui.'),{branch:w.branch}):reply(msg('Registro da worktree removido.'));
+  }
+  const gone=(await this.worktrees()).filter(w=>w.prunable&&!w.locked);
+  if(!gone.length)throw new GitError('Nenhuma worktree sem pasta para limpar.');
+  await this.git(['worktree','prune','--verbose'],{audit:true});
+  const left=new Set((await this.worktrees()).map(w=>w.path));const n=gone.filter(w=>!left.has(w.path)).length;
+  return n===1?reply(msg('Registro da worktree removido.')):reply(msg('{n} registros de worktree removidos.'),{n});
  });}
  // ---- Tags e exclusão de branches (menu do botão direito) ----
  defaultRemote(s){const r=s.remote&&s.remote!=='.'?s.remote:s.remotes.includes('origin')?'origin':s.remotes[0];if(!r||r.startsWith('-'))throw new GitError('Este clone não tem remoto configurado.');return r;}

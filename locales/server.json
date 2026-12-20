@@ -269,5 +269,10 @@
   "Worktree apagada: {branch} está livre para checkout aqui. As alterações não commitadas foram guardadas num stash.": ["Worktree deleted: {branch} is free to check out here. The uncommitted changes were saved in a stash.", "Worktree eliminado: {branch} queda libre para hacer checkout aquí. Los cambios sin commit se guardaron en un stash."],
   "Worktree apagada: {branch} está livre para checkout aqui.": ["Worktree deleted: {branch} is free to check out here.", "Worktree eliminado: {branch} queda libre para hacer checkout aquí."],
   "A worktree está trancada (git worktree lock). Destranque antes de apagar.": ["The worktree is locked (git worktree lock). Unlock it before deleting.", "El worktree está bloqueado (git worktree lock). Desbloquéalo antes de eliminarlo."],
-  "A worktree já está na branch {branch}. Marque \"Apagar a worktree\" para liberar a branch.": ["The worktree is already on branch {branch}. Check \"Delete the worktree\" to free the branch.", "El worktree ya está en la rama {branch}. Marca \"Eliminar el worktree\" para liberar la rama."]
+  "A worktree já está na branch {branch}. Marque \"Apagar a worktree\" para liberar a branch.": ["The worktree is already on branch {branch}. Check \"Delete the worktree\" to free the branch.", "El worktree ya está en la rama {branch}. Marca \"Eliminar el worktree\" para liberar la rama."],
+  "A pasta da worktree ainda existe: use \"Converter worktree em branch\" para apagá-la.": ["The worktree folder still exists: use \"Convert worktree to branch\" to delete it.", "La carpeta del worktree todavía existe: usa \"Convertir worktree en rama\" para eliminarla."],
+  "Registro da worktree removido: {branch} está livre para checkout aqui.": ["Worktree record removed: {branch} is free to check out here.", "Registro del worktree eliminado: {branch} queda libre para hacer checkout aquí."],
+  "Nenhuma worktree sem pasta para limpar.": ["No worktrees without a folder to clean up.", "No hay worktrees sin carpeta para limpiar."],
+  "{n} registros de worktree removidos.": ["{n} worktree records removed.", "{n} registros de worktree eliminados."],
+  "Registro da worktree removido.": ["Worktree record removed.", "Registro del worktree eliminado."]
 }

@@ -462,5 +462,10 @@
   "Convertendo…": ["Converting…", "Convirtiendo…"],
   "Converter": ["Convert", "Convertir"],
   "A worktree está trancada (git worktree lock). Destranque antes de apagar.": ["The worktree is locked (git worktree lock). Unlock it before deleting.", "El worktree está bloqueado (git worktree lock). Desbloquéalo antes de eliminarlo."],
-  "A worktree já está na branch {branch}. Marque \"Apagar a worktree\" para liberar a branch.": ["The worktree is already on branch {branch}. Check \"Delete the worktree\" to free the branch.", "El worktree ya está en la rama {branch}. Marca \"Eliminar el worktree\" para liberar la rama."]
+  "A worktree já está na branch {branch}. Marque \"Apagar a worktree\" para liberar a branch.": ["The worktree is already on branch {branch}. Check \"Delete the worktree\" to free the branch.", "El worktree ya está en la rama {branch}. Marca \"Eliminar el worktree\" para liberar la rama."],
+  "Limpar registro da worktree": ["Clean up worktree record", "Limpiar registro del worktree"],
+  "A pasta não existe mais. Tira o registro e deixa {branch} livre para checkout aqui.": ["The folder no longer exists. Removes the record and frees {branch} to be checked out here.", "La carpeta ya no existe. Quita el registro y deja {branch} libre para hacer checkout aquí."],
+  "Remove o registro das worktrees cujas pastas foram apagadas (git worktree prune). As branches ficam.": ["Removes the records of worktrees whose folders were deleted (git worktree prune). The branches stay.", "Quita el registro de los worktrees cuyas carpetas se eliminaron (git worktree prune). Las ramas se mantienen."],
+  "Limpar {n} worktrees sem pasta": ["Clean up {n} worktrees without a folder", "Limpiar {n} worktrees sin carpeta"],
+  "Registro da worktree removido.": ["Worktree record removed.", "Registro del worktree eliminado."]
 }

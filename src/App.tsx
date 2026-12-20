@@ -303,6 +303,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   // Worktrees: as outras pastas de trabalho deste repositório. A desta aba não ganha marca (é o próprio HEAD).
   const worktrees=s?.worktrees||[];
   const otherWorktrees=worktrees.filter(w=>!w.current);
+  const goneWorktrees=otherWorktrees.filter(w=>w.prunable&&!w.locked);
   const worktreeOf=(branch?:string|null)=>branch?otherWorktrees.find(w=>w.branch===branch):undefined;
   const worktreeName=(w:Worktree)=>w.path.split(/[\\/]/).filter(Boolean).pop()||w.path;
   const worktreeTitle=(w:Worktree)=>[`Worktree${w.main?' '+t('(principal)'):''}: ${w.path}`,w.branch?t('na branch {branch}',{branch:w.branch}):w.head?t('HEAD destacado em {sha}',{sha:w.head.slice(0,7)}):null,w.prunable&&t('A pasta não existe mais.'),w.locked&&t('Trancada (git worktree lock).')].filter(Boolean).join('\n');
@@ -576,11 +577,14 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   async function runConvertWorktree(e:React.FormEvent){e.preventDefault();if(!wtConv)return;
     const r=await action('worktree-convert',{path:wtConv.path,name:wtConv.branch?undefined:wtBranch.trim(),remove:wtRemove},t('Worktree convertida em branch.'));
     if(r){setDialog(null);setWtConv(null);}}
+  async function pruneWorktrees(w?:Worktree){await action('worktree-prune',w?{path:w.path}:{},t('Registro da worktree removido.'));}
   function worktreeItems(w:Worktree):MenuItem[]{
     const why=w.main?t('A worktree principal é o próprio repositório.'):w.current?t('É a worktree aberta nesta aba.'):undefined;
     return [
       {label:t('Converter worktree em branch…'),icon:<GitBranch size={13}/>,disabled:!!busy||!!why||!w.head,title:why||(w.branch?t('{branch} fica livre para checkout aqui; a pasta da worktree pode ser apagada no fim.',{branch:w.branch}):t('Cria uma branch na ponta da worktree; a pasta pode ser apagada no fim.')),run:()=>openConvertWorktree(w)},
-      {label:t('Abrir worktree numa aba'),icon:<FolderOpen size={13}/>,disabled:w.prunable,title:w.prunable?t('A pasta não existe mais.'):w.path,run:()=>onOpen(w.path)},
+      w.prunable
+        ?{label:t('Limpar registro da worktree'),icon:<Trash2 size={13}/>,disabled:!!busy||w.locked,title:w.locked?t('Trancada (git worktree lock).'):w.branch?t('A pasta não existe mais. Tira o registro e deixa {branch} livre para checkout aqui.',{branch:w.branch}):t('A pasta não existe mais.'),run:()=>pruneWorktrees(w)}
+        :{label:t('Abrir worktree numa aba'),icon:<FolderOpen size={13}/>,title:w.path,run:()=>onOpen(w.path)},
     ];
   }
   function worktreeMenu(e:MenuTrigger,w:Worktree){
@@ -891,11 +895,11 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
         <button className={`radar-nav ${radarOpen?'on':''}`} aria-pressed={radarOpen} onClick={()=>radarOpen?setRadarOpen(false):openRadar()}><Radar size={16}/>{t('Conflict Radar')}</button>
         <label className="side-filter"><Search size={15}/><input placeholder={t('Filtrar branches')} value={sideFilter} onChange={e=>setSideFilter(e.target.value)}/>{sideFilter&&<button aria-label={t('Limpar filtro')} onClick={()=>setSideFilter('')}><X size={12}/></button>}</label>
         <div className="side-scroll">
-          {sideSection('local','Local',localBranches.length,localBranches.filter(b=>b.name.toLocaleLowerCase().includes(sf)).map(branchItem))}
-          {otherWorktrees.length>0&&sideSection('worktrees','Worktrees',otherWorktrees.length,otherWorktrees.filter(w=>`${w.path} ${w.branch||''}`.toLocaleLowerCase().includes(sf)).map(w=><div key={w.path} className={`side-stash side-worktree ${w.prunable?'gone':''}`} style={{'--lane':w.head?laneColor(w.head):OFF_GRAPH} as CSSProperties} onContextMenu={e=>worktreeMenu(e,w)}>
+          {otherWorktrees.length>0&&sideSection('worktrees','Worktrees',otherWorktrees.length,[...(goneWorktrees.length>1?[<button key="prune" className="side-prune" disabled={!!busy} onClick={()=>pruneWorktrees()} title={t('Remove o registro das worktrees cujas pastas foram apagadas (git worktree prune). As branches ficam.')}><Trash2 size={12}/>{t('Limpar {n} worktrees sem pasta',{n:goneWorktrees.length})}</button>]:[]),...otherWorktrees.filter(w=>`${w.path} ${w.branch||''}`.toLocaleLowerCase().includes(sf)).map(w=><div key={w.path} className={`side-stash side-worktree ${w.prunable?'gone':''}`} style={{'--lane':w.head?laneColor(w.head):OFF_GRAPH} as CSSProperties} onContextMenu={e=>worktreeMenu(e,w)}>
             <button className="side-stash-main" title={`${worktreeTitle(w)}\n${t('Clique: localizar no grafo · Duplo clique: abrir numa aba · Botão direito: converter em branch')}`} onClick={()=>{if(w.head&&layout.cols.has(w.head)){setRadarOpen(false);setSmartOpen(false);select(w.head,true);}}} onDoubleClick={()=>{if(!w.prunable)onOpen(w.path);}}><FolderGit2 size={13}/><span className="side-stash-text"><span className="side-stash-msg">{w.main?`${worktreeName(w)} · ${t('principal')}`:worktreeName(w)}</span><span className="side-stash-sub">{w.prunable?t('a pasta não existe mais'):w.branch?w.branch:w.head?t('HEAD destacado · {sha}',{sha:w.head.slice(0,7)}):'?'}</span></span></button>
-            <span className="side-actions">{!w.main&&<button title={t('Converter worktree em branch…')} disabled={!!busy||!w.head} onClick={()=>openConvertWorktree(w)}><GitBranch size={12}/></button>}{!w.prunable&&<button title={t('Abrir worktree numa aba')} onClick={()=>onOpen(w.path)}><FolderOpen size={12}/></button>}</span>
-          </div>))}
+            <span className="side-actions">{!w.main&&<button title={t('Converter worktree em branch…')} disabled={!!busy||!w.head} onClick={()=>openConvertWorktree(w)}><GitBranch size={12}/></button>}{w.prunable?<button title={t('Limpar registro da worktree')} disabled={!!busy||w.locked} onClick={()=>pruneWorktrees(w)}><Trash2 size={12}/></button>:<button title={t('Abrir worktree numa aba')} onClick={()=>onOpen(w.path)}><FolderOpen size={12}/></button>}</span>
+          </div>)])}
+          {sideSection('local','Local',localBranches.length,localBranches.filter(b=>b.name.toLocaleLowerCase().includes(sf)).map(branchItem))}
           {remotesGrouped.map(g=>sideSection('r:'+g.remote,g.remote,g.total,g.list.map(branchItem)))}
           {sideSection('tags','Tags',s.tags.length,s.tags.filter(tag=>tag.name.toLocaleLowerCase().includes(sf)).map(tag=><button key={tag.name} className="side-tag" style={{'--lane':laneColor(tag.sha)} as CSSProperties} title={`${tag.name}\n${t('Botão direito: push ou apagar')}`} onContextMenu={e=>tagMenu(e,tag.name,tag.sha)} onClick={()=>{if(layout.cols.has(tag.sha)){setRadarOpen(false);setSmartOpen(false);select(tag.sha,true);}}}><span className="lane-dot"/><span className="side-branch-name">{tag.name}</span></button>))}
           {sideSection('stashes','Stashes',s.stashes.length,s.stashes.length?s.stashes.filter(x=>x.message.toLocaleLowerCase().includes(sf)||(x.branch||'').toLocaleLowerCase().includes(sf)).map(x=><div key={x.sha} className={`side-stash ${stashSel===x.sha?'on':''}`} onContextMenu={e=>stashMenu(e,x)}>

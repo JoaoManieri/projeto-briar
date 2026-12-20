@@ -1199,3 +1199,5 @@ body:has(.app:not([hidden]) .actions-progress) .actions-toast{bottom:285px}
 .ai-advanced-toggle{display:flex;align-items:center;gap:6px;margin:10px 0 8px;font-size:12px;color:var(--muted)}
 .ai-advanced-toggle svg{transform:rotate(-90deg);transition:transform .15s}.ai-advanced-toggle.on svg{transform:none}
 .sc-num{min-width:0;width:110px}
+.side-prune{display:flex;align-items:center;gap:7px;margin:2px 0 4px;padding:6px 10px;border-radius:9px;font-size:12px;color:var(--muted);text-align:left}
+.side-prune:hover:not(:disabled){background:rgba(255,255,255,.07);color:var(--text)}
