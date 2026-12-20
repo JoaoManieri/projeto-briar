@@ -668,8 +668,19 @@ export class GitRepository {
    list.push(w);
   }
   const real=async p=>{try{return await realpath(p);}catch{return path.resolve(p);}};
-  for(const w of list)w.current=!w.prunable&&(await real(w.path))===this.root;
+  // Git anterior ao 2.31 não marca "prunable": confere a pasta no disco.
+  for(const w of list){if(!w.prunable&&!w.bare&&!(await lstat(w.path).then(()=>true,()=>false)))w.prunable=true;w.current=!w.prunable&&(await real(w.path))===this.root;}
   return list.filter(w=>!w.bare);
+ }
+ // Pasta do repositório principal quando esta é uma worktree ligada (o .git dela é um arquivo que aponta para
+ // <principal>/.git/worktrees/<nome>); null no próprio repositório principal.
+ async mainWorktree(){
+  try{
+   const [dir,common]=(await this.git(['rev-parse','--absolute-git-dir','--git-common-dir'])).trim().split('\n');
+   const real=async p=>{try{return await realpath(p);}catch{return path.resolve(p);}};
+   const c=await real(path.resolve(this.root,common));if(await real(dir)===c)return null;
+   return path.basename(c)==='.git'?path.dirname(c):c;
+  }catch{return null;}
  }
  async findWorktree(p){
   if(typeof p!=='string'||!p||p.includes('\0'))throw new GitError('Worktree não encontrada.');

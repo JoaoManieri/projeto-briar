@@ -104,7 +104,10 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
  // Pull request (GitHub) e merge request (GitLab): tokens e opções de teste de cada serviço.
  const prContext=()=>({token:kind=>kind==='gitlab'?gitlabToken():githubToken(),gitlabHost:gitlabHost(),options:kind=>kind==='gitlab'?{host:gitlabHost(),...gitlabOptions}:{...publishOptions}});
  const startError=lang=>initialError?`${initialError.path}: ${errorText(initialError.error,lang)}`:'';
- const workspace=lang=>({tabs:[...open.values()].map(r=>({root:r.root,name:path.basename(r.root),label:tabLabels[r.root]||''})),active,recent:recent.map(root=>({root,name:path.basename(root),label:tabLabels[root]||'',open:open.has(root)})),cloneDir:defaultCloneDir(),initialError:startError(lang)});
+ // Nome da aba: o da pasta; numa worktree ligada, "principal · worktree" (ex.: projeto-figueira · features).
+ const mains=new Map();
+ const tabName=root=>{const r=open.get(root);if(r)mains.set(root,r.mainRoot||null);const m=mains.get(root);return m?`${path.basename(m)} · ${path.basename(root)}`:path.basename(root);};
+ const workspace=lang=>({tabs:[...open.values()].map(r=>({root:r.root,name:tabName(r.root),label:tabLabels[r.root]||''})),active,recent:recent.map(root=>({root,name:tabName(root),label:tabLabels[root]||'',open:open.has(root)})),cloneDir:defaultCloneDir(),initialError:startError(lang)});
  async function githubToken(){
   if(github?.source==='gh')return ghCliToken();
   if(github?.source==='token'||github?.source==='oauth'){if(sessionToken)return sessionToken;if(github.token&&canStore()){try{return sessionToken=secrets.decrypt(github.token);}catch{return null;}}}
