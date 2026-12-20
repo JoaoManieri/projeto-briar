@@ -282,3 +282,20 @@ test('worktrees: aparecem no status e convertem em branch, com ou sem apagar a p
  // Já numa branch: apagar a worktree libera a branch para checkout no repositório principal.
  await repo.convertWorktree({path:wf.path});assert.ok(!(await repo.worktrees()).some(w=>w.path===wf.path));await repo.switchBranch('feat');assert.equal(await git(root,'branch','--show-current'),'feat');
  assert.ok(rf);});
+test('worktrees: aba de worktree sabe o principal, pasta apagada à mão é detectada e limpa',async()=>{const {root,parent,repo}=await fixture();const {rm}=await import('node:fs/promises');
+ const a=path.join(parent,'fora','wt-a'),b=path.join(parent,'fora','wt-b'),c=path.join(parent,'fora','wt-c');
+ for(const [p,br] of [[a,'a'],[b,'b'],[c,'c']])await git(root,'worktree','add','-b',br,p);
+ assert.equal(repo.mainRoot,null);const wa=await GitRepository.open(a);assert.equal(wa.mainRoot,await realpath(root));
+ // A worktree aberta numa aba também vê as outras e o principal.
+ const fromA=await wa.worktrees();assert.equal(fromA.length,4);assert.ok(fromA.find(w=>w.current).path.endsWith('wt-a'));assert.equal(fromA.find(w=>w.main).path,await realpath(root));
+ await rm(b,{recursive:true,force:true});await rm(c,{recursive:true,force:true});
+ const gone=(await repo.worktrees()).filter(w=>w.prunable);assert.equal(gone.length,2);
+ const alive=(await repo.worktrees()).find(w=>w.branch==='a');await assert.rejects(()=>repo.pruneWorktrees({path:alive.path}),/ainda existe/);
+ const r1=await repo.pruneWorktrees({path:gone.find(w=>w.branch==='b').path});assert.match(r1.message,/b está livre/);
+ const r2=await repo.pruneWorktrees();assert.match(r2.message,/Registro da worktree removido/);
+ assert.deepEqual((await repo.worktrees()).map(w=>w.branch),['main','a']);await assert.rejects(()=>repo.pruneWorktrees(),/Nenhuma worktree/);
+ await repo.switchBranch('c');assert.equal(await git(root,'branch','--show-current'),'c');});
+test('worktrees: nome da aba de uma worktree ligada é "principal · pasta"',async()=>{const {root,parent}=await fixture();const wt=path.join(parent,'feat-wt');await git(root,'worktree','add','-b','feat',wt);
+ const port=14331;const dir=await mkdtemp(path.join(os.tmpdir(),'briar-cfg-'));const app=await createApp({port,configPath:path.join(dir,'s.json'),repoPath:wt});await new Promise(r=>app.server.listen(port,'127.0.0.1',r));
+ try{const base=`http://127.0.0.1:${port}`;const ws=await (await fetch(base+'/api/workspace',{headers:{'X-Pindorama-Client':'local',Origin:base}})).json();assert.equal(ws.tabs[0].name,'work · feat-wt');}
+ finally{await new Promise(r=>app.server.close(r));app.close?.();}});
