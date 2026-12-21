@@ -299,3 +299,90 @@ test('worktrees: nome da aba de uma worktree ligada é "principal · pasta"',asy
  const port=14331;const dir=await mkdtemp(path.join(os.tmpdir(),'briar-cfg-'));const app=await createApp({port,configPath:path.join(dir,'s.json'),repoPath:wt});await new Promise(r=>app.server.listen(port,'127.0.0.1',r));
  try{const base=`http://127.0.0.1:${port}`;const ws=await (await fetch(base+'/api/workspace',{headers:{'X-Pindorama-Client':'local',Origin:base}})).json();assert.equal(ws.tabs[0].name,'work · feat-wt');}
  finally{await new Promise(r=>app.server.close(r));app.close?.();}});
+test('WIP automático: checkout guarda o WIP num stash ligado à branch e devolve ao voltar',async()=>{
+ const {root,repo}=await fixture();await git(root,'branch','feature');
+ await writeFile(path.join(root,'README.md'),'wip main\n');await writeFile(path.join(root,'novo.txt'),'novo\n');
+ await assert.rejects(()=>repo.switchBranch('feature'),/alterações locais/); // sem a opção, continua recusando
+ let r=await repo.switchBranch('feature',{autoStash:true});
+ assert.equal(await git(root,'branch','--show-current'),'feature');assert.equal(r.stashed.branch,'main');assert.equal(r.restored,null);
+ let s=await repo.status();assert.equal(s.files.length,0);assert.equal(s.stashes.length,1);assert.equal(s.stashes[0].auto,true);assert.equal(s.stashes[0].branch,'main');
+ // WIP em feature também fica guardado nela; voltando para main, o de main volta (com o arquivo novo)
+ await writeFile(path.join(root,'README.md'),'wip feature\n');
+ r=await repo.switchBranch('main',{autoStash:true});
+ assert.equal(r.stashed.branch,'feature');assert.equal(r.restored.kept,false);
+ assert.equal(await readFile(path.join(root,'README.md'),'utf8'),'wip main\n');assert.equal(await readFile(path.join(root,'novo.txt'),'utf8'),'novo\n');
+ s=await repo.status();assert.deepEqual(s.stashes.map(x=>[x.branch,x.auto]),[['feature',true]]);
+ // stash feito à mão não volta sozinho
+ await repo.stashPush({message:'manual'});await repo.switchBranch('feature',{autoStash:true});
+ assert.equal(await readFile(path.join(root,'README.md'),'utf8'),'wip feature\n');
+ s=await repo.status();assert.deepEqual(s.stashes.map(x=>x.message),['manual']);
+});
+test('WIP automático no merge: stash, merge e o WIP volta; com conflito, volta ao concluir',async()=>{
+ const {root,repo}=await fixture();
+ await git(root,'switch','-q','-c','feature');await writeFile(path.join(root,'f.txt'),'f\n');await git(root,'add','.');await git(root,'commit','-qm','f');await git(root,'switch','-q','main');
+ await writeFile(path.join(root,'README.md'),'wip\n');
+ await assert.rejects(()=>repo.merge({branch:'feature'}),/alterações locais/);
+ let r=await repo.merge({branch:'feature',autoStash:true});
+ assert.deepEqual(r.conflicts,[]);assert.equal(r.restored.kept,false);assert.equal(r.stashed,null);
+ assert.equal(await git(root,'rev-parse','HEAD^2'),await git(root,'rev-parse','feature'));
+ assert.equal(await readFile(path.join(root,'README.md'),'utf8'),'wip\n');assert.equal((await repo.status()).stashes.length,0);
+ // merge com conflito: o WIP espera guardado e volta quando o merge é concluído
+ await git(root,'checkout','--','README.md');
+ await git(root,'switch','-q','feature');await writeFile(path.join(root,'f.txt'),'lado feature\n');await git(root,'commit','-qam','f2');
+ await git(root,'switch','-q','main');await writeFile(path.join(root,'f.txt'),'lado main\n');await git(root,'commit','-qam','m2');
+ await writeFile(path.join(root,'outro.txt'),'novo\n');await writeFile(path.join(root,'README.md'),'wip 2\n');
+ r=await repo.merge({branch:'feature',autoStash:true});
+ assert.deepEqual(r.conflicts,['f.txt']);assert.ok(r.waiting);
+ let s=await repo.status();assert.equal(s.stashes.length,1);
+ await writeFile(path.join(root,'f.txt'),'junto\n');await git(root,'add','f.txt');s=await repo.status();
+ await repo.commit({message:'merge',expectedHead:s.head,expectedIndex:s.indexFingerprint});
+ assert.equal(await readFile(path.join(root,'README.md'),'utf8'),'wip 2\n');assert.equal(await readFile(path.join(root,'outro.txt'),'utf8'),'novo\n');
+ assert.equal((await repo.status()).stashes.length,0);
+ // abortar o merge também devolve o WIP
+ await git(root,'reset','-q','--hard','HEAD^');await writeFile(path.join(root,'README.md'),'wip 3\n');
+ r=await repo.merge({branch:'feature',autoStash:true});assert.deepEqual(r.conflicts,['f.txt']);
+ await repo.abortMerge();assert.equal(await readFile(path.join(root,'README.md'),'utf8'),'wip 3\n');assert.equal((await repo.status()).stashes.length,0);
+});
+test('WIP automático no merge em outra branch: o WIP fica guardado na branch de origem',async()=>{
+ const {root,repo}=await fixture();
+ await git(root,'switch','-q','-c','feature');await writeFile(path.join(root,'f.txt'),'f\n');await git(root,'add','.');await git(root,'commit','-qm','f');
+ await writeFile(path.join(root,'README.md'),'wip feature\n');
+ const r=await repo.merge({branch:'feature',into:'main',autoStash:true});
+ assert.equal(await git(root,'branch','--show-current'),'main');assert.equal(r.stashed.branch,'feature');
+ assert.equal((await repo.status()).files.length,0);
+ await repo.switchBranch('feature',{autoStash:true});assert.equal(await readFile(path.join(root,'README.md'),'utf8'),'wip feature\n');
+});
+test('WIP automático em cherry-pick, revert, rebase, pull e checkout de commit',async()=>{
+ const {root,repo}=await fixture();
+ await git(root,'switch','-q','-c','feature');await writeFile(path.join(root,'f.txt'),'f\n');await git(root,'add','.');await git(root,'commit','-qm','f');
+ const pick=await git(root,'rev-parse','HEAD');await git(root,'switch','-q','main');
+ const wip=async v=>{await writeFile(path.join(root,'README.md'),v);};const readme=()=>readFile(path.join(root,'README.md'),'utf8');
+ await wip('wip 1\n');
+ await assert.rejects(()=>repo.cherryPick({sha:pick}),/alterações locais/);
+ let r=await repo.cherryPick({sha:pick,autoStash:true});assert.equal(r.restored.kept,false);assert.equal(await readme(),'wip 1\n');assert.equal((await repo.status()).stashes.length,0);
+ // desfazer (reset hard) com o WIP no lugar também guarda e devolve o WIP
+ const from=r.undo.from;await repo.undoMove({...r.undo,autoStash:true});assert.equal(await readme(),'wip 1\n');assert.equal(await git(root,'rev-parse','HEAD'),from);
+ await repo.cherryPick({sha:pick,autoStash:true});
+ r=await repo.revert({sha:await git(root,'rev-parse','HEAD'),autoStash:true});assert.equal(r.restored.kept,false);assert.equal(await readme(),'wip 1\n');
+ // rebase com conflito: o WIP espera e volta ao abortar; sem conflito volta logo
+ await git(root,'stash','-q');await git(root,'switch','-q','feature');await writeFile(path.join(root,'g.txt'),'feature\n');await git(root,'add','.');await git(root,'commit','-qm','g');
+ await git(root,'switch','-q','main');await writeFile(path.join(root,'g.txt'),'main\n');await git(root,'add','.');await git(root,'commit','-qm','g main');await git(root,'stash','pop','-q');
+ r=await repo.rebase({onto:'feature',autoStash:true});assert.ok(r.conflicts.length);assert.ok(r.waiting);
+ let s=await repo.status();assert.equal(s.waitingStash,r.waiting.sha);
+ await repo.abortMerge();assert.equal(await readme(),'wip 1\n');s=await repo.status();assert.equal(s.stashes.length,0);assert.equal(s.waitingStash,null);
+ await git(root,'reset','-q','--keep','HEAD^');
+ r=await repo.rebase({onto:'feature',autoStash:true});assert.deepEqual(r.conflicts,[]);assert.equal(await readme(),'wip 1\n');
+ // checkout de commit: o WIP fica guardado na branch e volta ao fazer checkout dela
+ r=await repo.checkoutCommit({sha:pick,autoStash:true});assert.equal(r.stashed.branch,'main');assert.equal((await repo.status()).files.length,0);
+ await repo.switchBranch('main',{autoStash:true});assert.equal(await readme(),'wip 1\n');
+});
+test('WIP automático no pull',async()=>{
+ const {root,parent,repo}=await fixture();const origin=path.join(parent,'remote.git');await mkdir(origin);await git(origin,'init','--bare','-b','main');
+ await git(root,'remote','add','origin',origin);await git(root,'push','-qu','origin','main');
+ const other=path.join(parent,'other');await exec('git',['clone','-q',origin,other]);await git(other,'config','user.name','O');await git(other,'config','user.email','o@example.invalid');
+ await writeFile(path.join(other,'r.txt'),'remoto\n');await git(other,'add','.');await git(other,'commit','-qm','r');await git(other,'push','-q');
+ await writeFile(path.join(root,'README.md'),'wip\n');
+ await assert.rejects(()=>repo.pull({}),/alterações/);
+ const r=await repo.pull({autoStash:true});assert.equal(r.restored.kept,false);
+ assert.equal(await readFile(path.join(root,'r.txt'),'utf8'),'remoto\n');assert.equal(await readFile(path.join(root,'README.md'),'utf8'),'wip\n');
+});

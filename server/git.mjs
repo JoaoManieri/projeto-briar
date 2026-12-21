@@ -1,12 +1,14 @@
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {realpath,stat,readFile,lstat,readlink,writeFile} from 'node:fs/promises';
+import {realpath,stat,readFile,lstat,readlink,writeFile,rm} from 'node:fs/promises';
 import path from 'node:path';
 import {homedir} from 'node:os';
 import {createHash} from 'node:crypto';
 import {fill,msg,tr} from './i18n.mjs';
 import {simulateMerge} from './merge-tree.mjs';
 const exec=promisify(execFile);
+// Mensagem dos stashes que o GitBriar faz sozinho ao trocar de branch ou fazer merge com WIP (não traduzir: é o marcador).
+export const AUTO_STASH='GitBriar: WIP de ';
 // message é o texto em português (a chave da tradução). Com vars, é um modelo com {nome}: o erro guarda
 // modelo e valores para o servidor traduzir antes de preencher (server/i18n.mjs).
 export class GitError extends Error {constructor(message,status=400,vars){super(vars?fill(message,vars):message);this.status=status;if(vars){this.template=message;this.vars=vars;}}}
@@ -68,10 +70,10 @@ export class GitRepository {
   if(head){try{upstream=(await this.git(['rev-parse','--abbrev-ref','--symbolic-full-name','@{upstream}'])).trim();const values=(await this.git(['rev-list','--left-right','--count',`HEAD...${upstream}`])).trim().split(/\s+/);ahead=Number(values[0]);behind=Number(values[1]);remote=(await this.git(['config','--get',`branch.${branch.trim()}.remote`],{allow:[0,1]})).trim()||null;}catch{upstream=null;}}
   const stats=await this.lineStats(files);for(const f of files){const n=stats.get(f.path);if(n)Object.assign(f,n);}
   const fetchDate=await this.fetchDate();
-  const [merging,stashes]=await Promise.all([this.mergeState(),this.stashes(lang)]);
+  const [merging,stashes,pending]=await Promise.all([this.mergeState(),this.stashes(lang),this.readPending()]);
   const lastTag=(await this.git(['for-each-ref','--sort=-creatordate','--count=1','--format=%(refname:strip=2)','refs/tags/'])).trim()||null;
   // No meio de um rebase o HEAD fica destacado; a branch que está sendo reescrita continua sendo "a atual".
-  return {root:this.root,lastTag,branch:branch.trim()||(merging?.kind==='rebase'?merging.branch:null)||null,head,files,merging,branches:refs.branches,tags:refs.tags,upstream,ahead,behind,remote,remotes:remotes.trim().split('\n').filter(Boolean),lastFetch:fetchDate,autoFetchError:tr(this.auto.error,lang),stashes,worktrees,indexFingerprint,conflicted:files.some(f=>f.conflicted),audit:this.audit};
+  return {root:this.root,lastTag,branch:branch.trim()||(merging?.kind==='rebase'?merging.branch:null)||null,head,files,merging,branches:refs.branches,tags:refs.tags,upstream,ahead,behind,remote,remotes:remotes.trim().split('\n').filter(Boolean),lastFetch:fetchDate,autoFetchError:tr(this.auto.error,lang),stashes,waitingStash:merging&&pending&&stashes.some(x=>x.sha===pending.sha)?pending.sha:null,worktrees,indexFingerprint,conflicted:files.some(f=>f.conflicted),audit:this.audit};
  }
  // lang: idioma dos textos que o Briar põe no lugar de autor ou mensagem vazios.
  async history(lang){
@@ -108,7 +110,8 @@ export class GitRepository {
  async stashes(lang){
   const raw=await this.git(['stash','list','--format=%H%x00%P%x00%aI%x00%gs%x00'],{allow:[0,128]});const parts=raw.split('\0');const list=[];
   for(let i=0;i+3<parts.length;i+=4){const sha=parts[i].trim();if(!sha)continue;const parents=parts[i+1].trim().split(' ').filter(Boolean);const subject=parts[i+3];const m=/^(?:WIP on|On) ([^:]*): (.*)$/s.exec(subject);
-   list.push({sha,index:list.length,base:parents[0]||null,untracked:parents.length>2,date:parts[i+2],branch:m?m[1]:null,message:(m?m[2]:subject).trim()||tr(msg('(sem mensagem)'),lang)});}
+   const text=(m?m[2]:subject).trim();
+   list.push({sha,index:list.length,base:parents[0]||null,untracked:parents.length>2,date:parts[i+2],branch:m?m[1]:null,auto:text.startsWith(AUTO_STASH),message:text||tr(msg('(sem mensagem)'),lang)});}
   return list;
  }
  async stashRef(sha){if(typeof sha!=='string'||!/^[a-f0-9]{40,64}$/.test(sha))throw new GitError('Stash inválido.');const st=(await this.stashes()).find(x=>x.sha===sha);if(!st)throw new GitError('Esse stash não existe mais. Atualize a tela.',409);return {...st,ref:`stash@{${st.index}}`};}
@@ -127,7 +130,8 @@ export class GitRepository {
  });}
  // Aplica o stash (com o que estava em Staged de volta em Staged, quando dá). Com pop, apaga o stash
  // só se tudo voltou sem conflito; havendo conflito ele fica guardado, como no git stash pop.
- async stashApply({sha,pop=false}={}){return this.mutate(async()=>{
+ async stashApply(input){return this.mutate(()=>this.stashApplyUnlocked(input));}
+ async stashApplyUnlocked({sha,pop=false}={}){
   if(await this.mergeState())throw new GitError('Conclua ou aborte o merge em andamento antes de aplicar um stash.',409);
   if((await this.files()).some(f=>f.conflicted))throw new GitError('Resolva os conflitos atuais antes de aplicar outro stash.',409);
   let st=await this.stashRef(sha);let output;
@@ -141,7 +145,59 @@ export class GitRepository {
   }
   if(pop){st=await this.stashRef(sha);await this.git(['stash','drop',st.ref],{audit:true});}
   return {conflicts:[],message:pop?msg('Stash aplicado e removido.'):msg('Stash aplicado. Ele continua guardado.'),output};
- });}
+ }
+ // ---- WIP automático ----
+ // Trocar de branch ou fazer merge com alterações no WIP: o GitBriar guarda tudo (com os arquivos novos)
+ // num stash marcado "GitBriar: WIP de <branch>", que fica ligado à branch onde foi feito. Ao voltar
+ // para ela, o stash volta para o WIP sozinho; no merge, volta assim que o merge termina.
+ async autoStash(s){
+  if(!s.files.some(f=>!f.untracked))return null;
+  if(s.files.some(f=>f.conflicted))throw new GitError('Resolva os conflitos antes de fazer stash.',409);
+  if(!s.head)throw new GitError('Ainda não há commits neste repositório: faça o primeiro commit antes de usar stash.');
+  const before=await this.stashTop();
+  await this.git(['stash','push','--include-untracked','-m',AUTO_STASH+(s.branch||'HEAD')],{audit:true,literal:false});
+  const sha=await this.stashTop();
+  if(!sha||sha===before)throw new GitError('O Git não encontrou alterações para guardar.',409);
+  return {sha,branch:s.branch||null};
+ }
+ // Devolve um stash automático ao WIP (pop). Não falha a operação que veio antes: se não der, o stash
+ // continua guardado e a resposta diz por quê; com conflito, os arquivos ficam marcados para resolver.
+ async restoreAutoStash(sha){
+  try{const r=await this.stashApplyUnlocked({sha,pop:true});return {sha,conflicts:r.conflicts||[],kept:!!r.conflicts?.length};}
+  catch(e){return {sha,conflicts:[],kept:true,error:e.message};}
+ }
+ // Stash automático mais recente de uma branch (o que volta ao fazer checkout dela).
+ async autoStashOf(branch){if(!branch)return null;return (await this.stashes()).find(x=>x.auto&&x.branch===branch)||null;}
+ // Merge que parou em conflito com um stash automático esperando: o hash fica num arquivo da pasta do Git
+ // e o stash volta quando o merge é concluído (commit) ou abortado.
+ async pendingFile(){return path.join(await this.gitDir(),'GITBRIAR_AUTOSTASH');}
+ // Guarda também a branch: um arquivo esquecido (operação abortada no terminal) não devolve o WIP na branch errada.
+ async setPending(stashed){await writeFile(await this.pendingFile(),`${stashed.sha}\n${stashed.branch||''}\n`);}
+ async readPending(){try{const [sha,branch='']=(await readFile(await this.pendingFile(),'utf8')).split('\n');return /^[a-f0-9]{40,64}$/.test(sha)?{sha,branch:branch||null}:null;}catch{return null;}}
+ async takePending(){
+  const p=await this.readPending();await rm(await this.pendingFile(),{force:true});
+  if(!p||!(await this.stashes()).some(x=>x.sha===p.sha))return null;
+  const now=(await this.git(['branch','--show-current'])).trim()||null;
+  return p.branch===now?p.sha:null;
+ }
+ // Depois de concluir, pular ou abortar uma operação parada: se ela acabou de vez, o WIP que esperava volta.
+ async afterOperation(out){
+  if(await this.mergeState())return out;
+  const sha=await this.takePending();
+  return sha?this.withRestored(out,await this.restoreAutoStash(sha)):out;
+ }
+ withRestored(out,restored){const base=out&&typeof out==='object'?out:{output:out};return Object.assign(base,{restored,conflicts:restored.conflicts.length?restored.conflicts:base.conflicts||[]});}
+ // Roda fn (cherry-pick, revert, rebase, pull…) com o WIP guardado num stash automático e devolve o WIP no
+ // fim. Se fn parar no meio (conflito), o stash espera e volta quando a operação for concluída ou abortada.
+ async aroundWip(s,fn){
+  const stashed=await this.autoStash(s);
+  if(!stashed)return fn();
+  let out;
+  try{out=await fn();}
+  catch(e){if(await this.mergeState())await this.setPending(stashed);else await this.restoreAutoStash(stashed.sha);throw e;}
+  if(await this.mergeState()){await this.setPending(stashed);return Object.assign(out&&typeof out==='object'?out:{output:out},{waiting:stashed});}
+  return this.withRestored(out,await this.restoreAutoStash(stashed.sha));
+ }
  async stashDrop({sha}={}){return this.mutate(async()=>{const st=await this.stashRef(sha);await this.git(['stash','drop',st.ref],{audit:true});return {message:msg('Stash apagado.')};});}
  // Desfaz o "apagar stash": o commit do stash continua no repositório por um tempo e volta à lista.
  async stashRestore({sha,message}={}){return this.mutate(async()=>{
@@ -190,9 +246,10 @@ export class GitRepository {
   if(typeof message!=='string'||!message.trim()||message.length>10000||message.includes('\0'))throw new GitError('Escreva uma mensagem de commit (até 10.000 caracteres).');
   const s=await this.status();if(s.head!==expectedHead||s.indexFingerprint!==expectedIndex)throw new GitError('O HEAD ou os arquivos preparados mudaram. Revise o commit novamente.',409);
   if(!s.branch)throw new GitError('Crie ou selecione uma branch antes de commitar em HEAD destacado.');if(s.conflicted)throw new GitError('Existem conflitos não resolvidos.');if(!s.merging&&!s.files.some(f=>f.staged))throw new GitError('Prepare pelo menos um arquivo antes de commitar.');
-  if(s.merging?.kind==='rebase')return this.continueRebase(message.trim(),s);
+  if(s.merging?.kind==='rebase')return this.afterOperation(await this.continueRebase(message.trim(),s));
   // Num cherry-pick ou revert parado, o git commit conclui a operação (e o cherry-pick mantém o autor original).
-  return this.git(['commit','-m',message.trim()],{audit:true,timeout:60000});
+  const output=await this.git(['commit','-m',message.trim()],{audit:true,timeout:60000});
+  return s.merging?this.afterOperation(output):output;
  });}
  // Rebase parado: com a mensagem mudada, o commit é feito aqui com o autor e a data originais; depois o
  // rebase segue para o próximo commit (e pode parar de novo em outro conflito).
@@ -208,7 +265,25 @@ export class GitRepository {
   catch(e){const conflicts=await this.stoppedWith(e);return reply(conflicts.length===1?msg('O rebase parou com conflito em {n} arquivo.'):msg('O rebase parou com conflito em {n} arquivos.'),{n:conflicts.length},{conflicts});}
   return reply(msg('Rebase de {branch} concluído.'),{branch:branch||'HEAD'},{conflicts:[]});
  }
- async switchBranch(name){return this.mutate(()=>this.switchUnlocked(name));}
+ // autoStash: com alterações no WIP, em vez de recusar, guarda num stash ligado à branch atual, troca e
+ // devolve ao WIP o stash automático da branch de destino, se houver (ver autoStash).
+ async switchBranch(name,{autoStash=false}={}){return this.mutate(async()=>{
+  if(!autoStash)return this.switchUnlocked(name);
+  const s=await this.status();
+  if(!s.branches.some(b=>b.name===name))throw new GitError('Branch não encontrada.');
+  if(s.merging)throw new GitError('Conclua ou aborte o merge em andamento antes de trocar de branch.',409);
+  if(!s.branches.some(b=>b.remote&&b.name===name)&&name===s.branch)return reply(msg('Você já está em {name}.'),{name},{branch:name});
+  const stashed=await this.autoStash(s);
+  let out;
+  try{out=await this.switchUnlocked(name);}
+  catch(e){if(stashed)await this.restoreAutoStash(stashed.sha);throw e;}
+  const now=(await this.git(['branch','--show-current'])).trim();
+  const back=stashed&&!stashed.branch?stashed:now&&!(await this.files()).some(f=>!f.untracked)?await this.autoStashOf(now):null;
+  const restored=back?await this.restoreAutoStash(back.sha):null;
+  // Trocou para a mesma branch (remota cuja local já é a atual): o stash recém-feito volta, não fica guardado.
+  const kept=stashed&&!(restored&&restored.sha===stashed.sha&&!restored.kept)?stashed:null;
+  return Object.assign(out,{stashed:kept,restored,conflicts:restored?.conflicts||[]});
+ });}
  // Checkout "inteligente": branch remota com local de mesmo nome troca para a local
  // (e adianta até o remoto quando dá), em vez de recusar.
  async switchUnlocked(name){
@@ -306,18 +381,19 @@ export class GitRepository {
   });
   this.auto.running=run;try{return await run;}finally{this.auto.running=null;}
  }
- async pull({mode='ff'}={}){return this.mutate(async()=>{
+ async pull({mode='ff',autoStash=false}={}){return this.mutate(async()=>{
   const s=await this.status();
   if(s.merging)throw new GitError('Conclua ou aborte o merge em andamento antes do pull.',409);
-  if(s.files.some(f=>!f.untracked))throw new GitError('Faça commit das alterações antes de atualizar a branch.',409);
+  if(!autoStash&&s.files.some(f=>!f.untracked))throw new GitError('Faça commit das alterações antes de atualizar a branch.',409);
   if(!s.upstream||!s.remote||s.remote==='.')throw new GitError('A branch precisa acompanhar um remoto. Faça push primeiro para criar o upstream.');
+  return this.aroundWip(s,async()=>{
   if(mode==='merge'){
    try{const out=await this.git(['pull','--no-rebase','--no-edit'],{audit:true,timeout:120000});this.lastFetch=new Date().toISOString();return {output:out,conflicts:[]};}
    catch(e){this.lastFetch=new Date().toISOString();const conflicts=(await this.files()).filter(f=>f.conflicted).map(f=>f.path);if(conflicts.length)return {output:e.message,conflicts};throw e;}
   }
   try{const result=await this.git(['pull','--ff-only'],{audit:true,timeout:120000});this.lastFetch=new Date().toISOString();return {output:result,conflicts:[]};}
   catch(e){if(/fast-forward|diverg/i.test(e.message))throw new GitError('As branches divergiram: há commits locais e remotos. Use "Pull com merge" para integrar.',409);throw e;}
- });}
+ });});}
  // Pasta do Git desta árvore de trabalho (MERGE_HEAD, CHERRY_PICK_HEAD e rebase-merge ficam nela).
  async gitDir(){return this._gitDir??=(await this.git(['rev-parse','--absolute-git-dir'])).trim();}
  // Operação parada no meio (quase sempre por conflito): merge, cherry-pick, revert ou rebase.
@@ -420,17 +496,38 @@ export class GitRepository {
  }
  // mode 'merge' (padrão): sempre um merge de verdade, com commit de merge (--no-ff), mesmo quando daria para só avançar.
  // mode 'ff': só fast-forward; se as branches divergiram, recusa em vez de cair num merge.
- async merge({branch,into,mode='merge'}={}){return this.mutate(async()=>{
+ // autoStash: com WIP, guarda num stash antes. Merge na branch atual: o stash volta ao WIP logo depois
+ // (ou quando o merge com conflito for concluído). Merge em outra branch: o stash fica ligado à de origem.
+ async merge({branch,into,mode='merge',autoStash=false}={}){return this.mutate(async()=>{
   let {s,target,ref}=await this.resolveRef(branch);
   if(s.merging)throw new GitError('Já existe um merge em andamento. Conclua ou aborte primeiro.',409);
   const dest=await this.mergeDestination(s,into);
   if(!dest.name)throw new GitError('Selecione uma branch (não HEAD destacado) antes do merge.');
   if(!target.remote&&target.name===dest.name)throw new GitError('Não é possível fazer merge de uma branch nela mesma.');
   if(mode==='ff')return this.fastForwardMerge(s,dest,target,ref);
-  if(s.files.some(f=>!f.untracked))throw new GitError('Faça commit das alterações locais antes do merge.',409);
-  if(dest.needsCheckout||dest.remote){await this.switchUnlocked(into);({s,target,ref}=await this.resolveRef(branch));}
-  try{const output=await this.git(['merge','--no-ff','--no-edit',ref],{audit:true,timeout:60000});return {output,conflicts:[],into:dest.name};}
-  catch(e){const conflicts=(await this.files()).filter(f=>f.conflicted).map(f=>f.path);if(conflicts.length)return {output:e.message,conflicts,into:dest.name};throw e;}
+  const dirty=s.files.some(f=>!f.untracked);
+  if(dirty&&!autoStash)throw new GitError('Faça commit das alterações locais antes do merge.',409);
+  const stashed=dirty?await this.autoStash(s):null;
+  const away=dest.needsCheckout||dest.remote;
+  if(away){
+   try{await this.switchUnlocked(into);}catch(e){if(stashed)await this.restoreAutoStash(stashed.sha);throw e;}
+   ({s,target,ref}=await this.resolveRef(branch));
+  }
+  // Volta ao WIP depois do merge o stash da branch do merge: o recém-feito, se o merge é nela, ou o que
+  // ela já tinha guardado, se o merge fez checkout dela. O stash de outra branch espera o checkout dela.
+  const own=stashed&&stashed.branch===dest.name;
+  const here=own?stashed:away&&autoStash?await this.autoStashOf(dest.name):null;
+  const extra={stashed:own?null:stashed};
+  let output;
+  try{output=await this.git(['merge','--no-ff','--no-edit',ref],{audit:true,timeout:60000});}
+  catch(e){
+   const conflicts=(await this.files()).filter(f=>f.conflicted).map(f=>f.path);
+   if(conflicts.length){if(here)await this.setPending({sha:here.sha,branch:dest.name});return {output:e.message,conflicts,into:dest.name,...extra,waiting:here};}
+   if(here)await this.restoreAutoStash(here.sha);
+   throw e;
+  }
+  const restored=here?await this.restoreAutoStash(here.sha):null;
+  return {output,conflicts:restored?.conflicts||[],into:dest.name,...extra,restored};
  });}
  async fastForwardMerge(s,dest,target,ref){
   const ff=await this.ffInPlace(s,dest,target.sha);
@@ -459,15 +556,15 @@ export class GitRepository {
   const op=await this.mergeState();
   if(!op)throw new GitError('Não há merge em andamento.');
   await this.git([op.kind,'--abort'],{audit:true,timeout:60000});
-  return {message:{merge:msg('Merge abortado. Branch restaurada.'),'cherry-pick':msg('Cherry-pick abortado. Branch restaurada.'),revert:msg('Revert abortado. Branch restaurada.'),rebase:msg('Rebase abortado. Branch restaurada.')}[op.kind]};
+  return this.afterOperation({message:{merge:msg('Merge abortado. Branch restaurada.'),'cherry-pick':msg('Cherry-pick abortado. Branch restaurada.'),revert:msg('Revert abortado. Branch restaurada.'),rebase:msg('Rebase abortado. Branch restaurada.')}[op.kind]});
  });}
  // Pula o commit que parou (cherry-pick, revert ou rebase): ele fica de fora e a operação segue.
  async skipOperation(){return this.mutate(async()=>{
   const op=await this.mergeState();
   if(!op||op.kind==='merge')throw new GitError('Não há cherry-pick, revert ou rebase parado para pular.');
-  if(op.kind==='rebase')return this.rebaseStep(['rebase','--skip'],op.branch);
+  if(op.kind==='rebase')return this.afterOperation(await this.rebaseStep(['rebase','--skip'],op.branch));
   await this.git([op.kind,'--skip'],{audit:true,timeout:60000,env:{GIT_EDITOR:'true'}});
-  return {message:op.kind==='revert'?msg('Revert pulado: nada mudou.'):msg('Cherry-pick pulado: nada mudou.'),conflicts:[]};
+  return this.afterOperation({message:op.kind==='revert'?msg('Revert pulado: nada mudou.'):msg('Cherry-pick pulado: nada mudou.'),conflicts:[]});
  });}
  // ---- Ferramentas avançadas (menu do botão direito em branch e commit) ----
  async commitInfo(sha){
@@ -477,18 +574,20 @@ export class GitRepository {
   const [parents,subject]=raw.split('\0');
   return {sha,short:sha.slice(0,7),parents:parents.split(' ').filter(Boolean),subject};
  }
- // Cherry-pick, revert e rebase pedem uma branch e o WIP limpo (arquivos novos não contam).
- async readyFor(){
+ // Cherry-pick, revert e rebase pedem uma branch e o WIP limpo (arquivos novos não contam), a não ser
+ // com autoStash: aí o WIP vai para um stash automático e volta no fim (aroundWip).
+ async readyFor(clean=true){
   const s=await this.status();
   if(s.merging)throw new GitError('Conclua ou aborte o {kind} em andamento primeiro.',409,{kind:s.merging.kind});
   if(!s.branch)throw new GitError('Faça checkout de uma branch antes: o HEAD está destacado.');
-  if(s.files.some(f=>!f.untracked))throw new GitError('Faça commit ou stash das alterações locais antes.',409);
+  if(clean&&s.files.some(f=>!f.untracked))throw new GitError('Faça commit ou stash das alterações locais antes.',409);
   return s;
  }
  // Copia um commit (de outra branch) para a atual. Em commit de merge, usa o primeiro pai como base (-m 1).
- async cherryPick({sha}={}){return this.mutate(async()=>{
-  const c=await this.commitInfo(sha);const s=await this.readyFor();
+ async cherryPick({sha,autoStash=false}={}){return this.mutate(async()=>{
+  const c=await this.commitInfo(sha);const s=await this.readyFor(!autoStash);
   if(await this.isAncestor(c.sha,'HEAD'))throw new GitError('{sha} já está em {branch}.',409,{sha:c.short,branch:s.branch});
+  return this.aroundWip(s,async()=>{
   try{await this.git(['cherry-pick',...(c.parents.length>1?['-m','1']:[]),c.sha],{audit:true,timeout:60000});}
   catch(e){
    if(!(await this.files()).some(f=>f.conflicted)&&(await this.mergeState())?.kind==='cherry-pick'){
@@ -499,11 +598,12 @@ export class GitRepository {
    return reply(conflicts.length===1?msg('O cherry-pick de {sha} parou com conflito em {n} arquivo.'):msg('O cherry-pick de {sha} parou com conflito em {n} arquivos.'),{sha:c.short,n:conflicts.length},{conflicts});
   }
   return reply(msg('{sha} copiado para {branch} (cherry-pick).'),{sha:c.short,branch:s.branch},{conflicts:[],undo:{branch:s.branch,from:s.head,to:await this.head(),mode:'hard'}});
- });}
+ });});}
  // Cria um commit que desfaz o commit escolhido (que precisa estar na branch atual).
- async revert({sha}={}){return this.mutate(async()=>{
-  const c=await this.commitInfo(sha);const s=await this.readyFor();
+ async revert({sha,autoStash=false}={}){return this.mutate(async()=>{
+  const c=await this.commitInfo(sha);const s=await this.readyFor(!autoStash);
   if(!await this.isAncestor(c.sha,'HEAD'))throw new GitError('{sha} não está em {branch}: só dá para reverter commits da branch atual.',409,{sha:c.short,branch:s.branch});
+  return this.aroundWip(s,async()=>{
   try{await this.git(['revert','--no-edit',...(c.parents.length>1?['-m','1']:[]),c.sha],{audit:true,timeout:60000});}
   catch(e){
    if(!(await this.files()).some(f=>f.conflicted)&&(await this.mergeState())?.kind==='revert'){
@@ -514,7 +614,7 @@ export class GitRepository {
    return reply(conflicts.length===1?msg('O revert de {sha} parou com conflito em {n} arquivo.'):msg('O revert de {sha} parou com conflito em {n} arquivos.'),{sha:c.short,n:conflicts.length},{conflicts});
   }
   return reply(msg('{sha} revertido em {branch}: um commit novo desfaz as alterações dele.'),{sha:c.short,branch:s.branch},{conflicts:[],undo:{branch:s.branch,from:s.head,to:await this.head(),mode:'hard'}});
- });}
+ });});}
  // Move a branch atual para outro commit. soft: o que sai fica no próximo commit; mixed: fica no WIP;
  // hard: os arquivos ficam como no commit (o WIP de antes vai para um stash, para dar para desfazer).
  async reset({sha,mode='mixed'}={}){return this.mutate(async()=>{
@@ -534,14 +634,15 @@ export class GitRepository {
   return reply(text,{branch:s.branch,sha:c.short},{undo:{branch:s.branch,from:s.head,to:c.sha,mode,stash}});
  });}
  // Desfaz reset, cherry-pick, revert ou rebase recém-feitos: a branch volta para onde estava, se nada mudou desde então.
- async undoMove({branch,from,to,mode,stash}={}){return this.mutate(async()=>{
+ async undoMove({branch,from,to,mode,stash,autoStash=false}={}){return this.mutate(async()=>{
   const hex=v=>typeof v==='string'&&/^[a-f0-9]{40,64}$/.test(v);
   if(typeof branch!=='string'||!hex(from)||!hex(to)||!['soft','mixed','hard'].includes(mode)||(stash!=null&&!hex(stash)))throw new GitError('Nada para desfazer.');
   const s=await this.status();
   if(s.merging)throw new GitError('Conclua ou aborte o {kind} em andamento primeiro.',409,{kind:s.merging.kind});
   if(s.branch!==branch||s.head!==to)throw new GitError('{branch} mudou depois disso: não dá mais para desfazer automaticamente.',409,{branch});
-  if(mode==='hard'&&s.files.some(f=>!f.untracked))throw new GitError('Há alterações novas no WIP. Faça commit ou stash delas antes de desfazer.',409);
+  if(mode==='hard'&&!autoStash&&s.files.some(f=>!f.untracked))throw new GitError('Há alterações novas no WIP. Faça commit ou stash delas antes de desfazer.',409);
   await this.git(['cat-file','-e',from+'^{commit}']).catch(()=>{throw new GitError('O commit de antes não existe mais neste clone.',409);});
+  const run=async()=>{
   await this.git(['reset',`--${mode}`,from,'--'],{audit:true});
   if(stash){
    const n=(await this.stashes()).findIndex(x=>x.sha===stash);
@@ -552,6 +653,8 @@ export class GitRepository {
    }
   }
   return reply(msg('Desfeito: {branch} voltou para {sha}.'),{branch,sha:from.slice(0,7)});
+  };
+  return mode==='hard'?this.aroundWip(s,run):run();
  });}
  // Rebase da branch atual sobre outra: quantos commits serão reaplicados, quantos já estão publicados
  // (reescrevê-los exige push forçado depois) e os arquivos com conflito provável.
@@ -567,10 +670,11 @@ export class GitRepository {
   if(replay&&incoming){const analysis=await simulateMerge(this,s.head,target.sha);if(analysis.state==='unrelated')throw new GitError('As branches não têm ancestral comum neste clone.',409);conflicts=analysis.files.map(f=>f.path);}
   return {branch:s.branch,onto:target.name,replay,incoming,published:replay-local,conflicts};
  }
- async rebase({onto}={}){return this.mutate(async()=>{
-  const {target,ref}=await this.resolveRef(onto);const s=await this.readyFor();
+ async rebase({onto,autoStash=false}={}){return this.mutate(async()=>{
+  const {target,ref}=await this.resolveRef(onto);const s=await this.readyFor(!autoStash);
   if(!target.remote&&target.name===s.branch)throw new GitError('Não dá para fazer rebase de uma branch sobre ela mesma.');
   if(await this.isAncestor(target.sha,'HEAD'))throw new GitError('{branch} já contém {onto}: não há nada para reaplicar.',409,{branch:s.branch,onto:target.name});
+  return this.aroundWip(s,async()=>{
   try{await this.git(['rebase',ref],{audit:true,timeout:120000,env:{GIT_EDITOR:'true'}});}
   catch(e){
    if(!(await this.files()).some(f=>f.conflicted)&&(await this.mergeState())?.kind==='rebase')await this.git(['rebase','--abort'],{audit:true}).catch(()=>{});
@@ -578,7 +682,7 @@ export class GitRepository {
    return reply(conflicts.length===1?msg('O rebase parou com conflito em {n} arquivo.'):msg('O rebase parou com conflito em {n} arquivos.'),{n:conflicts.length},{conflicts});
   }
   return reply(msg('{branch} agora está sobre {onto} (rebase).'),{branch:s.branch,onto:target.name},{conflicts:[],undo:{branch:s.branch,from:s.head,to:await this.head(),mode:'hard'}});
- });}
+ });});}
  // Acompanhar (ou parar de acompanhar) uma branch remota, sem mexer em commits.
  async setUpstream({branch,upstream}={}){return this.mutate(async()=>{
   const s=await this.status();
@@ -599,12 +703,16 @@ export class GitRepository {
   return b.upstream?reply(msg('{old} agora se chama {name}. No remoto continua {upstream}.'),{old:branch,name:clean,upstream:b.upstream}):reply(msg('{old} agora se chama {name}.'),{old:branch,name:clean});
  });}
  // Checkout de um commit solto (HEAD destacado), para olhar ou testar uma versão antiga.
- async checkoutCommit({sha}={}){return this.mutate(async()=>{
+ // autoStash: o WIP fica guardado na branch de onde se saiu (já em HEAD destacado, ele vai junto).
+ async checkoutCommit({sha,autoStash=false}={}){return this.mutate(async()=>{
   const c=await this.commitInfo(sha);const s=await this.status();
   if(s.merging)throw new GitError('Conclua ou aborte o {kind} em andamento primeiro.',409,{kind:s.merging.kind});
-  if(s.files.some(f=>!f.untracked))throw new GitError('Há alterações locais. Faça commit ou organize os arquivos antes de trocar de branch.',409);
-  await this.git(['switch','--detach',c.sha],{audit:true});
-  return reply(msg('HEAD destacado em {sha}. Para fazer commits aqui, crie uma branch.'),{sha:c.short});
+  if(!autoStash&&s.files.some(f=>!f.untracked))throw new GitError('Há alterações locais. Faça commit ou organize os arquivos antes de trocar de branch.',409);
+  const stashed=autoStash?await this.autoStash(s):null;
+  try{await this.git(['switch','--detach',c.sha],{audit:true});}catch(e){if(stashed)await this.restoreAutoStash(stashed.sha);throw e;}
+  const out=reply(msg('HEAD destacado em {sha}. Para fazer commits aqui, crie uma branch.'),{sha:c.short});
+  if(stashed&&!stashed.branch)return this.withRestored(out,await this.restoreAutoStash(stashed.sha));
+  return Object.assign(out,{stashed,conflicts:[]});
  });}
  // Push de uma branch local que não é a atual (a atual usa push()). Nunca força.
  async pushBranch({branch,force=false}={}){return this.mutate(async()=>{
