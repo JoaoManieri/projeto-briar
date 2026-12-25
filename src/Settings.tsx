@@ -22,7 +22,7 @@ type SectionInfo={id:Section;label:string;icon:ReactNode;find:string[]};
 const GROUPS:{label:string|null;sections:SectionInfo[]}[]=[
   {label:'GitBriar',sections:[
     {id:'general',label:msg('Geral'),icon:<SlidersHorizontal size={15}/>,find:[msg('Idioma'),msg('Buscar novidades no remoto'),msg('Receber versões beta'),'fetch']},
-    {id:'tabs',label:msg('Barra de projetos'),icon:<PanelTop size={15}/>,find:[msg('Branch atual'),msg('Alterações não commitadas'),msg('Botão de fechar'),msg('Ordem e nomes'),msg('Nome da aba')]},
+    {id:'tabs',label:msg('Barra de projetos'),icon:<PanelTop size={15}/>,find:[msg('Branch atual'),msg('Alterações não commitadas'),msg('Botão de fechar'),msg('Ordem e nomes'),msg('Nome da aba'),msg('Checkout de worktree'),'worktree']},
     {id:'graph',label:msg('Grafo'),icon:<GitGraph size={15}/>,find:[msg('Colunas'),msg('Autor dos commits'),msg('Data'),msg('Esmaecer commits fora da branch atual'),msg('Barra de CI/CD'),'SHA']},
   ]},
   {label:'Git',sections:[
@@ -248,6 +248,14 @@ export function SettingsScreen({prefs,onPrefs,repo,tabs=[],onMoveTab,onRenameTab
       </Row>
       <Row title={t('Botão de fechar')} desc={t('O X de cada aba. O botão do meio do mouse fecha a aba de qualquer jeito.')}>
         <Seg label={t('Botão de fechar')} value={bar.close} options={[['hover',t('Ao passar o mouse')],['always',t('Sempre')]]} onChange={v=>setBar({close:v})}/>
+      </Row>
+    </div>
+    <h3>Worktrees</h3>
+    <div className="set-group">
+      <Row title={t('Checkout de worktree')} desc={prefs.worktreeCheckout==='same'
+        ?t('A aba atual passa a mostrar a worktree, com uma moldura laranja enquanto estiver nela.')
+        :t('A worktree abre em outra aba, e a atual continua onde está.')}>
+        <Seg label={t('Checkout de worktree')} value={prefs.worktreeCheckout} options={[['tab',t('Nova aba')],['same',t('Mesma aba')]]} onChange={v=>onPrefs({worktreeCheckout:v})}/>
       </Row>
     </div>
     <h3>{t('Ordem e nomes')}</h3>

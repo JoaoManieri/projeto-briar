@@ -208,5 +208,9 @@
   "recebendo (mudar em Geral)": ["on (change in General)", "activadas (cambiar en General)"],
   "desligadas (mudar em Geral)": ["off (change in General)", "desactivadas (cambiar en General)"],
   "Buscar nas configurações": ["Search settings", "Buscar en la configuración"],
-  "Nada encontrado.": ["Nothing found.", "No se encontró nada."]
+  "Nada encontrado.": ["Nothing found.", "No se encontró nada."],
+  "Checkout de worktree": ["Worktree checkout", "Checkout de worktree"],
+  "A aba atual passa a mostrar a worktree, com uma moldura laranja enquanto estiver nela.": ["The current tab switches to the worktree, with an orange frame while you are in it.", "La pestaña actual pasa a mostrar el worktree, con un marco naranja mientras estés en él."],
+  "A worktree abre em outra aba, e a atual continua onde está.": ["The worktree opens in another tab, and the current one stays where it is.", "El worktree se abre en otra pestaña, y la actual se queda donde está."],
+  "Mesma aba": ["Same tab", "Misma pestaña"]
 }

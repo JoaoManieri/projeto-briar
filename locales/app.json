@@ -437,7 +437,6 @@
   "HEAD destacado em {sha}": ["detached HEAD at {sha}", "HEAD separado en {sha}"],
   "A pasta não existe mais.": ["The folder no longer exists.", "La carpeta ya no existe."],
   "Trancada (git worktree lock).": ["Locked (git worktree lock).", "Bloqueada (git worktree lock)."],
-  "{branch} está aberta na worktree {path}. Converta a worktree em branch (botão direito) para fazer checkout dela aqui.": ["{branch} is checked out in the worktree {path}. Convert the worktree to a branch (right-click) to check it out here.", "{branch} está abierta en el worktree {path}. Convierte el worktree en rama (clic derecho) para hacer checkout aquí."],
   "Worktree convertida em branch.": ["Worktree converted to a branch.", "Worktree convertido en rama."],
   "A worktree principal é o próprio repositório.": ["The main worktree is the repository itself.", "El worktree principal es el propio repositorio."],
   "É a worktree aberta nesta aba.": ["It is the worktree open in this tab.", "Es el worktree abierto en esta pestaña."],
@@ -446,7 +445,6 @@
   "Cria uma branch na ponta da worktree; a pasta pode ser apagada no fim.": ["Creates a branch at the worktree's tip; the folder can be deleted at the end.", "Crea una rama en la punta del worktree; la carpeta se puede eliminar al final."],
   "Abrir worktree numa aba": ["Open worktree in a tab", "Abrir worktree en una pestaña"],
   "Está aberta na worktree {path}.": ["It is checked out in the worktree {path}.", "Está abierta en el worktree {path}."],
-  "Clique: localizar no grafo · Duplo clique: abrir numa aba · Botão direito: converter em branch": ["Click: locate in graph · Double-click: open in a tab · Right-click: convert to branch", "Clic: ubicar en el grafo · Doble clic: abrir en una pestaña · Clic derecho: convertir en rama"],
   "a pasta não existe mais": ["folder no longer exists", "la carpeta ya no existe"],
   "HEAD destacado · {sha}": ["detached HEAD · {sha}", "HEAD separado · {sha}"],
   "Converter worktree em branch": ["Convert worktree to branch", "Convertir worktree en rama"],
@@ -479,5 +477,12 @@
   "Seu WIP vai para um stash ligado a <b>{branch}</b> e volta quando você fizer checkout dela.": ["Your WIP goes to a stash tied to <b>{branch}</b> and comes back when you check it out.", "Tu WIP va a un stash ligado a <b>{branch}</b> y vuelve cuando hagas checkout de ella."],
   "Seu WIP vai para um stash durante o merge e volta para o WIP em seguida (havendo conflito, quando o merge for concluído).": ["Your WIP goes to a stash during the merge and comes right back afterwards (if there are conflicts, once the merge is finished).", "Tu WIP va a un stash durante el merge y vuelve enseguida (si hay conflictos, cuando el merge se complete)."],
   "Seu WIP está guardado no stash e volta quando o {op} for concluído ou abortado.": ["Your WIP is saved in a stash and comes back when the {op} is finished or aborted.", "Tu WIP está guardado en el stash y vuelve cuando el {op} se complete o se aborte."],
-  "Seu WIP vai para um stash durante a operação e volta em seguida (havendo conflito, quando ela for concluída).": ["Your WIP goes to a stash during the operation and comes right back afterwards (if there are conflicts, once it's finished).", "Tu WIP va a un stash durante la operación y vuelve enseguida (si hay conflictos, cuando se complete)."]
+  "Seu WIP vai para um stash durante a operação e volta em seguida (havendo conflito, quando ela for concluída).": ["Your WIP goes to a stash during the operation and comes right back afterwards (if there are conflicts, once it's finished).", "Tu WIP va a un stash durante la operación y vuelve enseguida (si hay conflictos, cuando se complete)."],
+  "A pasta da worktree {path} não existe mais. Limpe o registro dela (botão direito) para liberar a branch.": ["The worktree folder {path} no longer exists. Clean up its record (right-click) to free the branch.", "La carpeta del worktree {path} ya no existe. Limpia su registro (clic derecho) para liberar la rama."],
+  "Checkout da worktree": ["Check out worktree", "Checkout del worktree"],
+  "Abre a worktree nesta mesma aba.": ["Opens the worktree in this same tab.", "Abre el worktree en esta misma pestaña."],
+  "Abre a worktree em outra aba.": ["Opens the worktree in another tab.", "Abre el worktree en otra pestaña."],
+  "Clique: localizar no grafo · Duplo clique: checkout · Botão direito: mais opções": ["Click: locate in graph · Double-click: check out · Right-click: more options", "Clic: ubicar en el grafo · Doble clic: checkout · Clic derecho: más opciones"],
+  "Você está na worktree <b>{name}</b>": ["You are in the worktree <b>{name}</b>", "Estás en el worktree <b>{name}</b>"],
+  "Voltar para o repositório principal": ["Back to the main repository", "Volver al repositorio principal"]
 }

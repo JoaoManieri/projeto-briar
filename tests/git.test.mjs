@@ -386,3 +386,15 @@ test('WIP automático no pull',async()=>{
  const r=await repo.pull({autoStash:true});assert.equal(r.restored.kept,false);
  assert.equal(await readFile(path.join(root,'r.txt'),'utf8'),'remoto\n');assert.equal(await readFile(path.join(root,'README.md'),'utf8'),'wip\n');
 });
+
+test('worktrees: checkout na mesma aba troca a pasta no lugar, e vai para a aba se ela já estiver aberta',async()=>{const a=await fixture(),b=await fixture();
+ const wt=path.join(a.parent,'feat-wt');await git(a.root,'worktree','add','-b','feat',wt);
+ const port=14337,configPath=path.join(await mkdtemp(path.join(os.tmpdir(),'briar-cfg-')),'s.json');const app=await createApp({port,configPath,repoPath:a.root});await new Promise(r=>app.server.listen(port,'127.0.0.1',r));
+ const base=`http://127.0.0.1:${port}`;const post=async(route,body)=>(await (await fetch(base+'/api/'+route,{method:'POST',headers:{'Content-Type':'application/json','X-Pindorama-Client':'local',Origin:base},body:JSON.stringify(body)})).json()).workspace;
+ try{const ra=await realpath(a.root),rb=await realpath(b.root),rw=await realpath(wt);await post('workspace/open',{path:rb});
+  const go=await post('workspace/open',{path:wt,replace:ra});assert.deepEqual(go.tabs.map(t=>t.root),[rw,rb]);assert.equal(go.active,rw);
+  assert.deepEqual(JSON.parse(await readFile(configPath,'utf8')).tabs,[rw,rb]);
+  const back=await post('workspace/open',{path:ra,replace:rw});assert.deepEqual(back.tabs.map(t=>t.root),[ra,rb]);assert.equal(back.active,ra);
+  // Já aberta em outra aba: nenhuma aba some.
+  await post('workspace/open',{path:wt});const jump=await post('workspace/open',{path:wt,replace:ra});assert.deepEqual(jump.tabs.map(t=>t.root),[ra,rb,rw]);assert.equal(jump.active,rw);
+ }finally{await new Promise(r=>app.server.close(r));}});

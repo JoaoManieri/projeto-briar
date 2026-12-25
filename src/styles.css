@@ -8,7 +8,7 @@
   --line:rgba(255,255,255,.06);--line-2:rgba(255,255,255,.08);--line-3:rgba(255,255,255,.12);
   --text:#F2F2F7;--text-2:#E5E5EA;--muted:rgba(235,235,245,.6);--muted-2:rgba(235,235,245,.5);--dim:rgba(235,235,245,.38);
   --accent:#5BD6B0;--accent-hover:#73E2C0;--on-accent:#04140E;
-  --danger:#FF6961;--danger-strong:#FF453A;--warn:#FFD60A;--warn-text:#FFE27A;--blue:#5AA9FF;--purple:#8E8CFF;
+  --danger:#FF6961;--danger-strong:#FF453A;--warn:#FFD60A;--warn-text:#FFE27A;--worktree:#FF8A00;--blue:#5AA9FF;--purple:#8E8CFF;
   --plus:#4ADE80;--minus:#FF6961;--ours:#5BD6B0;--theirs:#5AA9FF;
   --font:'Geist Variable','Geist',system-ui,'Segoe UI',Roboto,Ubuntu,sans-serif;
   --mono:'Geist Mono Variable','Geist Mono','JetBrains Mono',Consolas,'Liberation Mono',monospace;
@@ -104,6 +104,12 @@ kbd{font-size:10.5px;padding:1px 6px;border-radius:5px;background:rgba(255,255,2
 /* repositório: lateral · grafo · alterações */
 .app{flex:1;min-height:0;display:flex;flex-direction:column}
 .shell>.app[hidden]{display:none}
+/* Aba numa worktree (checkout na mesma aba): moldura laranja em volta da janela e faixa com o caminho de volta. */
+.app.in-worktree::after{content:'';position:fixed;inset:0;z-index:40;pointer-events:none;border:4px solid var(--worktree);box-shadow:inset 0 0 26px rgba(255,138,0,.4)}
+.wt-bar{display:flex;align-items:center;gap:9px;flex-shrink:0;height:34px;margin:0 10px 10px;padding:0 8px 0 14px;border-radius:999px;background:var(--worktree);color:#1F1000;font-size:12.5px}
+.wt-bar-text{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wt-bar-path{margin-left:10px;font:11px var(--mono);opacity:.75}
+.wt-bar .btn{background:rgba(31,16,0,.88);color:#FFD9AD}.wt-bar .btn:hover:not(:disabled){background:#1F1000}
 .body{flex:1;min-height:0;display:grid;grid-template-columns:252px minmax(0,1fr) 364px;gap:10px;padding:0 10px 10px}
 @media (max-width:1280px){.body{grid-template-columns:226px minmax(0,1fr) 330px}}
 

@@ -25,6 +25,11 @@ export function unseenReleases(seen:string,list:Release[]=CHANGELOG){
 }
 
 export const CHANGELOG:Release[]=[
+  {version:'1.1.3',date:'2026-12-25',items:[
+    msg("Agora dá para fazer <b>checkout de worktrees</b>: duplo clique na worktree, ou em uma branch aberta nela. Em Configurações, Barra de projetos, escolha se ela abre em <b>outra aba</b> ou na <b>mesma aba</b>, com uma moldura laranja para lembrar onde você está."),
+    msg("As worktrees aparecem na lateral e no grafo, e dá para convertê-las em branch ou limpar o registro das que perderam a pasta."),
+    msg("<b>WIP automático</b>: checkout, merge, rebase e pull guardam suas alterações não commitadas num stash e as devolvem depois."),
+  ]},
   {version:'1.1.2',date:'2026-12-10',items:[
     msg("<b>Merge</b> agora sempre cria um commit de merge, mesmo quando a branch de destino só está atrás. Quando dá para só avançar, o diálogo de merge oferece <b>Fast-forward</b> como opção à parte."),
   ]},

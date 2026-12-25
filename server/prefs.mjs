@@ -12,7 +12,9 @@
 // storeUpdateSeen: na versão da Microsoft Store, a última versão nova cujo aviso a pessoa já viu ('' = nenhuma).
 // tabBar: o que cada aba da barra superior mostra além do nome: branch atual, ponto de alterações não commitadas,
 //   ícone de operação em andamento ou conflito, e o botão de fechar ('hover' = só ao passar o mouse e na aba aberta).
-export const PREFS_DEFAULT=Object.freeze({columns:Object.freeze({refs:true,author:true,date:true,sha:true,actions:true}),avatars:'initials',dates:'absolute',dimOffBranch:true,actionsBar:true,autoFetch:3,lang:'auto',settingsSeen:false,changelogSeen:'',storeUpdateSeen:'',betaUpdates:false,tabBar:Object.freeze({branch:true,changes:true,status:true,close:'hover'})});
+// worktreeCheckout: checkout de uma worktree (ou de uma branch aberta nela) abre outra aba ('tab') ou troca a pasta
+//   da própria aba, com uma moldura laranja enquanto ela estiver numa worktree ('same').
+export const PREFS_DEFAULT=Object.freeze({columns:Object.freeze({refs:true,author:true,date:true,sha:true,actions:true}),avatars:'initials',dates:'absolute',dimOffBranch:true,actionsBar:true,autoFetch:3,lang:'auto',settingsSeen:false,changelogSeen:'',storeUpdateSeen:'',betaUpdates:false,worktreeCheckout:'tab',tabBar:Object.freeze({branch:true,changes:true,status:true,close:'hover'})});
 export const AUTO_FETCH_CHOICES=[0,3,10,30];
 
 const version=v=>v===''||typeof v==='string'&&/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(v);
@@ -39,6 +41,7 @@ export function cleanPrefs(input,base=PREFS_DEFAULT){
  changelogSeen:version(p.changelogSeen)?p.changelogSeen:base.changelogSeen??PREFS_DEFAULT.changelogSeen,
  betaUpdates:typeof p.betaUpdates==='boolean'?p.betaUpdates:base.betaUpdates??PREFS_DEFAULT.betaUpdates,
  storeUpdateSeen:version(p.storeUpdateSeen)?p.storeUpdateSeen:base.storeUpdateSeen??PREFS_DEFAULT.storeUpdateSeen,
+ worktreeCheckout:['tab','same'].includes(p.worktreeCheckout)?p.worktreeCheckout:base.worktreeCheckout??PREFS_DEFAULT.worktreeCheckout,
  tabBar,
  };
 }

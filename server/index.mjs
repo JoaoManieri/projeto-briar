@@ -49,6 +49,8 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
  // Smart Commit e IA local: nada é baixado nem carregado até a pessoa pedir.
  const localAI=new LocalAI({dir:aiDir||path.join(path.dirname(config),'local-ai'),saved:saved.smartCommit?.ai||{},persist:()=>save(),...aiOptions});
  const smartCommit=new SmartCommit({ai:localAI,saved:saved.smartCommit||{},persist:()=>save()});
+ // Tira a aba e tudo o que roda por ela; quem chama cuida da aba ativa e de salvar.
+ function dropRepo(root){radars.get(root)?.dispose();radars.delete(root);actionMonitors.get(root)?.dispose();actionMonitors.delete(root);smartCommit.forget(root);open.delete(root);}
  function addRepo(repo){
   if(open.has(repo.root))return;
   open.set(repo.root,repo);
@@ -274,16 +276,23 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
     if(req.method!=='POST')throw new GitError('Rota não encontrada.',404);
     const input=await body(req);
     // Abas: abrir (ou ir para) um repositório, ativar, fechar, tirar da lista de recentes.
+    // replace: a aba que dá lugar à nova, na mesma posição (checkout de worktree na mesma aba). Se o destino já
+    // está aberto em outra aba, só vai para ela.
     if(url.pathname==='/api/workspace/open'||url.pathname==='/api/repository'){
      const next=await openRepo(input.path);
+     const order=[...open.keys()],swap=order.includes(input.replace)&&!open.has(next.root);
      addRepo(next);
+     if(swap){
+      dropRepo(input.replace);
+      const entries=order.map(r=>r===input.replace?next.root:r).map(r=>[r,open.get(r)]);open.clear();for(const [r,repo] of entries)open.set(r,repo);
+     }
      active=next.root;remember(next.root);initialError=null;await save();
      return send(res,200,{ok:true,root:next.root,workspace:workspace(lang)});
     }
     if(url.pathname==='/api/workspace/activate'){if(!open.has(input.root))throw new GitError('Essa aba não está aberta.',404);active=input.root;await save();return send(res,200,{ok:true,workspace:workspace(lang)});}
     if(url.pathname==='/api/workspace/close'){
      const keys=[...open.keys()],i=keys.indexOf(input.root);
-     if(i>=0){radars.get(input.root)?.dispose();radars.delete(input.root);actionMonitors.get(input.root)?.dispose();actionMonitors.delete(input.root);smartCommit.forget(input.root);open.delete(input.root);if(active===input.root){const rest=[...open.keys()];active=rest[Math.min(i,rest.length-1)]||null;}await save();}
+     if(i>=0){dropRepo(input.root);if(active===input.root){const rest=[...open.keys()];active=rest[Math.min(i,rest.length-1)]||null;}await save();}
      return send(res,200,{ok:true,workspace:workspace(lang)});
     }
     // Nova ordem das abas (arrastadas na barra ou nas Configurações): a lista tem de ter as mesmas abas abertas.
