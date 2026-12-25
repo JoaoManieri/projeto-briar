@@ -760,13 +760,13 @@ export class GitRepository {
  // ---- Worktrees ----
  // As worktrees do repositório, de `git worktree list --porcelain` (a principal vem primeiro; a bare fica de fora).
  // branch: nome curto, ou null com o HEAD destacado; current: é a pasta aberta nesta aba; main: a principal;
- // prunable: a pasta não existe mais.
+ // prunable: a pasta não existe mais. path vem no formato do sistema (no Windows, o Git escreve com barras normais).
  async worktrees(){
   const raw=await this.git(['worktree','list','--porcelain'],{allow:[0,128,129]}).catch(()=>'');
   const list=[];
   for(const block of raw.split(/\n\s*\n/)){
    const lines=block.split('\n').filter(Boolean);if(!lines[0]?.startsWith('worktree '))continue;
-   const w={path:lines[0].slice(9),head:null,branch:null,detached:false,bare:false,locked:false,prunable:false,main:list.length===0,current:false};
+   const w={path:path.normalize(lines[0].slice(9)),head:null,branch:null,detached:false,bare:false,locked:false,prunable:false,main:list.length===0,current:false};
    for(const l of lines.slice(1)){
     if(l.startsWith('HEAD '))w.head=/^0+$/.test(l.slice(5))?null:l.slice(5);
     else if(l.startsWith('branch '))w.branch=l.slice(7).replace(/^refs\/heads\//,'');
