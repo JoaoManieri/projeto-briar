@@ -4,7 +4,7 @@ import {
   Archive,ArchiveRestore,CloudDownload,FastForward,ArrowDown,ArrowDownToLine,Download,LoaderCircle,RotateCw,ArrowLeft,ArrowRight,ArrowUp,ArrowUpToLine,Check,ChevronDown,ChevronRight,ChevronsUpDown,CircleAlert,CircleHelp,Cloud,Copy,ExternalLink,
   FileCode2,Folder,FolderGit2,GitBranch,GitBranchPlus,GitCommitHorizontal,GitMerge,GitPullRequestCreate,ShieldAlert,Laptop,LockKeyhole,Maximize2,Minus,Pencil,Plus,
   FlaskConical,Gift,Play,Radar,RefreshCw,Search,Send,Settings,Settings2,Sparkles,Sprout,Tag,Terminal,Trash2,TriangleAlert,Undo2,X,
-  Cherry,RotateCcw,SkipForward,PencilLine,GitPullRequest,GitPullRequestArrow,LocateFixed,MessageSquareText,Link2,Unlink,FolderOpen
+  Cherry,RotateCcw,SkipForward,Square,PencilLine,GitPullRequest,GitPullRequestArrow,LocateFixed,MessageSquareText,Link2,Unlink,FolderOpen
 } from 'lucide-react';
 import {ancestors,laneGeometry,layoutGraph,palette,type History,type Commit} from './history';
 import {api} from './api';
@@ -26,6 +26,7 @@ import {ConflictResolver} from './ConflictResolver';
 import {Publish,type PublishInput} from './Publish';
 import {PullRequest,type PrForge,type PrRequest} from './PullRequest';
 import {openLink} from './links';
+import {RunCommands,RunDock,RunNav,commandName,runLive,useRunner,type RunCommand} from './Runner';
 import {DEMO,DEMO_BUILD,enterDemo,exitDemo} from './demo/flag';
 import {TabBar,moveTo,tabTitle,type Tab,type TabMeta} from './TabBar';
 
@@ -53,7 +54,7 @@ type Move={branch:string;from:string;to:string;mode:'soft'|'mixed'|'hard';stash?
 type Status={root:string;lastTag:string|null;branch:string|null;head:string|null;files:FileState[];merging:Operation|null;branches:BranchRef[];tags:{name:string;sha:string}[];upstream:string|null;ahead:number;behind:number;remote:string|null;remotes:string[];lastFetch:string|null;autoFetchError:string|null;stashes:Stash[];waitingStash?:string|null;worktrees?:Worktree[];indexFingerprint:string;conflicted:boolean;audit:{command:string;output:string;date:string;success:boolean}[]};
 type State={status:Status|null;history:(History&{truncated?:boolean})|null;initialError:string};
 type ResetPreview={branch:string|null;to:string;sha?:string;toSha?:string;ahead:number;behind:number;commits:{sha:string;subject:string}[];current?:boolean;dirty?:boolean;merging?:boolean};
-type Dialog='operations'|'help'|'branch'|'merge'|'push'|'publish'|'pull'|'discard'|'tag'|'delete-branch'|'delete-tag'|'stash'|'stash-branch'|'rebase'|'reset'|'rename'|'force-push'|'pull-request'|'reset-remote'|'worktree-convert'|null;
+type Dialog='operations'|'help'|'branch'|'merge'|'push'|'publish'|'pull'|'discard'|'tag'|'delete-branch'|'delete-tag'|'stash'|'stash-branch'|'rebase'|'reset'|'rename'|'force-push'|'pull-request'|'reset-remote'|'worktree-convert'|'run-commands'|null;
 type RebasePreview={branch:string;onto:string;replay:number;incoming:number;published:number;conflicts:string[]};
 // Nome da operação como aparece na tela (igual nos três idiomas).
 const OP_NAME:Record<OpKind,string>={merge:'Merge','cherry-pick':'Cherry-pick',revert:'Revert',rebase:'Rebase'};
@@ -243,6 +244,12 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   const radar=useConflictRadar(root,active,s?.branches,s?.branch);
   const [radarOpen,setRadarOpen]=useState(false),[radarSelection,setRadarSelection]=useState<string|null>(null);
   function openRadar(id:string|null=null){setActionsOpen(false);setSmartOpen(false);setRadarSelection(id);setRadarOpen(true);}
+  // Comandos salvos (npm run dev…): runAfter é o play que abriu o diálogo de comandos (nome da branch, ou a pasta
+  // da worktree), feito ao salvar; playNext, o comando a rodar quando o checkout em andamento terminar.
+  const runner=useRunner(root,active);
+  const [runOpen,setRunOpen]=useState(false),[runSelected,setRunSelected]=useState<number|null>(null);
+  const [runAfter,setRunAfter]=useState<{branch?:string;path?:string}|null>(null);
+  const playNext=useRef<string|null>(null);
   // Smart Commit: a análise fica guardada por aba; o painel ocupa o lugar do grafo, como o radar.
   const smart=useSmartCommit(root);
   const [smartOpen,setSmartOpen]=useState(false);
@@ -457,15 +464,16 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   function openMerge(name='',dest=''){const d=dest&&dest!==s?.branch?dest:'';setInto(d);setTarget(name||allBranches.find(b=>b.name!==(d||s?.branch))?.name||'');setDialog('merge');}
   // Checkout direto, sem diálogo: o servidor troca para a local quando ela já existe. Exceção: remota
   // (origin/x) cuja local x tem commits que não estão lá. Aí pergunta se é para voltar x para a origem.
-  async function openSwitch(name:string){if(!name||name===s?.branch||busyRef.current)return;
+  // play: comando a rodar depois do checkout (o botão de play de uma branch).
+  async function openSwitch(name:string,play?:string){if(!name||name===s?.branch||busyRef.current)return;playNext.current=play||null;
     // Branch aberta em outra worktree (ou a remota dela): o Git não deixa abri-la aqui também, então o checkout é ir até lá.
-    const held=worktreeOf(allBranches.find(b=>b.name===name)?.remote?name.slice(remoteOf(name).length+1):name);if(held){checkoutWorktree(held);return;}
+    const held=worktreeOf(allBranches.find(b=>b.name===name)?.remote?name.slice(remoteOf(name).length+1):name);if(held){void checkoutWorktree(held);return;}
     if(allBranches.find(b=>b.name===name)?.remote){const p:ResetPreview|null=await call('reset-preview',{to:name}).catch(()=>null);if(p?.branch&&p.ahead>0){openResetRemote(p);return;}}
-    if(await switchTo(name,t('Agora em {branch}.',{branch:name}))){setSelected('');reset();}}
+    const r=await switchTo(name,t('Agora em {branch}.',{branch:name}));if(r){setSelected('');reset();afterCheckout(r);}}
   function openResetRemote(p:ResetPreview){setResetInfo(p);setDialog('reset-remote');}
-  async function openResetFor(remote:string){const p:ResetPreview|null=await call('reset-preview',{to:remote}).catch(e=>{setError((e as Error).message);return null;});if(p?.branch)openResetRemote(p);}
-  async function runResetRemote(){if(!resetInfo?.branch)return;const p=resetInfo;const r=await action('reset-to-remote',{branch:p.branch,to:p.to,expected:p.sha},t('{branch} voltou para {to}.',{branch:p.branch!,to:p.to}));if(r){setDialog(null);setSelected('');reset();if(r.output?.reset&&p.ahead>0){setToast('');setUndo({stash:'',text:r.output.message,kind:'reset',reset:r.output.reset});}}}
-  async function checkoutOnly(){if(!resetInfo?.branch)return;const p=resetInfo;setDialog(null);if(await switchTo(p.to,t('Agora em {branch}.',{branch:p.branch!}))){setSelected('');reset();}}
+  async function openResetFor(remote:string){playNext.current=null;const p:ResetPreview|null=await call('reset-preview',{to:remote}).catch(e=>{setError((e as Error).message);return null;});if(p?.branch)openResetRemote(p);}
+  async function runResetRemote(){if(!resetInfo?.branch)return;const p=resetInfo,moved=p.branch!==s?.branch;const r=await action('reset-to-remote',{branch:p.branch,to:p.to,expected:p.sha},t('{branch} voltou para {to}.',{branch:p.branch!,to:p.to}));if(r){setDialog(null);setSelected('');reset();if(r.output?.reset&&p.ahead>0){setToast('');setUndo({stash:'',text:r.output.message,kind:'reset',reset:r.output.reset});}afterCheckout(r,moved);}}
+  async function checkoutOnly(){if(!resetInfo?.branch)return;const p=resetInfo;setDialog(null);const r=await switchTo(p.to,t('Agora em {branch}.',{branch:p.branch!}));if(r){setSelected('');reset();afterCheckout(r);}}
   function dropMerge(source:string,dest:string){if(source===dest)return;if(s?.merging){setError(t('Já existe um merge em andamento. Resolva os conflitos ou aborte antes.'));return;}openMerge(source,dest);}
   // Soltar uma branch sobre outra abre um menu com o que dá para fazer entre as duas, no lugar onde ela caiu:
   // fast-forward (só quando o destino está atrás, na mesma linha), merge, rebase da origem sobre o destino e PR/MR.
@@ -596,11 +604,64 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   }
   // ---- Worktrees: checkout, converter em branch (com a opção de apagar a pasta no fim) e abrir numa aba ----
   // Checkout de uma worktree: vai para a pasta dela, em outra aba ou nesta mesma (prefs.worktreeCheckout).
-  function checkoutWorktree(w:Worktree){
+  // Com "Rodar a cada checkout", o comando já começa na pasta dela (se ainda não estiver rodando lá).
+  async function checkoutWorktree(w:Worktree,run=true){
     if(busyRef.current||w.current)return;
     if(w.prunable){setError(t('A pasta da worktree {path} não existe mais. Limpe o registro dela (botão direito) para liberar a branch.',{path:w.path}));return;}
     if(prefs.worktreeCheckout==='same'&&(message||description))drafts.set(root,{message,description});
+    if(run&&runner.view?.onCheckout&&mainCommand&&!runAt(w.path,mainCommand.id))await runIn(mainCommand.id,w.path);
     onWorktree(root,w.path);
+  }
+  // ---- Rodar comandos: na pasta desta aba, numa worktree (na pasta dela) ou em outra branch (com checkout antes) ----
+  const mainCommand=runner.view?.commands[0];
+  const herePath=worktrees.find(w=>w.current)?.path||root;
+  const runAt=(path:string,command:string)=>runner.view?.runs.find(r=>runLive(r)&&r.path===path&&r.command===command);
+  // O que está rodando com esta branch: na worktree dela ou nesta pasta (se ainda for a branch de quando começou).
+  const runsOf=(branch:string)=>runner.view?.runs.filter(r=>runLive(r)&&r.branch===branch)||[];
+  async function runIn(command:string,path?:string){
+    try{const r=await runner.start(command,path);setRunSelected(r.id);setRunOpen(true);}catch(e){setError((e as Error).message);void runner.load();}
+  }
+  async function stopRun(id:number){try{await runner.stop(id);}catch(e){setError((e as Error).message);void runner.load();}}
+  async function removeRun(id:number){try{await runner.remove(id);}catch(e){setError((e as Error).message);void runner.load();}}
+  // Depois de um checkout: o comando do play que o pediu ou, com "Rodar a cada checkout", o principal.
+  // Parou em conflito: não roda.
+  function afterCheckout(r:any,moved=true){
+    const cmd=playNext.current||(moved&&runner.view?.onCheckout?mainCommand?.id:null);playNext.current=null;
+    if(cmd&&!r?.output?.conflicts?.length)void runIn(cmd);
+  }
+  function openRunCommands(after:{branch?:string;path?:string}|null=null){setRunAfter(after);setError('');setDialog('run-commands');}
+  function playWorktree(w:Worktree,command=mainCommand?.id){
+    if(!command){openRunCommands({path:w.path});return;}
+    void runIn(command,w.path);
+  }
+  function playBranch(name:string,command=mainCommand?.id){
+    if(busyRef.current||!runner.view)return;
+    if(!command){openRunCommands({branch:name});return;}
+    const held=heldBy(name);
+    if(held){if(held.prunable)void checkoutWorktree(held);else void runIn(command,held.path);return;}
+    if(name===s?.branch)void runIn(command);else void openSwitch(name,command);
+  }
+  // Worktree onde a branch (ou a local de uma remota) está aberta.
+  const heldBy=(name:string)=>worktreeOf(allBranches.find(b=>b.name===name)?.remote?name.slice(remoteOf(name).length+1):name);
+  async function saveRunCommands(commands:Partial<RunCommand>[],onCheckout:boolean){
+    try{
+      const v=await runner.save(commands,onCheckout),after=runAfter,first=v.commands[0]?.id;setDialog(null);setRunAfter(null);
+      if(!after)setToast(t('Comandos salvos.'));
+      else if(first){if(after.path)void runIn(first,after.path);else playBranch(after.branch||s?.branch||'',first);}
+    }catch(e){setError((e as Error).message);}
+  }
+  // Itens do menu: um comando vira um item só; vários, um submenu.
+  function runItems(path:string|null,play:(command?:string)=>void,checkout:boolean):MenuItem[]{
+    const v=runner.view;if(!v)return [];
+    const config:MenuItem={label:t('Configurar comandos…'),icon:<Settings2 size={13}/>,run:()=>openRunCommands()};
+    const item=(c:RunCommand):MenuItem=>{
+      const live=path?runAt(path,c.id):undefined,name=commandName(c);
+      return live?{label:t('Parar {name}',{name}),icon:<Square size={13}/>,title:c.command,disabled:live.state==='stopping',run:()=>void stopRun(live.id)}
+        :{label:checkout?t('Checkout e rodar {name}',{name}):t('Rodar {name}',{name}),icon:<Play size={13}/>,title:c.command,disabled:!!busy,run:()=>play(c.id)};
+    };
+    if(!v.commands.length)return [{label:t('Rodar um comando…'),icon:<Play size={13}/>,disabled:!!busy,run:()=>play()}];
+    if(v.commands.length===1)return [item(v.commands[0])];
+    return [{label:checkout?t('Checkout e rodar'):t('Rodar'),icon:<Play size={13}/>,submenu:[...v.commands.map(item),'sep',config]}];
   }
   async function openConvertWorktree(w:Worktree){
     const p:WorktreePreview|null=await call('worktree-preview',{path:w.path}).catch(e=>{setError((e as Error).message);return null;});
@@ -622,6 +683,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   }
   function worktreeMenu(e:MenuTrigger,w:Worktree){
     openMenu(e,'Worktree · '+worktreeName(w),[
+      ...(w.prunable?[]:runItems(w.path,c=>playWorktree(w,c),false)),
       ...worktreeItems(w),
       'sep',
       ...(w.head&&layout.cols.has(w.head)?[{label:t('Localizar no grafo'),icon:<LocateFixed size={13}/>,run:()=>{setRadarOpen(false);setSmartOpen(false);select(w.head!,true);}}]:[]),
@@ -665,6 +727,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
     }
     // 3. O commit da ponta: checkout, nova branch e as ferramentas de commit.
     if(!isCurrent)sections[2].push({label:tx('Checkout de {branch}',{branch:me}),icon:<Laptop size={13}/>,disabled:!!busy||!!held?.prunable,title:heldWhy,run:()=>openSwitch(b.name)});
+    if(!held?.prunable)sections[2].push(...runItems(held?held.path:isCurrent?herePath:null,c=>playBranch(b.name,c),!held&&!isCurrent));
     if(held)sections[2].push(...worktreeItems(held).slice(held.prunable?0:1));
     if(layout.cols.has(b.sha))sections[2].push({label:t('Criar branch aqui…'),icon:<GitBranchPlus size={13}/>,disabled:!!busy,run:()=>{select(b.sha);setBranchName('');setBranchFrom(b.sha===s.head?'head':'selected');setBranchCheckout(true);setDialog('branch');}});
     if(!isCurrent){const c=realCommits.find(x=>x.sha===b.sha);sections[2].push(...commitTools(b.sha,b.name,(c?.parents.length||0)>1));}
@@ -728,7 +791,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   async function runRebase(){const r=await action('rebase',{onto:rebaseOnto,autoStash:true},t('Rebase concluído.'));if(r){setDialog(null);afterOp(r,t('Rebase concluído.'));}}
   function openRename(name:string){setRenameFrom(name);setBranchName(name);setDialog('rename');}
   async function runRename(e:React.FormEvent){e.preventDefault();const name=branchName.trim();if(await action('branch-rename',{branch:renameFrom,name},t('Branch renomeada.'))){setDialog(null);if(highlight===renameFrom)setHighlight(name);}}
-  async function checkoutCommit(sha:string){const r=await action('checkout-commit',{sha,autoStash:true},t('HEAD destacado.'));if(r){setSelected('');afterMerge(r,withNote(r.output?.message||t('HEAD destacado.'),wipNote(r.output,'HEAD')));}}
+  async function checkoutCommit(sha:string){playNext.current=null;const r=await action('checkout-commit',{sha,autoStash:true},t('HEAD destacado.'));if(r){setSelected('');afterMerge(r,withNote(r.output?.message||t('HEAD destacado.'),wipNote(r.output,'HEAD')));afterCheckout(r);}}
   async function pushBranch(name:string){if(await action('push-branch',{branch:name},t('Push concluído.')))actions.reload();}
   // ---- Stash ----
   const stashLabel=(x:Stash)=>`stash@{${x.index}}`;
@@ -764,6 +827,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   const stashTitle=(list:Stash[])=>[list.some(x=>x.auto)?t('WIP guardado nesta branch: volta ao fazer checkout dela.'):t('Stashes feitos nesta branch.'),...list.map(x=>`${stashLabel(x)} · ${x.auto?t('WIP automático'):x.message}`),t('Clique: ver o stash')].join('\n');
   const stashMark=(list:Stash[],cls:string)=>list.length>0&&<span role="button" tabIndex={-1} className={`${cls} ${list.some(x=>x.auto)?'auto':''}`} title={stashTitle(list)} aria-label={stashTitle(list)} onClick={e=>{e.stopPropagation();setRadarOpen(false);setSmartOpen(false);showStash(list[0]);}} onDoubleClick={e=>e.stopPropagation()}><Archive size={10}/>{list.length>1?list.length:null}</span>;
 
+  const playTitle=(name:string)=>{const command=mainCommand?commandName(mainCommand):t('um comando');return heldBy(name)?t('Rodar {name} na worktree desta branch',{name:command}):name===s.branch?t('Rodar {name}',{name:command}):t('Checkout de {branch} e rodar {name}',{branch:name,name:command});};
   const branchItem=(b:BranchRef)=>{const cur=!b.remote&&b.name===s.branch;const text=b.remote?b.name.slice(remoteOf(b.name).length+1):b.name;return <div key={b.name} {...dnd(b.name)} onContextMenu={e=>branchMenu(e,b.name)} className={`side-branch ${cur?'current':''} ${highlight===b.name?'highlighted':''} ${dropOn===b.name?'drop':''} ${drag===b.name?'dragging':''}`} style={{'--lane':laneColor(b.sha)} as CSSProperties}>
     <button className="side-branch-main" title={`${b.name}\n${t('Clique: localizar no grafo · Duplo clique: checkout · Arraste sobre outra branch: merge')}`} onClick={()=>{if(layout.cols.has(b.sha)){setRadarOpen(false);setSmartOpen(false);select(b.sha,true);}}} onDoubleClick={()=>openSwitch(b.name)}>
       <span className="lane-dot"/><span className="side-branch-name">{text}</span>
@@ -771,6 +835,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
       {dropOn===b.name&&drag&&<span className="drop-hint">{t('soltar {branch} aqui: merge, rebase, PR…',{branch:drag})}</span>}
       {cur&&s.merging&&conflicts.length>0&&<span className="conflict-badge">{t('CONFLITO')}</span>}
       {!b.remote&&stashMark(stashesOf(b.name),'stash-badge')}
+      {!b.remote&&runsOf(b.name).slice(0,1).map(r=><span key="run" role="button" tabIndex={-1} className="run-badge" title={t('Rodando {name}. Clique para ver a saída',{name:r.name})} aria-label={t('Rodando {name}. Clique para ver a saída',{name:r.name})} onClick={e=>{e.stopPropagation();setRunSelected(r.id);setRunOpen(true);}} onDoubleClick={e=>e.stopPropagation()}><span className="run-dot running"/></span>)}
       {cur?s.upstream&&(s.ahead>0||s.behind>0)&&<span className="sync-mini">{s.behind>0&&<><ArrowDown size={10}/>{s.behind}</>}{s.ahead>0&&<><ArrowUp size={10}/>{s.ahead}</>}</span>
         :!b.remote&&b.upstream&&(!!b.ahead||!!b.behind)&&<span className="sync-mini" title={t('{behind} atrás e {ahead} à frente de {upstream}',{behind:b.behind||0,ahead:b.ahead||0,upstream:b.upstream})}>{!!b.behind&&<><ArrowDown size={10}/>{b.behind}</>}{!!b.ahead&&<><ArrowUp size={10}/>{b.ahead}</>}</span>}
       {cur&&<Check size={14} strokeWidth={2.6} className="cur-check"/>}
@@ -780,6 +845,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
     <span className="side-actions">
       <button title={highlight===b.name?t('Remover destaque'):t('Destacar no grafo')} onClick={()=>setHighlight(highlight===b.name?'all':b.name)}><Search size={12}/></button>
       {canFF(b)&&<button title={b.behind===1?t('Fast-forward de {branch} até {upstream} ({n} commit), sem checkout',{branch:b.name,upstream:b.upstream!,n:1}):t('Fast-forward de {branch} até {upstream} ({n} commits), sem checkout',{branch:b.name,upstream:b.upstream!,n:b.behind!})} onClick={()=>fastForward(b)} disabled={!!busy}><FastForward size={12}/></button>}
+      {runner.view&&!heldBy(b.name)?.prunable&&<button title={playTitle(b.name)} aria-label={playTitle(b.name)} onClick={()=>playBranch(b.name)} disabled={!!busy}><Play size={12}/></button>}
       {!cur&&<button title={t('Checkout de {branch}',{branch:b.name})} onClick={()=>openSwitch(b.name)} disabled={!!busy}><Laptop size={12}/></button>}
       {!cur&&s.branch&&<button title={t('Merge de {branch} em {into}',{branch:b.name,into:s.branch})} onClick={()=>openMerge(b.name)} disabled={!!busy||!!s.merging}><GitMerge size={12}/></button>}
     </span>
@@ -904,7 +970,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
 
   return <div className={`app ${inWorktree?'in-worktree':''}`} hidden={!active}>
     {inWorktree&&<div className="wt-bar" role="status" title={inWorktree.path}><FolderGit2 size={14}/><span className="wt-bar-text">{tx('Você está na worktree <b>{name}</b>',{name:worktreeName(inWorktree)})}<span className="wt-bar-path">{tilde(inWorktree.path)}</span></span>
-      {mainWorktree&&<button className="btn xs" disabled={!!busy} title={mainWorktree.path} onClick={()=>checkoutWorktree(mainWorktree)}><Undo2 size={12}/>{t('Voltar para o repositório principal')}</button>}</div>}
+      {mainWorktree&&<button className="btn xs" disabled={!!busy} title={mainWorktree.path} onClick={()=>checkoutWorktree(mainWorktree,false)}><Undo2 size={12}/>{t('Voltar para o repositório principal')}</button>}</div>}
     {active&&smartOpen&&createPortal(<div className="backdrop sc-backdrop"><div className="sc-modal" role="dialog" aria-modal="true" aria-label="Smart Commit">
       <Suspense fallback={<div className="empty" role="status">{t('Carregando…')}</div>}><SmartCommitPanel root={root} sc={smart} branch={s.branch} modal onClose={()=>setSmartOpen(false)} onCommitted={()=>void refresh(false)} onSettings={()=>{setSmartOpen(false);onSettings('ai');}} onDone={smartFinished}/></Suspense>
     </div></div>,document.body)}
@@ -938,11 +1004,12 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
         </button>
         <button className={`radar-nav ${actionsOpen?'on':''}`} aria-pressed={actionsOpen} onClick={()=>actionsOpen?setActionsOpen(false):openActions()}><Play size={16}/><span>{ciTitle(actions.view)}</span>{actions.view?.following&&<LoaderCircle size={13} className="spinning"/>}</button>
         <button className={`radar-nav ${radarOpen?'on':''}`} aria-pressed={radarOpen} onClick={()=>radarOpen?setRadarOpen(false):openRadar()}><Radar size={16}/>{t('Conflict Radar')}</button>
+        <RunNav view={runner.view} here={mainCommand&&runAt(herePath,mainCommand.id)} open={runOpen} disabled={!!busy} onPlay={()=>mainCommand&&void runIn(mainCommand.id)} onStop={r=>void stopRun(r.id)} onToggle={()=>setRunOpen(v=>!v)} onConfigure={()=>openRunCommands(mainCommand?null:{path:herePath})}/>
         <label className="side-filter"><Search size={15}/><input placeholder={t('Filtrar branches')} value={sideFilter} onChange={e=>setSideFilter(e.target.value)}/>{sideFilter&&<button aria-label={t('Limpar filtro')} onClick={()=>setSideFilter('')}><X size={12}/></button>}</label>
         <div className="side-scroll">
           {otherWorktrees.length>0&&sideSection('worktrees','Worktrees',otherWorktrees.length,[...(goneWorktrees.length>1?[<button key="prune" className="side-prune" disabled={!!busy} onClick={()=>pruneWorktrees()} title={t('Remove o registro das worktrees cujas pastas foram apagadas (git worktree prune). As branches ficam.')}><Trash2 size={12}/>{t('Limpar {n} worktrees sem pasta',{n:goneWorktrees.length})}</button>]:[]),...otherWorktrees.filter(w=>`${w.path} ${w.branch||''}`.toLocaleLowerCase().includes(sf)).map(w=><div key={w.path} className={`side-stash side-worktree ${w.prunable?'gone':''}`} style={{'--lane':w.head?laneColor(w.head):OFF_GRAPH} as CSSProperties} onContextMenu={e=>worktreeMenu(e,w)}>
             <button className="side-stash-main" title={`${worktreeTitle(w)}\n${t('Clique: localizar no grafo · Duplo clique: checkout · Botão direito: mais opções')}`} onClick={()=>{if(w.head&&layout.cols.has(w.head)){setRadarOpen(false);setSmartOpen(false);select(w.head,true);}}} onDoubleClick={()=>checkoutWorktree(w)}><FolderGit2 size={13}/><span className="side-stash-text"><span className="side-stash-msg">{w.main?`${worktreeName(w)} · ${t('principal')}`:worktreeName(w)}</span><span className="side-stash-sub">{w.prunable?t('a pasta não existe mais'):w.branch?w.branch:w.head?t('HEAD destacado · {sha}',{sha:w.head.slice(0,7)}):'?'}</span></span></button>
-            <span className="side-actions">{!w.prunable&&<button title={t('Checkout da worktree')} aria-label={t('Checkout da worktree')} disabled={!!busy} onClick={()=>checkoutWorktree(w)}><Laptop size={12}/></button>}{!w.main&&<button title={t('Converter worktree em branch…')} disabled={!!busy||!w.head} onClick={()=>openConvertWorktree(w)}><GitBranch size={12}/></button>}{w.prunable?<button title={t('Limpar registro da worktree')} disabled={!!busy||w.locked} onClick={()=>pruneWorktrees(w)}><Trash2 size={12}/></button>:<button title={t('Abrir worktree numa aba')} onClick={()=>onOpen(w.path)}><FolderOpen size={12}/></button>}</span>
+            <span className="side-actions">{!w.prunable&&runner.view&&(()=>{const label=t('Rodar {name} nesta worktree',{name:mainCommand?commandName(mainCommand):t('um comando')});return <button title={label} aria-label={label} onClick={()=>playWorktree(w)}><Play size={12}/></button>;})()}{!w.prunable&&<button title={t('Checkout da worktree')} aria-label={t('Checkout da worktree')} disabled={!!busy} onClick={()=>checkoutWorktree(w)}><Laptop size={12}/></button>}{!w.main&&<button title={t('Converter worktree em branch…')} disabled={!!busy||!w.head} onClick={()=>openConvertWorktree(w)}><GitBranch size={12}/></button>}{w.prunable?<button title={t('Limpar registro da worktree')} disabled={!!busy||w.locked} onClick={()=>pruneWorktrees(w)}><Trash2 size={12}/></button>:<button title={t('Abrir worktree numa aba')} onClick={()=>onOpen(w.path)}><FolderOpen size={12}/></button>}</span>
           </div>)])}
           {sideSection('local','Local',localBranches.length,localBranches.filter(b=>b.name.toLocaleLowerCase().includes(sf)).map(branchItem))}
           {remotesGrouped.map(g=>sideSection('r:'+g.remote,g.remote,g.total,g.list.map(branchItem)))}
@@ -1042,6 +1109,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
         </>}
         {/* Barra do Actions: só sobre o grafo (não no radar nem no painel do Actions) e se estiver ligada nas Configurações. */}
         {prefs.actionsBar&&!radarOpen&&!actionsOpen&&<Suspense fallback={null}><GitHubActionsProgress root={root} actions={actions} head={s.head} branch={s.branch} active={active} onOpen={openActions}/></Suspense>}
+        {runOpen&&!!runner.view?.runs.length&&<RunDock root={root} runs={runner.view.runs} selected={runSelected} onSelect={setRunSelected} onStop={r=>void stopRun(r.id)} onRestart={r=>void runIn(r.command,r.path)} onRemove={r=>void removeRun(r.id)} onClose={()=>setRunOpen(false)} onCopy={text=>copy(text,t('Saída copiada.'))}/>}
         <footer className="statusbar"><span className="status-path" title={s.root}>{tilde(s.root)}</span><span>{s.upstream?<>↑{s.ahead} ↓{s.behind} · {s.upstream}</>:t('sem upstream')}</span><span>{autoFetching?t('buscando novidades no remoto…'):s.lastFetch?t('último fetch {date}',{date:fmtRow(s.lastFetch)}):t('fetch ainda não executado')}</span>{s.autoFetchError&&<span className="warn" title={t('O fetch automático falhou e tenta de novo em alguns minutos:\n{error}',{error:s.autoFetchError})}><TriangleAlert size={11}/>{t('fetch automático falhou')}</span>}<span className="grow"/><span>{updated?t('atualizado {time}',{time:new Date(updated).toLocaleTimeString(locale(),{hour:'2-digit',minute:'2-digit'})}):''}</span>{versionLabel}<span title={t('Servidor local em 127.0.0.1: nada sai do computador')}><LockKeyhole size={11}/>local</span></footer>
       </main>
 
@@ -1143,6 +1211,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
         <p className="muted small">{tx('Prefere não perder nada? Use <b>Soft</b> (o que sai fica no próximo commit) ou <b>Mixed</b> (fica no WIP).')}</p>
         <pre className="cmd">{dirty?'git stash push\n':''}git reset --hard {short(resetTarget.sha)}</pre>
         <div className="modal-actions"><button className="btn ghost" data-autofocus onClick={()=>setDialog(null)} disabled={!!busy}>{t('Cancelar')}</button><button className="btn danger-solid" disabled={!!busy} onClick={()=>resetTo(resetTarget.sha,'hard')}><RotateCcw size={13}/>{busy==='reset'?t('Aplicando…'):'Reset hard'}</button></div></>;})()}
+      {dialog==='run-commands'&&runner.view&&<RunCommands view={runner.view} runAfter={!!runAfter} onSave={saveRunCommands} onCancel={()=>setDialog(null)}/>}
       {dialog==='worktree-convert'&&wtConv&&(()=>{const w=wtConv,name=wtBranch.trim(),detached=!w.branch,branch=w.branch||name,taken=detached&&!!name&&localBranches.some(b=>b.name===name);
         const cmds=[detached&&(w.prunable?`git branch ${name||`<${t('nome')}>`} ${w.head?.slice(0,7)}`:`git -C ${JSON.stringify(w.path)} switch -c ${name||`<${t('nome')}>`}`),wtRemove&&w.files>0&&`git -C ${JSON.stringify(w.path)} stash push --include-untracked`,wtRemove&&`git worktree remove ${JSON.stringify(w.path)}`].filter(Boolean);
         return <form onSubmit={runConvertWorktree}><h2 id="dialog-title"><FolderGit2 size={17}/>{t('Converter worktree em branch')}</h2>
@@ -1171,6 +1240,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
         <p>{tx('<b>Merge:</b> mostra antes quais arquivos terão conflito. Se houver, cada arquivo aparece em "Conflitos" e o aviso vermelho fica no topo até alguém resolver: escolha trecho a trecho a sua versão, a recebida ou as duas, ou edite no editor e marque como resolvido. Depois clique em <b>Concluir merge</b> — ou <b>Abortar</b> para voltar ao estado anterior.')}</p>
         <p>{tx('<b>Botão direito</b> numa branch, tag ou commit abre o menu: criar tag (já sugere o próximo número), push de tag e apagar branch ou tag, local ou no remoto.')}</p>
         <p>{tx('<b>Ferramentas avançadas:</b> com o botão direito numa branch, as ações aparecem em relação à branch atual: <b>merge</b>, <b>rebase</b> e <b>fast-forward</b>. Num commit (ou na ponta de uma branch): <b>cherry-pick</b> para a branch atual, <b>revert</b>, <b>reset</b> (soft, mixed ou hard) e checkout. Também dá para renomear a branch e fazer push de uma branch que não é a atual. Se parar em conflito, resolva no painel e clique em <b>Continuar</b>/<b>Concluir</b>, ou pule o commit ou aborte. Logo depois de cherry-pick, revert, reset ou rebase, o aviso oferece <b>Desfazer</b>.')}</p>
+        <p>{tx('<b>Rodar:</b> salve um comando, como <code>npm run dev</code>, e rode com {play} a branch atual, outra branch (com checkout antes) ou uma worktree (na pasta dela). A saída aparece abaixo do grafo, com o endereço local para abrir.',{play:<Play size={11}/>})}</p>
         <p>{tx('<b>Stash:</b> <b>Stash</b> (na barra de ações acima do grafo ou no painel de alterações) guarda as alterações e limpa o WIP. Os stashes ficam na lateral: clique num deles para ver os arquivos e as opções (<b>Pop</b>, <b>Aplicar</b>, <b>Branch</b>, <b>Apagar</b>). <b>Pop</b>, ao lado do Stash, traz de volta o mais recente. Se der conflito, o stash continua guardado.')}</p>
         <p>{tx('<b>Pull / Push / Fetch:</b> usam a autenticação Git já configurada. Com o GitHub ou o GitLab conectado no GitBriar, remotos <code>https://</code> desses servidores usam essa conta. O push forçado só acontece quando você pede, com <code>--force-with-lease</code>: se alguém enviou commits depois do seu último fetch, ele é recusado.')}</p>
         <p>{tx('<b>Publicar:</b> num repositório que só existe neste computador (sem remoto), o <b>Push</b> abre a publicação no GitHub ou no GitLab: escolha a conta (ou organização, ou grupo), o nome e a visibilidade — ou peça para a IA local preencher — e o GitBriar cria o projeto, liga como <code>origin</code> e envia a branch.')}</p>

@@ -25,6 +25,10 @@ export function unseenReleases(seen:string,list:Release[]=CHANGELOG){
 }
 
 export const CHANGELOG:Release[]=[
+  {version:'1.1.4',date:'2026-12-31',items:[
+    msg("<b>Rodar uma branch com um clique</b>: salve comandos como <b>npm run dev</b> no repositório e dê play na branch atual, em outra branch (com checkout antes) ou numa worktree, na pasta dela. A saída aparece abaixo do grafo, com o endereço local para abrir."),
+    msg("Dá para rodar o comando sozinho a cada checkout: ligue a opção em <b>Configurar comandos</b>."),
+  ]},
   {version:'1.1.3',date:'2026-12-25',items:[
     msg("Agora dá para fazer <b>checkout de worktrees</b>: duplo clique na worktree, ou em uma branch aberta nela. Em Configurações, Barra de projetos, escolha se ela abre em <b>outra aba</b> ou na <b>mesma aba</b>, com uma moldura laranja para lembrar onde você está."),
     msg("As worktrees aparecem na lateral e no grafo, e dá para convertê-las em branch ou limpar o registro das que perderam a pasta."),

@@ -20,6 +20,7 @@ import {locateInExplorer,systemOpenFile} from './explorer.mjs';
 import {langOf,errorText,msg,tr} from './i18n.mjs';
 import {LocalAI} from './smart-commit/ai/manager.mjs';
 import {SmartCommit} from './smart-commit/index.mjs';
+import {Runner} from './runner.mjs';
 import {pullRequestInfo,openPullRequest,forgeFor,protectionFor,protectedRejection,protectedContext,optionsFor,openRequests} from './pull-request.mjs';
 import {checkPublish,createGitHubRepo,githubOwners,createGitLabProject,gitlabNamespaces,repoContext,ruleSuggestion,aiSuggestion} from './publish.mjs';
 const project=path.resolve(fileURLToPath(new URL('../',import.meta.url)));
@@ -36,8 +37,9 @@ const RADAR_ACTIONS=new Set(['commit','switch','pull','push','branch','branch-de
 // aiDir: pasta dos modelos e do runtime da IA local (padrão: local-ai/ ao lado do settings.json).
 // aiOptions (testes): {fetchImpl, hardware} repassados ao LocalAI.
 // publishOptions (testes): {api, fetcher} da API do GitHub usada para criar repositórios (as do GitLab vêm de gitlabOptions).
+// runnerOptions (testes): {env} do Runner (comandos rodados numa branch).
 // gitlabOptions / vercelOptions (testes): {api, fetcher} das APIs do GitLab e da Vercel usadas pelas contas.
-export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,persist=true,configPath,distPath,secrets,oauth,fileManager,fileOpener=systemOpenFile,actionsOptions,aiDir,aiOptions,publishOptions,gitlabOptions={},vercelOptions={}}={}){
+export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,persist=true,configPath,distPath,secrets,oauth,fileManager,fileOpener=systemOpenFile,actionsOptions,aiDir,aiOptions,publishOptions,gitlabOptions={},vercelOptions={},runnerOptions={}}={}){
  const config=configPath||path.join(project,'.pindorama','settings.json');
  // initialError: {path, error} do primeiro repositório salvo que não abriu (sai traduzido em startError).
  const open=new Map();let active=null,recent=[],initialError=null;
@@ -49,6 +51,8 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
  // Smart Commit e IA local: nada é baixado nem carregado até a pessoa pedir.
  const localAI=new LocalAI({dir:aiDir||path.join(path.dirname(config),'local-ai'),saved:saved.smartCommit?.ai||{},persist:()=>save(),...aiOptions});
  const smartCommit=new SmartCommit({ai:localAI,saved:saved.smartCommit||{},persist:()=>save()});
+ // Comandos da pessoa (npm run dev…) rodando nas branches e worktrees.
+ const runner=new Runner({saved:saved.runCommands,persist:()=>save(),...runnerOptions});
  // Tira a aba e tudo o que roda por ela; quem chama cuida da aba ativa e de salvar.
  function dropRepo(root){radars.get(root)?.dispose();radars.delete(root);actionMonitors.get(root)?.dispose();actionMonitors.delete(root);smartCommit.forget(root);open.delete(root);}
  function addRepo(repo){
@@ -96,7 +100,7 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
   if(!persist)return Promise.resolve();
   const result=saveTail.then(async()=>{
    await mkdir(path.dirname(config),{recursive:true});
-   await writeFile(config,JSON.stringify({tabs:[...open.keys()],active,recent,tabLabels:Object.keys(tabLabels).length?tabLabels:undefined,cloneDir,cloneProtocol,github:github?.source==='gh'?{source:'gh'}:github?.token?{source:github.source,token:github.token}:undefined,gitlab:gitlab?.source==='glab'?{source:'glab',host:gitlab.host}:gitlab?.token?{source:'token',host:gitlab.host,token:gitlab.token}:undefined,vercel:vercel?.token?{source:'token',token:vercel.token}:undefined,setupDone:setupDone||undefined,prefs,githubActions:actionsPrefs.size?Object.fromEntries(actionsPrefs):undefined,conflictRadar:radarPrefs.size?Object.fromEntries(radarPrefs):undefined,smartCommit:smartCommit.state()},null,2),{mode:0o600});
+   await writeFile(config,JSON.stringify({tabs:[...open.keys()],active,recent,tabLabels:Object.keys(tabLabels).length?tabLabels:undefined,cloneDir,cloneProtocol,github:github?.source==='gh'?{source:'gh'}:github?.token?{source:github.source,token:github.token}:undefined,gitlab:gitlab?.source==='glab'?{source:'glab',host:gitlab.host}:gitlab?.token?{source:'token',host:gitlab.host,token:gitlab.token}:undefined,vercel:vercel?.token?{source:'token',token:vercel.token}:undefined,setupDone:setupDone||undefined,prefs,githubActions:actionsPrefs.size?Object.fromEntries(actionsPrefs):undefined,conflictRadar:radarPrefs.size?Object.fromEntries(radarPrefs):undefined,smartCommit:smartCommit.state(),runCommands:runner.state()},null,2),{mode:0o600});
   });
   saveTail=result.catch(()=>{});
   return result;
@@ -273,6 +277,11 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
     if(url.pathname==='/api/local-ai/settings'&&req.method==='GET')return send(res,200,localAI.settings);
     if(url.pathname==='/api/smart-commit/progress'&&req.method==='GET'){if(!repo)throw new GitError('Essa aba não está mais aberta.',404);return send(res,200,smartCommit.progress(repo.root));}
     if(url.pathname==='/api/smart-commit/repo-prefs'&&req.method==='GET'){if(!repo)throw new GitError('Essa aba não está mais aberta.',404);return send(res,200,smartCommit.prefs(repo.root));}
+    // Comandos rodados nas branches e worktrees: os salvos, o que está rodando e a saída de cada um.
+    if((url.pathname==='/api/run'||url.pathname==='/api/run/output')&&req.method==='GET'){
+     if(!repo)throw new GitError('Essa aba não está mais aberta.',404);
+     return send(res,200,url.pathname==='/api/run'?await runner.view(repo):runner.output(repo,Number(url.searchParams.get('id')),Number(url.searchParams.get('from')||0)));
+    }
     if(req.method!=='POST')throw new GitError('Rota não encontrada.',404);
     const input=await body(req);
     // Abas: abrir (ou ir para) um repositório, ativar, fechar, tirar da lista de recentes.
@@ -292,7 +301,7 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
     if(url.pathname==='/api/workspace/activate'){if(!open.has(input.root))throw new GitError('Essa aba não está aberta.',404);active=input.root;await save();return send(res,200,{ok:true,workspace:workspace(lang)});}
     if(url.pathname==='/api/workspace/close'){
      const keys=[...open.keys()],i=keys.indexOf(input.root);
-     if(i>=0){dropRepo(input.root);if(active===input.root){const rest=[...open.keys()];active=rest[Math.min(i,rest.length-1)]||null;}await save();}
+     if(i>=0){const group=runner.key(open.get(input.root));dropRepo(input.root);if(![...open.values()].some(r=>runner.key(r)===group))runner.forget(group);if(active===input.root){const rest=[...open.keys()];active=rest[Math.min(i,rest.length-1)]||null;}await save();}
      return send(res,200,{ok:true,workspace:workspace(lang)});
     }
     // Nova ordem das abas (arrastadas na barra ou nas Configurações): a lista tem de ter as mesmas abas abertas.
@@ -448,6 +457,10 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
      if(pushed&&actionMonitors.get(repo.root)===actionMonitor)void actionMonitor.pushed(pushed);
      return send(res,200,{ok:true,output:localized(result,lang)});
     }
+    if(url.pathname==='/api/run/commands')return send(res,200,await runner.configure(repo,input));
+    if(url.pathname==='/api/run/start')return send(res,200,await runner.start(repo,input));
+    if(url.pathname==='/api/run/stop')return send(res,200,await runner.stop(repo,input.id));
+    if(url.pathname==='/api/run/remove')return send(res,200,await runner.remove(repo,input.id));
     if(url.pathname==='/api/explorer')return send(res,200,await locateInExplorer(repo.root,input,fileManager));
     // Smart Commit: analisar não mexe no repositório; executar cria só os commits aprovados.
     if(url.pathname==='/api/smart-commit/analyze'){
@@ -500,6 +513,8 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
     if(url.pathname==='/api/worktree-preview')return send(res,200,await repo.worktreePreview(input));
     const actions={stage:()=>repo.stage(input.paths),unstage:()=>repo.unstage(input.paths),discard:()=>repo.discard(input.paths),'undo-discard':()=>repo.undoDiscard(input.stash),commit:()=>repo.commit(input),switch:()=>repo.switchBranch(input.branch,{autoStash:input.autoStash===true}),fetch:()=>repo.fetch(),'auto-fetch':()=>repo.autoFetch({minAge:Math.max(30000,Number(input.minAge)||60000)}),pull:()=>repo.pull({...input,autoStash:input.autoStash===true}),push:()=>repo.push({force:input.force===true}),branch:()=>repo.createBranch(input),merge:()=>repo.merge({...input,autoStash:input.autoStash===true}),'fast-forward':()=>repo.fastForward(input),'reset-to-remote':()=>repo.resetToRemote(input),'reset-undo':()=>repo.undoReset(input),'merge-abort':()=>repo.abortMerge(),tag:()=>repo.createTag(input),'tag-push':()=>repo.pushTag(input.name),'tag-delete':()=>repo.deleteTag(input),'branch-delete':()=>repo.deleteBranch(input),resolve:()=>repo.resolve(input),'stash-push':()=>repo.stashPush(input),'stash-apply':()=>repo.stashApply(input),'stash-drop':()=>repo.stashDrop(input),'stash-restore':()=>repo.stashRestore(input),'stash-branch':()=>repo.stashBranch(input),'cherry-pick':()=>repo.cherryPick({...input,autoStash:input.autoStash===true}),revert:()=>repo.revert({...input,autoStash:input.autoStash===true}),reset:()=>repo.reset(input),'undo-move':()=>repo.undoMove({...input,autoStash:input.autoStash===true}),rebase:()=>repo.rebase({...input,autoStash:input.autoStash===true}),'operation-skip':()=>repo.skipOperation(),'branch-rename':()=>repo.renameBranch(input),'checkout-commit':()=>repo.checkoutCommit({...input,autoStash:input.autoStash===true}),'push-branch':()=>repo.pushBranch(input),'branch-upstream':()=>repo.setUpstream(input),'worktree-convert':()=>repo.convertWorktree(input),'worktree-prune':()=>repo.pruneWorktrees(input)};
     const name=url.pathname.slice(5);const action=Object.hasOwn(actions,name)?actions[name]:null;if(!action)throw new GitError('Ação não encontrada.',404);
+    // A pasta da worktree vai ser apagada: o que roda nela para antes.
+    if(name==='worktree-convert'&&input.remove!==false)await runner.stopIn(input.path);
     let output;
     try{output=await action();}
     catch(e){
@@ -531,11 +546,11 @@ export async function createApp({repoPath=process.env.PINDORAMA_REPO,port=4317,p
   radarProbe=setInterval(()=>{for(const radar of radars.values())radar.schedule({probe:true});},15000);
   radarProbe.unref();
  });
- server.on('close',()=>{clearInterval(radarProbe);localAI.dispose();for(const radar of radars.values())radar.dispose();for(const monitor of actionMonitors.values())monitor.dispose();});
- return {server,getRepository:()=>active?open.get(active)||null:null};
+ server.on('close',()=>{clearInterval(radarProbe);runner.dispose();localAI.dispose();for(const radar of radars.values())radar.dispose();for(const monitor of actionMonitors.values())monitor.dispose();});
+ return {server,getRepository:()=>active?open.get(active)||null:null,dispose:()=>runner.dispose()};
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const port=Number(process.env.BRIAR_DEV_API_PORT??4317);
  const app=await createApp({port});app.server.on('error',e=>{console.error('Servidor Git:',e.message);process.exit(1);});app.server.listen(port,'127.0.0.1',()=>console.log(`GitBriar Git local: http://127.0.0.1:${port} (API somente neste computador)`));
- for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>app.server.close(()=>process.exit(0)));
+ for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{app.dispose();app.server.close(()=>process.exit(0));});
 }

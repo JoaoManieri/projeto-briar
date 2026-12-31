@@ -1217,3 +1217,35 @@ body:has(.app:not([hidden]) .actions-progress) .actions-toast{bottom:285px}
 .ref-pill .pill-stash:hover{background:color-mix(in srgb,var(--lane) 38%,transparent)}
 .ref-pill.current .pill-stash{background:rgba(0,0,0,.18)}
 .wip-waiting{display:flex;align-items:center;gap:6px}
+
+/* Rodar comandos: botão da lateral, marca na branch e saída abaixo do grafo */
+.run-nav{display:flex;align-items:center;gap:2px;margin:0 10px 6px;flex-shrink:0;border-radius:9px;padding-right:4px}
+.run-nav:hover,.run-nav.live{background:rgba(91,214,176,.12)}
+.run-nav-main{flex:1;min-width:0;display:flex;align-items:center;gap:9px;min-height:34px;padding:0 10px;color:var(--muted);text-align:left;font-size:13px}
+.run-nav-main span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.run-nav:hover .run-nav-main,.run-nav.live .run-nav-main{color:var(--accent)}
+.run-nav .icon-btn .run-dot{position:absolute;top:3px;right:3px}
+.run-dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--dim)}
+.run-dot.running{background:var(--accent);animation:run-pulse 1.8s ease-in-out infinite}
+.run-dot.stopping{background:var(--warn)}.run-dot.failed{background:var(--danger)}.run-dot.done{background:var(--accent)}
+@keyframes run-pulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.run-dot.running{animation:none}}
+.run-badge{display:grid;place-items:center;width:16px;height:16px;flex:none;cursor:pointer}
+.run-dock{display:flex;flex-direction:column;flex:0 0 38%;min-height:150px;border-top:1px solid var(--line-2);background:rgba(9,11,14,.72)}
+.run-dock-head{display:flex;align-items:center;gap:6px;flex-shrink:0;min-height:38px;padding:0 8px;border-bottom:1px solid var(--line);font-size:12px}
+.run-tabs{display:flex;gap:3px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
+.run-tab{display:flex;align-items:center;gap:7px;height:26px;padding:0 10px;border-radius:8px;color:var(--muted);white-space:nowrap}
+.run-tab b{font-weight:500}.run-tab:hover{background:var(--hover)}.run-tab.on{background:var(--hover-2);color:var(--text)}
+.run-tab-branch{color:var(--muted-2);font:11px var(--mono)}
+.run-state{color:var(--muted-2);white-space:nowrap}
+.run-dock a.btn{text-decoration:none}
+.run-output{flex:1;min-height:0;margin:0;padding:10px 14px;overflow:auto;font-size:12px;line-height:1.5;color:var(--text-2);white-space:pre-wrap;overflow-wrap:anywhere;outline:none;user-select:text}
+.center:has(.run-dock) .actions-progress{display:none}
+.center:has(.run-dock) .graph-scroll{padding-bottom:8px}
+.run-rows{display:flex;flex-direction:column;gap:8px}
+.run-row{display:flex;align-items:center;gap:8px}
+.run-row input{flex:1;min-width:0;height:36px;background:var(--fill);border:1px solid transparent;border-radius:10px;padding:0 12px;outline:none;color:var(--text)}
+.run-row input:focus{border-color:rgba(91,214,176,.6)}
+.run-row .run-row-cmd{flex:2;font:12.5px var(--mono)}
+.run-suggest{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 8px}
+.run-suggest .mono{font-family:var(--mono)}

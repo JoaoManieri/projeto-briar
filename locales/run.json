@@ -1,0 +1,174 @@
+{
+  "O comando precisa ter uma linha só, com até 1000 caracteres.": [
+    "The command must be a single line of up to 1000 characters.",
+    "El comando debe tener una sola línea, de hasta 1000 caracteres."
+  ],
+  "São no máximo {n} comandos por repositório.": [
+    "Up to {n} commands per repository.",
+    "Como máximo {n} comandos por repositorio."
+  ],
+  "Essa execução não existe mais.": [
+    "That run no longer exists.",
+    "Esa ejecución ya no existe."
+  ],
+  "Esse comando não está mais salvo neste repositório.": [
+    "That command is no longer saved in this repository.",
+    "Ese comando ya no está guardado en este repositorio."
+  ],
+  "A pasta dessa worktree não existe mais.": [
+    "That worktree's folder no longer exists.",
+    "La carpeta de ese worktree ya no existe."
+  ],
+  "Esse comando já está iniciando.": [
+    "That command is already starting.",
+    "Ese comando ya se está iniciando."
+  ],
+  "O GitBriar está fechando.": [
+    "GitBriar is closing.",
+    "GitBriar se está cerrando."
+  ],
+  "rodando": [
+    "running",
+    "en ejecución"
+  ],
+  "parando…": [
+    "stopping…",
+    "deteniendo…"
+  ],
+  "parado": [
+    "stopped",
+    "detenido"
+  ],
+  "falhou": [
+    "failed",
+    "falló"
+  ],
+  "falhou (código {code})": [
+    "failed (code {code})",
+    "falló (código {code})"
+  ],
+  "Saída dos comandos": [
+    "Command output",
+    "Salida de los comandos"
+  ],
+  "Abrir {url} no navegador": [
+    "Open {url} in the browser",
+    "Abrir {url} en el navegador"
+  ],
+  "Rodar de novo nesta pasta": [
+    "Run again in this folder",
+    "Ejecutar de nuevo en esta carpeta"
+  ],
+  "Copiar a saída": [
+    "Copy the output",
+    "Copiar la salida"
+  ],
+  "Esconder a saída (o comando continua rodando)": [
+    "Hide the output (the command keeps running)",
+    "Ocultar la salida (el comando sigue en ejecución)"
+  ],
+  "Parar {name}": [
+    "Stop {name}",
+    "Detener {name}"
+  ],
+  "Rodar {command} na pasta desta aba": [
+    "Run {command} in this tab's folder",
+    "Ejecutar {command} en la carpeta de esta pestaña"
+  ],
+  "Salve um comando, como npm run dev, para rodar as branches com um clique": [
+    "Save a command, like npm run dev, to run branches with one click",
+    "Guarda un comando, como npm run dev, para ejecutar las ramas con un clic"
+  ],
+  "Rodar um comando…": [
+    "Run a command…",
+    "Ejecutar un comando…"
+  ],
+  "Configurar comandos…": [
+    "Configure commands…",
+    "Configurar comandos…"
+  ],
+  "Comandos do repositório": [
+    "Repository commands",
+    "Comandos del repositorio"
+  ],
+  "O primeiro é o do botão de play; os outros ficam no botão direito das branches e worktrees. Numa worktree, o comando roda na pasta dela, sem checkout.": [
+    "The first one is what the play button runs; the others are in the right-click menu of branches and worktrees. In a worktree, the command runs in its folder, with no checkout.",
+    "El primero es el del botón de play; los demás están en el clic derecho de las ramas y los worktrees. En un worktree, el comando se ejecuta en su carpeta, sin checkout."
+  ],
+  "Comando": [
+    "Command",
+    "Comando"
+  ],
+  "Nome (opcional)": [
+    "Name (optional)",
+    "Nombre (opcional)"
+  ],
+  "Outro comando": [
+    "Another command",
+    "Otro comando"
+  ],
+  "Usar este comando, encontrado no projeto": [
+    "Use this command, found in the project",
+    "Usar este comando, encontrado en el proyecto"
+  ],
+  "Rodar o primeiro comando a cada checkout": [
+    "Run the first command on every checkout",
+    "Ejecutar el primer comando en cada checkout"
+  ],
+  "Os comandos ficam só neste computador. Worktree nova costuma vir sem as dependências: se precisar, use algo como npm install && npm run dev.": [
+    "Commands stay on this computer only. A new worktree usually comes without its dependencies: if needed, use something like npm install && npm run dev.",
+    "Los comandos se quedan solo en este ordenador. Un worktree nuevo suele venir sin las dependencias: si hace falta, usa algo como npm install && npm run dev."
+  ],
+  "Salvar e rodar": [
+    "Save and run",
+    "Guardar y ejecutar"
+  ],
+  "Comandos salvos.": [
+    "Commands saved.",
+    "Comandos guardados."
+  ],
+  "Checkout e rodar {name}": [
+    "Check out and run {name}",
+    "Checkout y ejecutar {name}"
+  ],
+  "Rodar {name}": [
+    "Run {name}",
+    "Ejecutar {name}"
+  ],
+  "Checkout e rodar": [
+    "Check out and run",
+    "Checkout y ejecutar"
+  ],
+  "Rodar": [
+    "Run",
+    "Ejecutar"
+  ],
+  "Rodando {name}. Clique para ver a saída": [
+    "Running {name}. Click to see the output",
+    "Ejecutando {name}. Haz clic para ver la salida"
+  ],
+  "um comando": [
+    "a command",
+    "un comando"
+  ],
+  "Rodar {name} na worktree desta branch": [
+    "Run {name} in this branch's worktree",
+    "Ejecutar {name} en el worktree de esta rama"
+  ],
+  "Checkout de {branch} e rodar {name}": [
+    "Check out {branch} and run {name}",
+    "Checkout de {branch} y ejecutar {name}"
+  ],
+  "Rodar {name} nesta worktree": [
+    "Run {name} in this worktree",
+    "Ejecutar {name} en este worktree"
+  ],
+  "Saída copiada.": [
+    "Output copied.",
+    "Salida copiada."
+  ],
+  "<b>Rodar:</b> salve um comando, como <code>npm run dev</code>, e rode com {play} a branch atual, outra branch (com checkout antes) ou uma worktree (na pasta dela). A saída aparece abaixo do grafo, com o endereço local para abrir.": [
+    "<b>Run:</b> save a command, like <code>npm run dev</code>, and use {play} to run the current branch, another branch (checked out first) or a worktree (in its folder). The output shows up below the graph, with the local address to open.",
+    "<b>Ejecutar:</b> guarda un comando, como <code>npm run dev</code>, y ejecuta con {play} la rama actual, otra rama (con checkout antes) o un worktree (en su carpeta). La salida aparece debajo del grafo, con la dirección local para abrir."
+  ]
+}

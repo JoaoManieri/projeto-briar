@@ -34,7 +34,7 @@ let win=null;
 async function start(){
   const port=await freePort(4317);
   const configPath=path.join(app.getPath('userData'),'settings.json');
-  const {server}=await createApp({
+  const {server,dispose}=await createApp({
     port,
     repoPath:process.env.BRIAR_REPO||undefined,
     configPath,
@@ -49,7 +49,7 @@ async function start(){
     fileOpener:async target=>{const error=await shell.openPath(target);if(error)throw new Error(error);},
   });
   await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',resolve);});
-  app.on('before-quit',()=>server.close());
+  app.on('before-quit',()=>{dispose();server.close();});
 
   win=new BrowserWindow({
     width:1440,height:880,minWidth:1024,minHeight:640,
