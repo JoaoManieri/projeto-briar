@@ -660,7 +660,6 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
         :{label:checkout?t('Checkout e rodar {name}',{name}):t('Rodar {name}',{name}),icon:<Play size={13}/>,title:c.command,disabled:!!busy,run:()=>play(c.id)};
     };
     if(!v.commands.length)return [{label:t('Rodar um comando…'),icon:<Play size={13}/>,disabled:!!busy,run:()=>play()}];
-    if(v.commands.length===1)return [item(v.commands[0])];
     return [{label:checkout?t('Checkout e rodar'):t('Rodar'),icon:<Play size={13}/>,submenu:[...v.commands.map(item),'sep',config]}];
   }
   async function openConvertWorktree(w:Worktree){
