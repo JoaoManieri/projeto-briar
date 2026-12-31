@@ -44,6 +44,8 @@ test('sugestões: scripts do package.json com o gerenciador do projeto',async()=
  const dir=await mkdtemp(path.join(os.tmpdir(),'briar-sug-'));assert.deepEqual(await suggestCommands(dir),[]);
  await writeFile(path.join(dir,'package.json'),JSON.stringify({scripts:{lint:'x',build:'x',dev:'x',prepare:'x','ruim; rm':'x'}}));await writeFile(path.join(dir,'yarn.lock'),'');
  assert.deepEqual(await suggestCommands(dir),['yarn run dev','yarn run build','yarn run lint']);
+ const jogo=await mkdtemp(path.join(os.tmpdir(),'briar-sug-'));await writeFile(path.join(jogo,'project.godot'),'');
+ assert.deepEqual(await suggestCommands(jogo),['godot --path .']);
 });
 test('ambiente: sem as variáveis do GitBriar e com PATH',async()=>{
  const got=await shellEnv({...process.env,BRIAR_REPO:'/x',ELECTRON_RUN_AS_NODE:'1'});

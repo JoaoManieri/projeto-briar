@@ -74,6 +74,7 @@ export async function suggestCommands(root){
  }catch{}
  if(has('Cargo.toml'))out.push('cargo run');
  if(has('go.mod'))out.push('go run .');
+ if(has('project.godot'))out.push('godot --path .');
  if(has('manage.py'))out.push('python manage.py runserver');
  if(['compose.yaml','compose.yml','docker-compose.yml','docker-compose.yaml'].some(has))out.push('docker compose up');
  return out.slice(0,8);
