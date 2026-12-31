@@ -22,7 +22,7 @@ function initialLang():Prefs['lang']{
   return 'auto';
 }
 
-const runView=(commands:{id:string;name:string;command:string}[]=[],onCheckout=false)=>({commands,onCheckout,suggestions:['npm run dev','npm run build'],runs:[]});
+const runView=(commands:{id:string;name:string;command:string;raw:boolean}[]=[],vars:{name:string;value:string}[]=[],onCheckout=false)=>({commands,vars,onCheckout,suggestions:['npm run dev','npm run build'],runs:[]});
 function create(){
   const all=new Map<string,Entry>();
   for(const repo of seedRepos()){
@@ -158,7 +158,7 @@ function handle(route:string,body:any,repoKey:string|undefined,signal?:AbortSign
   if(path.startsWith('local-ai/')){if(path==='local-ai/settings')return d.smart.setAISettings(body);throw unavailable();}
   const e=needRepo(),repo=e.repo;
   switch(path){
-    case 'run/commands':{const v=runView((body.commands||[]).map((c:any,i:number)=>({id:c.id||'c'+Date.now().toString(36)+i,name:c.name||'',command:String(c.command)})),body.onCheckout===true);d.run.set(repo.root,v);return v;}
+    case 'run/commands':{const v=runView((body.commands||[]).map((c:any,i:number)=>({id:c.id||'c'+Date.now().toString(36)+i,name:c.name||'',command:String(c.command),raw:c.raw===true})),(body.vars||[]).filter((v:any)=>v.name),body.onCheckout===true);d.run.set(repo.root,v);return v;}
     case 'run/start':case 'run/stop':case 'run/remove':throw unavailable();
     case 'actions/settings':return e.actions.configure(body);
     case 'actions/jobs':return e.actions.jobs(body);

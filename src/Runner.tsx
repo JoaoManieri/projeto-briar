@@ -1,13 +1,15 @@
 // Rodar comandos salvos (npm run dev…) na branch atual, numa outra (com checkout) ou numa worktree.
 // O servidor (server/runner.mjs) guarda os comandos por repositório e cuida dos processos.
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {Copy,ExternalLink,LoaderCircle,Play,Plus,RotateCw,Settings2,Square,Terminal,Trash2,X} from 'lucide-react';
+import {CircleAlert,Copy,ExternalLink,LoaderCircle,Play,Plus,RotateCw,Settings2,Square,Terminal,Trash2,X} from 'lucide-react';
 import {api} from './api';
 import {t} from './i18n';
 
-export type RunCommand={id:string;name:string;command:string};
+export type RunCommand={id:string;name:string;command:string;raw:boolean}; // raw: não troca {{NOME}} no comando
+export type RunVar={name:string;value:string};
+export type RunSettings={commands:Partial<RunCommand>[];vars:RunVar[];onCheckout:boolean};
 export type Run={id:number;command:string;name:string;line:string;path:string;branch:string|null;state:'running'|'stopping'|'stopped'|'done'|'failed';code:number|null;startedAt:number;endedAt:number|null;urls:string[]};
-export type RunView={commands:RunCommand[];onCheckout:boolean;suggestions:string[];runs:Run[]};
+export type RunView={commands:RunCommand[];vars:RunVar[];onCheckout:boolean;suggestions:string[];runs:Run[]};
 export const runLive=(r:Run)=>r.state==='running'||r.state==='stopping';
 export const commandName=(c:RunCommand)=>c.name||c.command;
 
@@ -24,7 +26,7 @@ export function useRunner(root:string,active:boolean){
     start:(command:string,path?:string):Promise<{id:number}>=>track(()=>api('run/start',{command,path},undefined,root),r=>r.view),
     stop:(id:number)=>track(()=>api('run/stop',{id},undefined,root)),
     remove:(id:number)=>track(()=>api('run/remove',{id},undefined,root)),
-    save:(commands:Partial<RunCommand>[],onCheckout:boolean):Promise<RunView>=>track(()=>api('run/commands',{commands,onCheckout},undefined,root)),
+    save:(settings:RunSettings):Promise<RunView>=>track(()=>api('run/commands',settings,undefined,root)),
   };
 }
 
@@ -84,28 +86,45 @@ export function RunNav({view,here,open,disabled,onPlay,onStop,onToggle,onConfigu
   </div>;
 }
 
-type Row={key:number;id?:string;name:string;command:string};
+type Row={key:number;id?:string;name:string;command:string;raw:boolean};
+type VarRow=RunVar&{key:number};
+// O mesmo formato de server/runner.mjs: {{NOME}}, com nome simples.
+const usedVars=(command:string)=>[...new Set([...command.matchAll(/\{\{\s*([A-Za-z_]\w*)\s*\}\}/g)].map(m=>m[1]))];
+const SYNTAX='{{'+'PORT}}';
 /** Diálogo com os comandos do repositório. runAfter: o play que abriu o diálogo, feito ao salvar. */
-export function RunCommands({view,runAfter,onSave,onCancel}:{view:RunView;runAfter:boolean;onSave:(commands:Partial<RunCommand>[],onCheckout:boolean)=>Promise<void>;onCancel:()=>void}){
-  const next=useRef(0),row=(c?:Partial<RunCommand>):Row=>({key:next.current++,id:c?.id,name:c?.name||'',command:c?.command||''});
+export function RunCommands({view,runAfter,onSave,onCancel}:{view:RunView;runAfter:boolean;onSave:(settings:RunSettings)=>Promise<void>;onCancel:()=>void}){
+  const next=useRef(0),row=(c?:Partial<RunCommand>):Row=>({key:next.current++,id:c?.id,name:c?.name||'',command:c?.command||'',raw:!!c?.raw});
   const [rows,setRows]=useState<Row[]>(()=>view.commands.length?view.commands.map(row):[row()]);
+  const [vars,setVars]=useState<VarRow[]>(()=>view.vars.map(v=>({...v,key:next.current++})));
+  const changeVar=(key:number,patch:Partial<RunVar>)=>setVars(list=>list.map(v=>v.key===key?{...v,...patch}:v));
+  const missing=(r:Row)=>r.raw?[]:usedVars(r.command).filter(n=>!vars.some(v=>v.name.trim()===n));
   const [onCheckout,setOnCheckout]=useState(view.onCheckout);
   const [saving,setSaving]=useState(false);
   const change=(key:number,patch:Partial<Row>)=>setRows(list=>list.map(r=>r.key===key?{...r,...patch}:r));
   const filled=rows.filter(r=>r.command.trim()),free=view.suggestions.filter(c=>!rows.some(r=>r.command.trim()===c));
   const suggest=(command:string)=>setRows(list=>{const i=list.findIndex(r=>!r.command.trim());return i<0?[...list,row({command})]:list.map((r,n)=>n===i?{...r,command}:r);});
-  async function submit(e:React.FormEvent){e.preventDefault();if(saving)return;setSaving(true);try{await onSave(filled.map(({id,name,command})=>({id,name,command})),onCheckout);}finally{setSaving(false);}}
+  async function submit(e:React.FormEvent){e.preventDefault();if(saving)return;setSaving(true);try{await onSave({commands:filled.map(({id,name,command,raw})=>({id,name,command,raw})),vars:vars.map(({name,value})=>({name,value})),onCheckout});}finally{setSaving(false);}}
   return <form onSubmit={submit}><h2 id="dialog-title"><Play size={17}/>{t('Comandos do repositório')}</h2>
     <p className="modal-text">{t('O primeiro é o do botão de play; os outros ficam no botão direito das branches e worktrees. Numa worktree, o comando roda na pasta dela, sem checkout.')}</p>
-    <div className="run-rows">{rows.map((r,i)=><div key={r.key} className="run-row">
+    <div className="run-rows">{rows.map((r,i)=><div key={r.key}><div className="run-row">
       <input className="run-row-cmd" data-autofocus={i===0||undefined} aria-label={t('Comando')} placeholder="npm run dev" maxLength={1000} value={r.command} onChange={e=>change(r.key,{command:e.target.value})} spellCheck={false} autoComplete="off"/>
       <input aria-label={t('Nome (opcional)')} placeholder={t('Nome (opcional)')} maxLength={40} value={r.name} onChange={e=>change(r.key,{name:e.target.value})} autoComplete="off"/>
-      <button type="button" className="icon-btn" title={t('Remover')} aria-label={t('Remover')} onClick={()=>setRows(list=>list.length>1?list.filter(x=>x.key!==r.key):[row()])}><Trash2 size={14}/></button>
+      <button type="button" className="icon-btn" title={t('Remover')} aria-label={t('Remover')} onClick={()=>setRows(list=>list.length>1?list.filter(x=>x.key!==r.key):[row()])}><Trash2 size={14}/></button></div>
+      {(r.raw||r.command.includes('{{'))&&<label className="check run-row-vars"><input type="checkbox" checked={!r.raw} onChange={e=>change(r.key,{raw:!e.target.checked})}/>{t('Trocar {syntax} pelas variáveis abaixo (desmarque se as chaves são do próprio comando)',{syntax:'{{ }}'})}</label>}
+      {missing(r).map(name=><p key={name} className="note run-row-vars"><CircleAlert size={13}/><span>{t('A variável {name} ainda não existe.',{name})}</span><button type="button" className="btn ghost xs" onClick={()=>setVars(list=>[...list,{key:next.current++,name,value:''}])}><Plus size={11}/>{t('Criar')}</button></p>)}
     </div>)}</div>
     <div className="run-suggest">{rows.length<12&&<button type="button" className="btn ghost xs" onClick={()=>setRows(list=>[...list,row()])}><Plus size={11}/>{t('Outro comando')}</button>}
       {rows.length<12&&free.map(c=><button key={c} type="button" className="btn ghost xs mono" title={t('Usar este comando, encontrado no projeto')} onClick={()=>suggest(c)}>{c}</button>)}</div>
+    <h3 className="run-vars-title">{t('Variáveis')}</h3>
+    <p className="muted small">{t('Use {syntax} no comando para pôr o valor ali. O programa também as recebe como variáveis de ambiente.',{syntax:SYNTAX})}</p>
+    {vars.length>0&&<div className="run-rows">{vars.map(v=><div key={v.key} className="run-row">
+      <input className="run-row-var" aria-label={t('Nome da variável')} placeholder="PORT" maxLength={64} value={v.name} onChange={e=>changeVar(v.key,{name:e.target.value.replace(/\W/g,'_')})} spellCheck={false} autoComplete="off"/>
+      <input className="run-row-cmd" aria-label={t('Valor')} placeholder="3000" maxLength={4000} value={v.value} onChange={e=>changeVar(v.key,{value:e.target.value})} spellCheck={false} autoComplete="off"/>
+      <button type="button" className="icon-btn" title={t('Remover')} aria-label={t('Remover')} onClick={()=>setVars(list=>list.filter(x=>x.key!==v.key))}><Trash2 size={14}/></button>
+    </div>)}</div>}
+    <div className="run-suggest">{vars.length<30&&<button type="button" className="btn ghost xs" onClick={()=>setVars(list=>[...list,{key:next.current++,name:'',value:''}])}><Plus size={11}/>{t('Adicionar variável')}</button>}</div>
     <label className="check"><input type="checkbox" checked={onCheckout} onChange={e=>setOnCheckout(e.target.checked)}/>{t('Rodar o primeiro comando a cada checkout')}</label>
-    <p className="muted small">{t('Os comandos ficam só neste computador. Worktree nova costuma vir sem as dependências: se precisar, use algo como npm install && npm run dev.')}</p>
+    <p className="muted small">{t('Comandos e variáveis ficam só neste computador, em texto simples. Worktree nova costuma vir sem as dependências: se precisar, use algo como npm install && npm run dev.')}</p>
     <div className="modal-actions"><button type="button" className="btn ghost" disabled={saving} onClick={onCancel}>{t('Cancelar')}</button><button className="btn primary" type="submit" disabled={saving||(runAfter&&!filled.length)}>{runAfter&&<Play size={13}/>}{saving?t('Salvando…'):runAfter?t('Salvar e rodar'):t('Salvar')}</button></div>
   </form>;
 }

@@ -115,10 +115,6 @@
     "Run the first command on every checkout",
     "Ejecutar el primer comando en cada checkout"
   ],
-  "Os comandos ficam só neste computador. Worktree nova costuma vir sem as dependências: se precisar, use algo como npm install && npm run dev.": [
-    "Commands stay on this computer only. A new worktree usually comes without its dependencies: if needed, use something like npm install && npm run dev.",
-    "Los comandos se quedan solo en este ordenador. Un worktree nuevo suele venir sin las dependencias: si hace falta, usa algo como npm install && npm run dev."
-  ],
   "Salvar e rodar": [
     "Save and run",
     "Guardar y ejecutar"
@@ -170,5 +166,61 @@
   "<b>Rodar:</b> salve um comando, como <code>npm run dev</code>, e rode com {play} a branch atual, outra branch (com checkout antes) ou uma worktree (na pasta dela). A saída aparece abaixo do grafo, com o endereço local para abrir.": [
     "<b>Run:</b> save a command, like <code>npm run dev</code>, and use {play} to run the current branch, another branch (checked out first) or a worktree (in its folder). The output shows up below the graph, with the local address to open.",
     "<b>Ejecutar:</b> guarda un comando, como <code>npm run dev</code>, y ejecuta con {play} la rama actual, otra rama (con checkout antes) o un worktree (en su carpeta). La salida aparece debajo del grafo, con la dirección local para abrir."
+  ],
+  "A variável {name} não existe neste repositório. Crie-a em Configurar comandos ou, se as chaves são do próprio comando, desligue a troca de variáveis nele.": [
+    "The variable {name} doesn't exist in this repository. Create it in Configure commands or, if the braces belong to the command itself, turn off variable replacement for it.",
+    "La variable {name} no existe en este repositorio. Créala en Configurar comandos o, si las llaves son del propio comando, desactiva el reemplazo de variables en él."
+  ],
+  "Nome de variável inválido: {name}. Use letras, números e _, sem começar por número.": [
+    "Invalid variable name: {name}. Use letters, numbers and _, not starting with a number.",
+    "Nombre de variable no válido: {name}. Usa letras, números y _, sin empezar por un número."
+  ],
+  "A variável {name} está repetida.": [
+    "The variable {name} is repeated.",
+    "La variable {name} está repetida."
+  ],
+  "O valor de {name} precisa ter uma linha só, com até 4000 caracteres.": [
+    "The value of {name} must be a single line of up to 4000 characters.",
+    "El valor de {name} debe tener una sola línea, de hasta 4000 caracteres."
+  ],
+  "São no máximo {n} variáveis por repositório.": [
+    "Up to {n} variables per repository.",
+    "Como máximo {n} variables por repositorio."
+  ],
+  "Trocar {syntax} pelas variáveis abaixo (desmarque se as chaves são do próprio comando)": [
+    "Replace {syntax} with the variables below (uncheck if the braces belong to the command itself)",
+    "Reemplazar {syntax} por las variables de abajo (desmarca si las llaves son del propio comando)"
+  ],
+  "A variável {name} ainda não existe.": [
+    "The variable {name} doesn't exist yet.",
+    "La variable {name} todavía no existe."
+  ],
+  "Variáveis": [
+    "Variables",
+    "Variables"
+  ],
+  "Use {syntax} no comando para pôr o valor ali. O programa também as recebe como variáveis de ambiente.": [
+    "Use {syntax} in the command to put the value there. The program also gets them as environment variables.",
+    "Usa {syntax} en el comando para poner el valor ahí. El programa también las recibe como variables de entorno."
+  ],
+  "Nome da variável": [
+    "Variable name",
+    "Nombre de la variable"
+  ],
+  "Valor": [
+    "Value",
+    "Valor"
+  ],
+  "Adicionar variável": [
+    "Add variable",
+    "Añadir variable"
+  ],
+  "Criar": [
+    "Create",
+    "Crear"
+  ],
+  "Comandos e variáveis ficam só neste computador, em texto simples. Worktree nova costuma vir sem as dependências: se precisar, use algo como npm install && npm run dev.": [
+    "Commands and variables stay on this computer only, in plain text. A new worktree usually comes without its dependencies: if needed, use something like npm install && npm run dev.",
+    "Los comandos y las variables se quedan solo en este ordenador, en texto simple. Un worktree nuevo suele venir sin las dependencias: si hace falta, usa algo como npm install && npm run dev."
   ]
 }

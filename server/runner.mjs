@@ -11,10 +11,43 @@ import path from 'node:path';
 import {GitError} from './git.mjs';
 
 const WIN=process.platform==='win32';
-const MAX_COMMANDS=12,MAX_OUTPUT=200000,MAX_URLS=4;
+const MAX_COMMANDS=12,MAX_VARS=30,MAX_OUTPUT=200000,MAX_URLS=4;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 
-/** Comandos de um repositório: {commands:[{id,name,command}], onCheckout}. strict: recusa em vez de ignorar. */
+// Variáveis no texto do comando: {{NOME}}, que não se confunde com ${NOME} e $NOME do shell. O que não é um nome
+// simples ({{.Names}} do docker, {{json .}}) fica como está.
+const VAR=/\{\{\s*([A-Za-z_]\w*)\s*\}\}/g;
+/** Troca {{NOME}} pelo valor. O valor entra como texto, então pode trazer mais de um argumento. */
+export function fillVars(command,vars){
+ return command.replace(VAR,(m,name)=>{
+  const v=vars.find(x=>x.name===name);
+  if(!v)throw new GitError('A variável {name} não existe neste repositório. Crie-a em Configurar comandos ou, se as chaves são do próprio comando, desligue a troca de variáveis nele.',400,{name});
+  return v.value;
+ });
+}
+function cleanVars(input,strict){
+ const vars=[];
+ for(const v of Array.isArray(input)?input:[]){
+  const name=typeof v?.name==='string'?v.name.trim():'',value=typeof v?.value==='string'?v.value:'';
+  if(!name&&!value)continue;
+  const error=!/^[A-Za-z_]\w{0,63}$/.test(name)?new GitError('Nome de variável inválido: {name}. Use letras, números e _, sem começar por número.',400,{name:name||'""'})
+   :vars.some(x=>x.name===name)?new GitError('A variável {name} está repetida.',400,{name})
+   :value.length>4000||/[\u0000-\u001f\u007f]/.test(value)?new GitError('O valor de {name} precisa ter uma linha só, com até 4000 caracteres.',400,{name})
+   :vars.length>=MAX_VARS?new GitError('São no máximo {n} variáveis por repositório.',400,{n:MAX_VARS}):null;
+  if(error){if(strict)throw error;continue;}
+  vars.push({name,value});
+ }
+ return vars;
+}
+// Variáveis da pessoa por cima do ambiente. No Windows os nomes não diferenciam maiúsculas (Path e PATH são a mesma).
+function withVars(env,vars){
+ const out={...env};
+ for(const {name,value} of vars){if(WIN)for(const k of Object.keys(out))if(k.toUpperCase()===name.toUpperCase())delete out[k];out[name]=value;}
+ return out;
+}
+
+/** Configuração de um repositório: {commands:[{id,name,command,raw}], vars:[{name,value}], onCheckout}.
+ * raw: não troca {{NOME}} no comando. strict: recusa o que for inválido em vez de ignorar. */
 export function cleanRunSettings(input,{strict=false}={}){
  const list=Array.isArray(input?.commands)?input.commands:[],commands=[],ids=new Set();
  for(const c of list){
@@ -25,9 +58,9 @@ export function cleanRunSettings(input,{strict=false}={}){
   const name=typeof c.name==='string'?c.name.replace(/[\u0000-\u001f\u007f]+/g,' ').trim().slice(0,40).trim():'';
   let id=typeof c.id==='string'&&/^[a-z0-9]{1,16}$/.test(c.id)&&!ids.has(c.id)?c.id:'';
   while(!id||ids.has(id))id=randomBytes(4).toString('hex');
-  ids.add(id);commands.push({id,name,command});
+  ids.add(id);commands.push({id,name,command,raw:c.raw===true});
  }
- return {commands,onCheckout:input?.onCheckout===true};
+ return {commands,vars:cleanVars(input?.vars,strict),onCheckout:input?.onCheckout===true};
 }
 
 /** Sugestões pelo que existe na pasta: scripts do package.json e comandos usuais de outras linguagens. */
@@ -100,7 +133,7 @@ export class Runner{
   this.persist=persist;this.runs=new Map();this.starting=new Set();this.next=1;this.loadEnv=env||(()=>shellEnv());this.envPromise=null;this.disposed=false;
  }
  key(repo){return repo.mainRoot||repo.root;}
- state(){const list=[...this.settings].filter(([,v])=>v.commands.length||v.onCheckout);return list.length?Object.fromEntries(list):undefined;}
+ state(){const list=[...this.settings].filter(([,v])=>v.commands.length||v.vars.length||v.onCheckout);return list.length?Object.fromEntries(list):undefined;}
  env(){return this.envPromise??=this.loadEnv();}
  of(repo){return this.settings.get(this.key(repo))||cleanRunSettings();}
  async view(repo){
@@ -115,7 +148,8 @@ export class Runner{
  }
  find(repo,id){const run=[...this.runs.values()].find(r=>r.id===id&&r.key===this.key(repo));if(!run)throw new GitError('Essa execução não existe mais.',404);return run;}
  async start(repo,{command:id,path:target}={}){
-  const cmd=this.of(repo).commands.find(c=>c.id===id);if(!cmd)throw new GitError('Esse comando não está mais salvo neste repositório.',404);
+  const {commands,vars}=this.of(repo),cmd=commands.find(c=>c.id===id);if(!cmd)throw new GitError('Esse comando não está mais salvo neste repositório.',404);
+  const script=cmd.raw?cmd.command:fillVars(cmd.command,vars);
   const trees=await repo.worktrees(),tree=target===undefined?trees.find(w=>w.current):trees.find(w=>w.path===target);
   if(target!==undefined&&!tree)throw new GitError('Worktree não encontrada.',404);
   if(tree?.prunable)throw new GitError('A pasta dessa worktree não existe mais.',409);
@@ -124,18 +158,19 @@ export class Runner{
   this.starting.add(slot);
   try{
    const before=this.runs.get(slot);if(before)await this.end(before);
-   const env=await this.env();
+   const env=withVars(await this.env(),vars);
    if(this.disposed)throw new GitError('O GitBriar está fechando.',503);
    const run={id:this.next++,key:this.key(repo),slot,cwd,command:cmd.id,name:cmd.name||cmd.command,line:cmd.command,path:tree?.path||repo.root,branch:tree?.branch||null,state:'running',code:null,startedAt:Date.now(),endedAt:null,urls:[],text:'',total:0,child:null,stopping:null};
-   this.runs.delete(slot);this.runs.set(slot,run);this.launch(run,env);
+   this.runs.delete(slot);this.runs.set(slot,run);this.launch(run,script,env);
    return {id:run.id,view:await this.view(repo)};
   }finally{this.starting.delete(slot);}
  }
- launch(run,env){
+ // A saída mostra o comando como foi escrito, com {{NOME}}: valores (senhas, tokens) não aparecem nela.
+ launch(run,script,env){
   this.write(run,`$ ${run.line}\n`);
   // Fora do Windows o comando vira líder de um grupo de processos, para parar também os filhos (npm → node → vite).
   let child;
-  try{child=spawn(run.line,{cwd:run.cwd,env,shell:WIN?true:shellOf(env),detached:!WIN,windowsHide:true,stdio:['ignore','pipe','pipe']});}
+  try{child=spawn(script,{cwd:run.cwd,env,shell:WIN?true:shellOf(env),detached:!WIN,windowsHide:true,stdio:['ignore','pipe','pipe']});}
   catch(e){this.write(run,e.message+'\n');this.finish(run,null);return;}
   run.child=child;
   for(const stream of [child.stdout,child.stderr]){

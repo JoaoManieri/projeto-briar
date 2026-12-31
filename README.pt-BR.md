@@ -129,7 +129,7 @@ A fixture cria repositórios descartáveis com dois remotos GitHub, vários work
   - Depois, **Concluir merge** ou **Abortar**.
 
   ![Editor de conflitos](docs/images/conflict-editor.png)
-- **Rodar uma branch com um clique.** Salve comandos como `npm run dev` por repositório e dê play na branch atual, em outra branch (com checkout antes) ou numa worktree (na pasta dela, sem checkout). A saída aparece abaixo do grafo, com parar, rodar de novo e o endereço local. Também dá para rodar o comando a cada checkout. Os comandos ficam no seu computador e nunca são lidos do repositório.
+- **Rodar uma branch com um clique.** Salve comandos como `npm run dev` por repositório e dê play na branch atual, em outra branch (com checkout antes) ou numa worktree (na pasta dela, sem checkout). A saída aparece abaixo do grafo, com parar, rodar de novo e o endereço local. Também dá para rodar o comando a cada checkout. Variáveis suas entram no comando como `{{PORT}}` (sem conflito com o `${PORT}` do shell) e no ambiente do programa; se as chaves forem do próprio comando, desligue a troca nele. Os comandos ficam no seu computador e nunca são lidos do repositório.
 - **Botão direito em branches, tags e commits** (na lateral, no grafo e na lista "+N").
   - **Branch:** as ações aparecem em relação à branch atual: fast-forward, merge, rebase da atual sobre ela, cherry-pick da ponta dela para a atual, reset da atual até ela, checkout, push (inclusive de uma branch que não é a atual), acompanhar ou parar de acompanhar a branch remota, renomear, criar tag ali, apagar a local, apagar no remoto ou as duas.
     - A branch atual não pode ser apagada.

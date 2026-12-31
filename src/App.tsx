@@ -26,7 +26,7 @@ import {ConflictResolver} from './ConflictResolver';
 import {Publish,type PublishInput} from './Publish';
 import {PullRequest,type PrForge,type PrRequest} from './PullRequest';
 import {openLink} from './links';
-import {RunCommands,RunDock,RunNav,commandName,runLive,useRunner,type RunCommand} from './Runner';
+import {RunCommands,RunDock,RunNav,commandName,runLive,useRunner,type RunCommand,type RunSettings} from './Runner';
 import {DEMO,DEMO_BUILD,enterDemo,exitDemo} from './demo/flag';
 import {TabBar,moveTo,tabTitle,type Tab,type TabMeta} from './TabBar';
 
@@ -643,9 +643,9 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
   }
   // Worktree onde a branch (ou a local de uma remota) está aberta.
   const heldBy=(name:string)=>worktreeOf(allBranches.find(b=>b.name===name)?.remote?name.slice(remoteOf(name).length+1):name);
-  async function saveRunCommands(commands:Partial<RunCommand>[],onCheckout:boolean){
+  async function saveRunCommands(settings:RunSettings){
     try{
-      const v=await runner.save(commands,onCheckout),after=runAfter,first=v.commands[0]?.id;setDialog(null);setRunAfter(null);
+      const v=await runner.save(settings),after=runAfter,first=v.commands[0]?.id;setDialog(null);setRunAfter(null);
       if(!after)setToast(t('Comandos salvos.'));
       else if(first){if(after.path)void runIn(first,after.path);else playBranch(after.branch||s?.branch||'',first);}
     }catch(e){setError((e as Error).message);}

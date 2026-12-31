@@ -1249,3 +1249,8 @@ body:has(.app:not([hidden]) .actions-progress) .actions-toast{bottom:285px}
 .run-row .run-row-cmd{flex:2;font:12.5px var(--mono)}
 .run-suggest{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 8px}
 .run-suggest .mono{font-family:var(--mono)}
+.run-row .run-row-var{font:12.5px var(--mono)}
+.run-row-vars{margin:4px 0 0 2px;font-size:12px;color:var(--muted)}
+.run-row-vars.note{color:#EFDDAE}
+.run-vars-title{margin:16px 0 4px;font-size:13px;font-weight:600}
+.run-vars-title+p{margin:0 0 8px}

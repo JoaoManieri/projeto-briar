@@ -7,7 +7,7 @@ import {promisify} from 'node:util';
 import os from 'node:os';
 import path from 'node:path';
 import {GitRepository} from '../server/git.mjs';
-import {Runner,cleanRunSettings,localUrls,plainText,shellEnv,suggestCommands} from '../server/runner.mjs';
+import {Runner,cleanRunSettings,fillVars,localUrls,plainText,shellEnv,suggestCommands} from '../server/runner.mjs';
 import {createApp} from '../server/index.mjs';
 const exec=promisify(execFile);
 Object.assign(process.env,{GIT_CONFIG_COUNT:'1',GIT_CONFIG_KEY_0:'core.autocrlf',GIT_CONFIG_VALUE_0:'false'});
@@ -31,7 +31,7 @@ test('comandos salvos: limpa, dá id e recusa o que não serve',()=>{
  const s=cleanRunSettings({commands:[{command:' npm run dev ',name:'Dev'},{command:''},{id:'abc',command:'make'},{id:'abc',command:'ls'},{command:'a\nb'}],onCheckout:'sim'});
  assert.deepEqual(s.commands.map(c=>[c.name,c.command]),[['Dev','npm run dev'],['','make'],['','ls']]);
  assert.equal(new Set(s.commands.map(c=>c.id)).size,3);assert.equal(s.commands[1].id,'abc');assert.equal(s.onCheckout,false);
- assert.deepEqual(cleanRunSettings(null),{commands:[],onCheckout:false});
+ assert.deepEqual(cleanRunSettings(null),{commands:[],vars:[],onCheckout:false});
  assert.throws(()=>cleanRunSettings({commands:[{command:'a\nb'}]},{strict:true}),/uma linha só/);
  assert.throws(()=>cleanRunSettings({commands:Array.from({length:13},()=>({command:'x'}))},{strict:true}),/no máximo 12/);
 });
@@ -65,6 +65,22 @@ test('roda na pasta da aba e na da worktree, com os mesmos comandos nas duas',as
  await assert.rejects(()=>runner.start(repo,{command:cmd.id,path:os.tmpdir()}),/não encontrada/);
  await rm(wt,{recursive:true,force:true});await assert.rejects(()=>runner.start(repo,{command:cmd.id,path:tree.path}),/não existe mais/);
 });
+test('variáveis: {{NOME}} no comando e no ambiente, sem mexer em ${} nem em comando com a troca desligada',async()=>{
+ const vars=[{name:'PORT',value:'3000'},{name:'FLAGS',value:'--a --b'}];
+ assert.equal(fillVars("x {{PORT}} {{ FLAGS }} ${PORT} $PORT {PORT} {{.Names}} {{json .}}",vars),"x 3000 --a --b ${PORT} $PORT {PORT} {{.Names}} {{json .}}");
+ assert.equal(fillVars('{{A}}',[{name:'A',value:"$& {{B}}"}]),'$& {{B}}'); // o valor é dado: não é trocado de novo
+ assert.throws(()=>fillVars('{{NADA}}',vars),/NADA não existe/);
+ for(const [bad,re] of [[[{name:'1A',value:'x'}],/inválido/],[[{name:'',value:'x'}],/inválido/],[[{name:'A',value:''},{name:'A',value:''}],/repetida/],[[{name:'A',value:'a\nb'}],/uma linha só/]]){
+  assert.throws(()=>cleanRunSettings({vars:bad},{strict:true}),re);assert.ok(cleanRunSettings({vars:bad}).vars.length<=1);
+ }
+ const {root,repo}=await fixture();await writeFile(path.join(root,'show.mjs'),"console.log('arg='+process.argv[2]+' env='+process.env.SEGREDO);\n");
+ const runner=new Runner({env});
+ const {commands:[on,off,lost]}=await runner.configure(repo,{commands:[{command:node('show.mjs','{{SEGREDO}}')},{command:node('show.mjs','{{SEGREDO}}'),raw:true},{command:'echo {{OUTRA}}'}],vars:[{name:'SEGREDO',value:'abc123'},{name:'',value:''}]});
+ const out=async c=>{const {id}=await runner.start(repo,{command:c.id});await until(()=>runner.output(repo,id).run.endedAt);return runner.output(repo,id).text;};
+ const text=await out(on);assert.match(text,/arg=abc123 env=abc123/);assert.ok(text.startsWith('$ node show.mjs {{SEGREDO}}\n'));
+ assert.match(await out(off),/arg=\{\{SEGREDO\}\} env=abc123/);
+ await assert.rejects(()=>runner.start(repo,{command:lost.id}),/OUTRA não existe/);
+});
 test('parar encerra também os filhos; rodar de novo troca a execução; falha mostra o código',async()=>{
  const {repo}=await fixture();const runner=new Runner({env});
  const {commands:[srv,bad]}=await runner.configure(repo,{commands:[{command:node('server.mjs')},{command:'exit 3'}]});
@@ -90,7 +106,7 @@ test('API: comandos ficam no settings.json, e fechar a última aba do repositór
  const post=async(route,body,repo=root)=>(await fetch(base+'/api/'+route,{method:'POST',headers:{...headers,'X-Briar-Repo':encodeURIComponent(repo)},body:JSON.stringify(body)})).json();
  try{
   const v=await post('run/commands',{commands:[{name:'Dev',command:node('server.mjs')}],onCheckout:true});
-  assert.deepEqual(JSON.parse(await readFile(configPath,'utf8')).runCommands,{[root]:{commands:v.commands,onCheckout:true}});
+  assert.deepEqual(JSON.parse(await readFile(configPath,'utf8')).runCommands,{[root]:{commands:v.commands,vars:[],onCheckout:true}});
   const {id}=await post('run/start',{command:v.commands[0].id});
   const url=await until(async()=>(await get('run')).runs[0]?.urls[0]);
   assert.match((await get(`run/output?id=${id}&from=0`)).text,/Local: http/);
