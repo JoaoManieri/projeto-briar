@@ -650,7 +650,7 @@ function Repo({root,active,prefs,slot,versionLabel,onHome,onActivate,onClose,onM
       else if(first){if(after.path)void runIn(first,after.path);else playBranch(after.branch||s?.branch||'',first);}
     }catch(e){setError((e as Error).message);}
   }
-  // Itens do menu: um comando vira um item só; vários, um submenu.
+  // Itens do menu: um submenu com os comandos salvos e a configuração, mesmo com um comando só.
   function runItems(path:string|null,play:(command?:string)=>void,checkout:boolean):MenuItem[]{
     const v=runner.view;if(!v)return [];
     const config:MenuItem={label:t('Configurar comandos…'),icon:<Settings2 size={13}/>,run:()=>openRunCommands()};
